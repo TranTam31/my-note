@@ -4,6 +4,8 @@ Status: draft for review, November 30, 2026. Nothing here is implemented yet.
 
 MyNote is an offline, Windows-first desktop note app that replaces Notion for one person. It keeps the Notion habits that matter (nested pages, block editing, toggles, simple tables, databases, links to blocks) and stores everything in a local SQLite file the user owns.
 
+**Vision.** MyNote starts as one person's Notion replacement, but it is built to be published as open source. It is production software, not a prototype: other people's notes will depend on it (goal 8). A web version is being considered but is not designed yet (section 15).
+
 This document is the single source of design decisions. Sections 1–3 say what to build, sections 4–11 say how, and sections 12–15 cover quality gates, order of work and open questions.
 
 ---
@@ -19,13 +21,20 @@ This document is the single source of design decisions. Sections 1–3 say what 
 5. **Extensible block types.** New block types (page, database views, bookmarks, embeds, and later others) plug in through one registry without touching the storage engine (section 7).
 6. **Readable schema.** The database schema lives in one TypeScript file and generated SQL migrations (section 5.2).
 7. **No silent data loss.** Every acknowledged save survives a crash. Imports report anything they could not bring over.
+8. **Release quality from the start.** Code is written to be published and to serve users:
+   - every behavior has automated tests, and a change is done only when its tests pass;
+   - schema changes are migrations that never lose data, tested from every earlier version;
+   - the security boundaries (sandboxed renderer, validated bridge, no unasked network access) are never relaxed for convenience;
+   - every dependency has a permissive or weak-copyleft license (MIT, Apache-2.0, BSD, ISC, MPL-2.0), so the code can be redistributed and reused freely; no GPL, AGPL or source-available packages;
+   - documentation and code are in English; the repository holds no personal data, local paths or secrets;
+   - errors are reported to the user in plain words, never swallowed.
 
 ### Non-goals for the first release
 
 - Multi-device sync, collaboration, comments, permissions.
 - Per-block edit history and a "blame" view (designed for later, see section 14.1).
 - Board, Gallery, Calendar and Timeline views; relations, rollups and formulas.
-- A browser build. The renderer may run in a browser during development, but the product is the desktop app.
+- A browser build. The renderer may run in a browser during development, but the product is the desktop app. Whether a web version comes later is open (section 15).
 
 ---
 
@@ -77,10 +86,12 @@ This document is the single source of design decisions. Sections 1–3 say what 
 - Relations and basic rollups; synced blocks.
 - Local video, audio and PDF preview.
 - Per-block history and blame view (section 14.1).
+- Journal: days with real dates, topics, timeline and topic views (section 14.3).
 
 ### 2.3 On-demand tier: only if real usage needs it
 
 - Full formula compatibility, automations, buttons, forms, charts, timeline, map, collaboration.
+- AI access to the notes (section 14.4) and user-defined blocks (section 14.5). Both need research before their design is final.
 
 Imported content of a type that is not editable yet is still kept: it shows as a read-only fallback block that preserves its source data. Deferring a feature never permits dropping content.
 
@@ -202,9 +213,9 @@ Real Windows clipboard between apps; Telex/VNI composition; dragging several blo
 ```
 
 - SQLite calls are synchronous, so they run in a **worker thread**, never on the main process event loop and never in the renderer.
-- The renderer has `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. It sees only a narrow preload API (e.g. `blocks.applyChanges`, `pages.load`, `search.query`), each validated in the main process before reaching the worker.
+- The renderer has `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. It sees only a narrow preload API (e.g. `blocks.applyChanges`, `blocks.loadTree`, `search.query`), each validated in the main process before reaching the worker.
 - External navigation, new windows, permissions and remote requests are blocked. The development server origin is allowed only in unpackaged builds.
-- One process opens a workspace at a time (single-instance lock plus a lock file in the workspace folder).
+- One process **writes** a workspace at a time: the app holds the single-instance lock and a lock file in the workspace folder. Other processes (scripts, the future read-only MCP server in section 14.4) may open the database **read-only**; WAL gives them a consistent snapshot while the app writes. They never write, migrate or checkpoint.
 
 ### 4.2 Repository layout
 
@@ -229,7 +240,11 @@ my-note/
     ARCHITECTURE.md    this document
 ```
 
-Rules: `packages/model` has no React and no SQLite. `packages/store` has no React. The renderer imports only types from `packages/store`.
+Rules:
+- `packages/model` has no React and no SQLite.
+- `packages/store` has no React and no Electron imports. Its read functions (load a subtree, search, outline, Markdown through the registry) form a **read API** that another process can reuse without the app (section 14.4).
+- The renderer imports only types from `packages/store`.
+- These boundaries are checked by lint rules, not by convention.
 
 ---
 
@@ -319,7 +334,7 @@ Ordering ties (two siblings with the same key, possible after restore) are broke
 | Paragraph, heading, list item, to-do | Rich text array | `{ level, color, checked }` | Nested blocks |
 | Toggle list / toggle heading | Rich text | `{ level, color }` | Hidden content of the toggle |
 | Simple table | Grid: columns (id, width), rows (id), cells (id, rich text), header flags | `{ color }` | None (rows and cells live in `content`) |
-| Page | null | `{ title, icon }` | The page's body |
+| Page | null | `{ title, icon, aiExcluded? }` | The page's body |
 | Database | null | `{ title, properties[], views[] }` | Its records (page rows) |
 | Record | null | `{ title, icon, values: { [propertyId]: value } }` | The record's body |
 | Image / file | null | `{ assetId, name, caption }` | None |
@@ -338,6 +353,8 @@ type Inline =
 ```
 
 Mentions store only the target ID; the label is looked up when rendering, so renames show up everywhere and a deleted target can be shown struck through.
+
+`aiExcluded` on a page hides the page and everything under it from AI tools and from any index built for them (section 14.4). It is part of the schema from the start so that pages holding secrets are marked before any AI feature exists.
 
 Every `content` and `props` value is validated by the type's zod schema on write (section 7.2). Content has a format version in the registry so it can be migrated later.
 
@@ -527,7 +544,7 @@ Each block type is defined once, in two halves that share a name:
 
 | Half | Lives in | Contains |
 |---|---|---|
-| **Model** | `packages/model/src/blocks/<type>.ts` | Storage type name, zod schemas for `props` and `content`, codec (editor block ⇄ row), plain-text extractor, link extractor, which props count as content (6.8), containment rules, content format version. No React. |
+| **Model** | `packages/model/src/blocks/<type>.ts` | Storage type name, zod schemas for `props` and `content`, codec (editor block ⇄ row), plain-text extractor, Markdown renderer, link extractor, which props count as content (6.8), containment rules, content format version. No React. |
 | **Editor** | `apps/desktop/src/renderer/blocks/<type>/` | BlockNote spec (`createReactBlockSpec` or `createReactInlineContentSpec`), React rendering, slash menu items, block handle menu items, keyboard behavior. |
 
 The worker uses only the model half (to validate and index writes); the renderer uses both.
@@ -544,6 +561,7 @@ export interface BlockTypeDefinition<P, C> {
   contentProps: (keyof P)[];           // props whose change bumps updated_at
   text(block: { props: P; content: C | null }): string;      // for search, labels
   links(block: { props: P; content: C | null }): string[];   // mention targets
+  markdown(block: { props: P; content: C | null }, children: string): string;  // Markdown export and AI reading
   canContain: 'blocks' | 'pages-and-blocks' | 'records' | 'none';
   loadChildrenWithParent: boolean;     // false for page and database: their children load separately
   isPage?: boolean;                    // page-like: has its own body, appears in sidebar/trash
@@ -622,12 +640,12 @@ No storage code and no migration are needed for a new type, because `content` an
 
 ### 8.1 Opening a page
 
-1. The renderer calls `pages.load(pageId)`.
+1. The renderer calls `blocks.loadTree(rootId)`. The root is usually a page, but it can be any block, for example one journal day (section 14.3); the editor then shows that block and its subtree.
 2. The worker runs one recursive query: all live descendants of the page, stopping below blocks whose type has `loadChildrenWithParent = false` (child pages and databases appear as leaves).
 
    ```sql
    WITH RECURSIVE tree AS (
-     SELECT b.*, 0 AS depth FROM blocks b WHERE b.parent_id = :pageId AND b.deleted_at IS NULL
+     SELECT b.*, 0 AS depth FROM blocks b WHERE b.parent_id = :rootId AND b.deleted_at IS NULL
      UNION ALL
      SELECT c.*, t.depth + 1 FROM blocks c JOIN tree t ON c.parent_id = t.id
      WHERE c.deleted_at IS NULL AND t.type NOT IN ('page', 'database') AND t.depth < 64
@@ -666,7 +684,7 @@ type BlockChange =
   | { op: 'place'; id: string; parentId: string; sortKey: string }        // pages embedded in another page
   | { op: 'delete'; id: string };
 
-interface ApplyChangesRequest { batchId: string; pageId: string; changes: BlockChange[] }
+interface ApplyChangesRequest { batchId: string; rootId: string; changes: BlockChange[] }  // rootId: the editor's root block
 ```
 
 ### 8.4 Applying in the worker
@@ -685,7 +703,7 @@ On failure the batch is rolled back, the dirty set is kept, the status shows **N
 
 Some operations change a page that is open in an editor: moving a page from the sidebar, creating a subpage from the sidebar, restoring from the trash, duplicating. The worker returns the affected rows; the renderer applies them to any open editor as **patches that do not enter undo history**, and updates its `sort_key` map.
 
-To keep things simple, **one page is open in at most one editor at a time**. Only the active tab has live editors (at most two: main view and side peek, 9.2), so the rule holds however many tabs are open. Within that tab, opening a page that is already open in the other editor focuses that editor instead. Two tabs may name the same page: they never have editors at the same time, and the page is loaded fresh when its tab becomes active.
+To keep things simple, **one page is open in at most one editor at a time**. Only the active tab has live editors (at most two: main view and side peek, 9.2), so the rule holds however many tabs are open. Within that tab, opening a page that is already open in the other editor focuses that editor instead. Two tabs may name the same page: they never have editors at the same time, and the page is loaded fresh when its tab becomes active. Because an editor can be rooted at any block (8.1), the rule is per subtree: if the requested root is inside, or contains, a subtree already open in the other editor, that editor is focused instead.
 
 ### 8.6 Undo
 
@@ -813,7 +831,7 @@ Synthetic fixtures: 100 pages / 10,000 blocks, one 10,000-block page, one 1,000-
 
 ## 13. Order of work
 
-The work is split into phases P1–P9 (bootstrap, block store core, pages and links, editing parity, databases, media, search, import/export/backup, release validation). The phases, their tasks, completion criteria and progress are tracked in [PLAN.md](../PLAN.md), not here.
+The work is split into phases P1–P12 (bootstrap, block store core, pages and links, editing parity, databases, media, search, import/export/backup, release validation, then the Journal, AI access and user-defined blocks). The phases, their tasks, completion criteria and progress are tracked in [PLAN.md](../PLAN.md), not here.
 
 ---
 
@@ -832,6 +850,72 @@ The work is split into phases P1–P9 (bootstrap, block store core, pages and li
 - Merge-mode import that updates earlier imports through `import_origins`.
 - Multi-device sync: the per-block change batches are already the unit to replicate; a CRDT layer per page can be evaluated then.
 
+### 14.3 Journal (Next tier)
+
+Daily writing grouped by month and week, readable by date and by topic. It replaces the hand-built Notion layout (year page → month toggles → a database of weeks → a 7-row table per week), where the structure is rebuilt by hand every month and the several thoughts written for one day share one table cell, so none of them can be tagged.
+
+- **Journal page**: a page with `props.journal = { topics: [{ id, name, color }], weekStartsOn }`. It owns its week pages, days and topics.
+- **Week page**: a child page with `props.weekStart` (ISO date). The title defaults to "Week N · date range"; the user may add a title of their own. A week page is the usual unit of editing (one editor).
+- **`journalDay` block**: `props.date`; its children are the entries, ordinary blocks (text, lists, images, toggles). It renders as a row: the date on the left, the entries on the right. Days are created when first written.
+- **Years and months are not stored.** They are computed from dates.
+- **Topics** are defined only on the Journal. A block inside a Journal stores `props.topics: string[]` of topic IDs. The picker (typing `#` in an entry, or the block handle menu) lists only that Journal's topics, and the worker refuses an ID the enclosing Journal does not define. Topics are not links: `block_links` is not involved. Renaming or recoloring a topic edits one block. If queries get slow, a rebuildable `block_topics (block_id, topic_id)` index can be added.
+- **Views over the same data.** Read-only: timeline (year → month → weeks), by topic, month calendar, year heatmap, "on this day". Editable: the week page, and a single day (an editor rooted at one `journalDay`, 8.1).
+- **Today** (button and Ctrl+J) opens or creates the current week and day and puts the caret there.
+- **Converting a Notion journal**: each 7-row table becomes `journalDay` blocks; each line starting with "- " becomes an entry; dates are inferred from the year page, month toggle and week title; rows whose date is uncertain are listed for review. This is a command over blocks already in the workspace, so it can run any time after import.
+- **Built from reusable pieces**: a typed field on a block (the date), a "label column + children" layout, a topic list scoped to an ancestor, a date-grouped view, and a create-from-template action. The Journal is built in source first; these pieces are what section 14.5 could later expose to users.
+- **Schema impact: none.** New block types and props only; optionally an index on `json_extract(props, '$.date')`.
+
+### 14.4 AI access (research before the design is final)
+
+Goal: an AI agent answers questions about the notes in few steps, for example "when did I look into X?", "summarize my piano practice from date A to date B", "read today's entry and comment on it".
+
+**One read layer, several clients.** The read API in `packages/store` (4.2) is shared by every client:
+
+| Tool | Returns |
+|---|---|
+| `search(query, { from, to, topics, under })` | Ranked snippets with date, page path and block ID |
+| `timeline(query, from, to)` | Only the matching entries in a date range, oldest first |
+| `day(date)`, `week(date)` | Journal entries for a day or week |
+| `read(id, { depth })` | A page or block as Markdown (registry `markdown()`), with block IDs as anchors |
+| `outline(under)` | The page tree, titles only |
+
+Output is compact Markdown with citations (date, page path, `mynote://` link); results are capped and paged so one call never floods the context.
+
+Clients:
+1. **`mynote-mcp`**: an MCP server over stdio, started by an AI client such as a desktop or command-line agent. It opens the database read-only (4.1), so it works while the app is closed. Writing (for example "add this to today") comes later, always confirmed.
+2. **In-app chat**: the same tools, plus the current page and selection as context; citations open the cited block.
+3. **Direct SQL**: a fallback for power users; the schema is documented (section 6).
+
+**Search comes first.** Answer quality depends mostly on retrieval. The first version uses keyword search (FTS5 with the Vietnamese rules, section 6.9) plus date, topic and page filters; the agent retries with other keywords. Semantic search (embeddings) is added only if real use shows answers missing because the notes use different words: a rebuildable `block_embeddings` table, a local model, brute-force similarity; no vector database.
+
+**What MyNote builds and what it does not.** MyNote builds retrieval, the tools, context assembly (what to send, within a token budget) and the chat UI. The orchestration loop is small. The language model is external.
+
+**Privacy.**
+- `aiExcluded` subtrees are never returned by any tool and never indexed.
+- The in-app chat can use a cloud model (better answers; note content leaves the machine) or a local model (private; weaker, especially in Vietnamese). With a cloud model, the app shows what will be sent and asks per conversation.
+
+To research: tool shapes and token budgets on real data; Vietnamese keyword recall; whether embeddings are needed and which model; MCP specification version and client support.
+
+### 14.5 User-defined blocks without changing the source (research before the design is final)
+
+Goal: a user, or an AI working from the user's description, creates a new block type while the app runs, without editing MyNote's source.
+
+**Prior art.** Notion's custom blocks (private alpha in 2026) run user-authored interfaces in sandboxed iframes, declared on a Worker, with the viewer's permissions. Notion also renders uploaded HTML in a sandboxed iframe. Its public API cannot create new block types.
+
+**What a block type consists of today** (section 7): the model half (name, schemas, containment, text, Markdown and link extraction, codec) and the editor half (rendering, where children go, keyboard behavior, clipboard, menus), plus the views and actions around it. Which parts can come from users decides what they can build:
+
+| Level | What the user provides | Safety | Can build |
+|---|---|---|---|
+| 1. Declarative definition | Data: name, icon, typed fields, containment, layout presets, a topic list scoped to an ancestor, templates, a Markdown template, date-grouped views | Safe: the app interprets data | Journal-like structures (practice log, reading log), if the reusable pieces of 14.3 exist |
+| 2. Sandboxed widget | HTML, JS and CSS in an iframe with no network and a narrow message API (read and write its own props; read only the queries the user granted) | Safe within the sandbox | Charts, trackers, timers, small tools |
+| 3. Trusted plugin | Code running inside the editor | Full trust, like source code | Anything, including keyboard behavior. Not planned |
+
+**Limits of levels 1 and 2.** They cannot change how typing, selection, Enter or Backspace behave; that needs code inside the editor (level 3 or source). A widget is an island: its content has no inline editing, no shared undo and no per-item IDs, and search sees only the text it declares. Level 1 can only compose what the app already provides.
+
+**Storage.** A definition is a block of type `blockDefinition` (`props`: name, icon, version, field schema, declaration or code, requested permissions). Each use is a block of type `custom` (`props`: `definitionId`, data). The app ships one generic `custom` type that interprets definitions. No schema change.
+
+To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated protocol), the message API, the permission prompt, what happens to existing blocks when a definition changes, and how AI-generated code is shown to the user before it runs.
+
 ---
 
 ## 15. Open questions
@@ -841,6 +925,11 @@ The work is split into phases P1–P9 (bootstrap, block store core, pages and li
 3. Purge window for soft-deleted ordinary blocks (30 days proposed).
 4. Exact Drizzle / drizzle-kit versions with `node:sqlite` support, and migrator behavior at app start (5.2).
 5. Whether the Notion connector import can supply per-block `created_time` (6.8).
+6. Web version: whether MyNote should also run on the web, and what that changes (storage, sync, accounts, hosting). Not designed yet; discussed after the first release.
+7. AI model for the in-app chat: cloud, local, or the user's choice (14.4).
+8. Whether semantic search is needed on top of keyword search, and which embedding model handles Vietnamese well (14.4).
+9. Trust model for user-defined blocks: which levels of 14.5 to offer, and how permissions are granted and revoked.
+10. License for MyNote itself (for example MIT, Apache-2.0 or MPL-2.0), decided before the repository is made public, together with how outside contributions are accepted.
 
 ---
 
@@ -850,6 +939,7 @@ The work is split into phases P1–P9 (bootstrap, block store core, pages and li
 - 2026-11-30: Scope tiers renamed Core / Next / On demand; order of work moved to PLAN.md (phases P1–P9). This changelog records design decisions only; progress lives in PLAN.md.
 - 2026-11-30: Added `applied_batches` so resent change batches are applied once (§6.9, §6.10).
 - 2026-11-30: Added tabs: a tab holds a view (main page + optional side peek) with its own history; only the active tab has editors, which keeps one page in at most one editor; tab state lives in `ui-state.json`, not in the workspace (§2.1, §8.3, §8.5, §9.2, A18).
+- 2026-11-30: Stated the open-source vision and quality bar (goal 8). Editors are rooted at any block (`blocks.loadTree(rootId)`, `ApplyChangesRequest.rootId`), with the one-editor rule per subtree. Only one process writes a workspace; others may read it read-only. `packages/store` has no Electron imports and exposes a read API. Registry entries gain `markdown()`. Pages gain `aiExcluded`. Added future work for the Journal (§14.3), AI access (§14.4) and user-defined blocks (§14.5), and open questions 6–10.
 
 ---
 
@@ -857,6 +947,7 @@ The work is split into phases P1–P9 (bootstrap, block store core, pages and li
 
 - Notion engineering: [The data model behind Notion's flexibility](https://www.notion.com/blog/data-model-behind-notion), [Sharding Postgres at Notion](https://notion.com/blog/sharding-postgres-at-notion), [How we sped up Notion in the browser with WASM SQLite](https://www.notion.com/blog/how-we-sped-up-notion-in-the-browser-with-wasm-sqlite), [Creating the Notion API](https://www.notion.com/blog/creating-the-notion-api)
 - Notion help: [Writing and editing basics](https://www.notion.com/help/writing-and-editing-basics), [Export your content](https://www.notion.com/help/export-your-content); API reference: [Block](https://developers.notion.com/reference/block), [View](https://developers.notion.com/reference/view)
+- Notion custom blocks: [Overview](https://developers.notion.com/custom-blocks/overview), [Security](https://developers.notion.com/custom-blocks/guides/security)
 - BlockNote: [Custom blocks](https://www.blocknotejs.org/docs/custom-schemas/custom-blocks), [Custom inline content](https://www.blocknotejs.org/docs/custom-schemas/custom-inline-content), [Editor events (`onChange`, `getChanges`)](https://www.blocknotejs.org/docs/reference/editor/events), [Paste handling](https://www.blocknotejs.org/docs/reference/editor/paste-handling), [Cursor and selections](https://www.blocknotejs.org/docs/reference/editor/cursor-selections), [License](https://github.com/TypeCellOS/BlockNote/blob/main/LICENSE.txt)
 - Drizzle: [Drizzle with node:sqlite](https://orm.drizzle.team/docs/connect-node-sqlite), [Get started with SQLite](https://orm.drizzle.team/docs/get-started-sqlite), [Releases](https://github.com/drizzle-team/drizzle-orm/releases)
 - Prisma: [Database drivers](https://www.prisma.io/docs/orm/v6/overview/databases/database-drivers), [Prisma 7 changes (AMA)](https://www.prisma.io/blog/prisma-7-ama-clearing-up-the-why-behind-the-changes), [Prisma ORM 7.3.0](https://www.prisma.io/blog/prisma-orm-7-3-0)

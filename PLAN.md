@@ -4,7 +4,9 @@ The order of work, what "done" means for each phase, and progress. The design it
 
 ## How to use this file
 
-- Phases run in order: P1 → P9. A phase starts when the previous one is done, unless a task says otherwise.
+- **Quality bar.** MyNote is meant to be published as open source, so every task is held to release quality (§1 goal 8): tests that pass, migrations that keep data, security boundaries kept, license-compatible dependencies. No throwaway code on the main branch.
+- Phases run in order: P1 → P9. P10–P12 come after the first release; P11 and P12 start with research, and their tasks are written once the research is done.
+- A phase starts when the previous one is done, unless a task says otherwise.
 - Each task is a checkbox. Tick it only when its code is merged and its tests pass.
 - A phase is **done** when every task is ticked, every check under **Done when** passes, and its **Evidence** is filled in.
 - **Evidence** is a short dated note: commands run and their results, test counts, measured timings (with hardware), anything left open and why. No claim without a check that ran.
@@ -24,6 +26,9 @@ The order of work, what "done" means for each phase, and progress. The design it
 | P7 | Search | Full-text search with Vietnamese rules | Not started |
 | P8 | Import, export, backup | Notion/Markdown/CSV import, native archive, backup and restore | Not started |
 | P9 | Release validation | All acceptance scenarios, manual Windows checks, budgets, installer | Not started |
+| P10 | Journal | Days with real dates, topics, timeline and topic views, Notion journal conversion | Not started |
+| P11 | AI access (research first) | Read tools, read-only MCP server, then in-app chat | Not started |
+| P12 | User-defined blocks (research first) | Declarative block definitions and sandboxed widgets | Not started |
 
 ## Decisions to settle before a phase starts
 
@@ -34,6 +39,10 @@ The order of work, what "done" means for each phase, and progress. The design it
 | Purge window for soft-deleted ordinary blocks (30 days proposed) | P3 |
 | Simple table storage: whole grid in one block, or rows as child blocks | P4 |
 | Whether the Notion connector import can supply per-block `created_time` | P8 |
+| Web version: whether and how (§15.6) | After the first release |
+| License for MyNote itself (§15.10) | Before the repository is made public |
+| AI model for in-app chat; whether semantic search is needed (§15.7, §15.8) | P11 |
+| Trust model for user-defined blocks (§15.9) | P12 |
 
 ---
 
@@ -43,7 +52,7 @@ Goal: a desktop app that opens an editor offline, with the data worker, Drizzle 
 
 ### Tasks
 
-- [ ] **P1.1 Workspace setup.** pnpm workspace with `apps/desktop`, `packages/model`, `packages/store`, `packages/import`. Pin Node (22.16+ or 24) and pnpm through `packageManager`. Strict TypeScript project references. Prettier. `.gitignore` for build output, test results and workspaces created by tests.
+- [ ] **P1.1 Workspace setup.** pnpm workspace with `apps/desktop`, `packages/model`, `packages/store`, `packages/import`. Pin Node (22.16+ or 24) and pnpm through `packageManager`. Strict TypeScript project references. Prettier. Lint rules that enforce the package boundaries (§4.2): `model` has no React or SQLite, `store` has no React or Electron, the renderer imports only types from `store`. A license check that fails on dependencies outside the allowed list (§1 goal 8). `.gitignore` for build output, test results and workspaces created by tests.
 - [ ] **P1.2 Electron shell.** electron-vite app on the current stable Electron (exact version). One window with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, no webview. Block external navigation, new windows, permissions and every remote request (allow the dev server origin only in unpackaged runs). Single-instance lock.
 - [ ] **P1.3 Test-friendly windows.** When `MYNOTE_HIDDEN_WINDOW=1` (ignored in packaged builds), windows open off-screen, transparent, outside the taskbar and without taking focus, with background throttling off so the page still counts as visible.
 - [ ] **P1.4 Editor.** BlockNote core, react and mantine at one exact version (no `xl-*` packages). Render an editor with the default schema. Bundle fonts and UI assets; nothing is fetched at startup.
@@ -54,7 +63,7 @@ Goal: a desktop app that opens an editor offline, with the data worker, Drizzle 
   - the migrator applies migrations at worker start;
   - a hand-written custom migration containing a multi-statement trigger is applied intact.
   Record versions and results in Evidence. If any of these fails, switch to the `better-sqlite3` driver with an Electron rebuild, record why, and update §5.
-- [ ] **P1.7 Workspace folder.** Default workspace under the app's user data folder (`workspace/`), overridable in `settings.json`. A lock file prevents a second process from opening it. SQLite pragmas: WAL, `synchronous = FULL`, foreign keys on, busy timeout.
+- [ ] **P1.7 Workspace folder.** Default workspace under the app's user data folder (`workspace/`), overridable in `settings.json`. A lock file prevents a second process from writing it; read-only connections from other processes are allowed (§4.1). SQLite pragmas: WAL, `synchronous = FULL`, foreign keys on, busy timeout.
 - [ ] **P1.8 Scripts.** `dev`, `dev:web` (renderer only), `typecheck`, `test:unit`, `test:integration`, `test:e2e`, `build`, `package:win`.
 - [ ] **P1.9 Test harness.** Vitest projects `unit` and `integration` (integration tests use temp folders). Playwright launching the built app with a temporary `--user-data-dir`, hidden windows on by default, a helper to mock native dialogs. One smoke test: the window opens, the editor accepts text, the worker answers `ping`.
 - [ ] **P1.10 Project guide.** `CLAUDE.md` with how to run, build and test, where test and dev workspaces live, commit rules, and known traps as they are found.
@@ -79,14 +88,14 @@ Goal: one page loads from and saves to the `blocks` table one block at a time, d
 ### Tasks
 
 **Model (`packages/model`)**
-- [ ] **P2.1 Inline content and block types.** `Inline` type (§6.3); `BlockTypeDefinition` registry interface (§7.2); definitions for paragraph, headings 1–3, bulleted/numbered/check list items, toggle list item, toggle heading, simple table, and the `workspace` root. Each has zod schemas, `contentProps`, `text()`, `links()`, `canContain`, `loadChildrenWithParent`, `version`.
+- [ ] **P2.1 Inline content and block types.** `Inline` type (§6.3); `BlockTypeDefinition` registry interface (§7.2); definitions for paragraph, headings 1–3, bulleted/numbered/check list items, toggle list item, toggle heading, simple table, and the `workspace` root. Each has zod schemas, `contentProps`, `text()`, `links()`, `markdown()`, `canContain`, `loadChildrenWithParent`, `version`. Page props include `aiExcluded` (§6.3).
 - [ ] **P2.2 Codecs.** Editor block ⇄ row for every built-in type. Round-trip tests: rich text with all styles and links, nested children, simple table with row/column/cell IDs, widths and header flags.
 - [ ] **P2.3 Ordering.** Wrapper over `fractional-indexing`: key between neighbors, N keys for bulk insert, sibling reconciliation (keep a key if it still sorts between neighbors, otherwise generate). Tests: insert at start/middle/end, many inserts at one spot, bulk paste, ties broken by ID.
 
 **Store (`packages/store`)**
 - [ ] **P2.4 Schema and migrations.** `blocks`, `block_links`, `applied_batches`, `meta` in `schema.ts` (§6.10); generated migration; custom migration for `blocks_fts` and its triggers (used in P7, created now so the schema is final). Workspace initialization creates the root block and a starter page.
-- [ ] **P2.5 Load page.** Recursive query (§8.1) returning live descendants, stopping below page and database blocks; tree builder sorted by `sort_key` then `id`.
-- [ ] **P2.6 Apply changes.** One `BEGIN IMMEDIATE` transaction per batch (§8.4): idempotency through `applied_batches`; registry validation (type, schemas, containment); parents exist; no cycles; insert/update with `created_at` / `updated_at` rules (§6.8); soft delete and undelete on re-insert; `block_links` rebuilt for changed blocks only; `text` and `search_text` written by the codec.
+- [ ] **P2.5 Load tree.** `loadTree(rootId)`: recursive query (§8.1) returning the live descendants of any root block, stopping below page and database blocks; tree builder sorted by `sort_key` then `id`. Tests load a page and a non-page root.
+- [ ] **P2.6 Apply changes.** `ApplyChangesRequest` carries the editor's `rootId` (§8.3). One `BEGIN IMMEDIATE` transaction per batch (§8.4): idempotency through `applied_batches`; registry validation (type, schemas, containment); parents exist; no cycles; insert/update with `created_at` / `updated_at` rules (§6.8); soft delete and undelete on re-insert; `block_links` rebuilt for changed blocks only; `text` and `search_text` written by the codec.
 - [ ] **P2.7 Workspace check.** A `checkWorkspace()` function verifying the invariants (§6.11) and reporting problems; also run at the end of every integration test.
 
 **Renderer (`apps/desktop`)**
@@ -265,15 +274,87 @@ Goal: a packaged app ready for daily use on a copy of real data.
 
 ### Tasks
 
-- [ ] **P9.1** All acceptance scenarios A01–A17 (§3.6): automated results plus the manual Windows checklist (real clipboard from Notion, Excel and Word; Telex/VNI; mouse drag and drop; deep links from outside the app).
+- [ ] **P9.1** All acceptance scenarios A01–A18 (§3.6): automated results plus the manual Windows checklist (real clipboard from Notion, Excel and Word; Telex/VNI; mouse drag and drop; deep links from outside the app).
 - [ ] **P9.2** Performance budgets (§12.2) on the synthetic fixtures, recorded with hardware, startup, page-open and typing timings and memory.
 - [ ] **P9.3** Offline operation, failed saves, interrupted import, backup restore and reopening after forced termination: no acknowledged save lost.
-- [ ] **P9.4** Windows installer: protocol registration, license notices (BlockNote MPL-2.0 and others), reopening the packaged app.
+- [ ] **P9.4** Windows installer: protocol registration, license notices (BlockNote MPL-2.0 and others) generated from the dependency tree, reopening the packaged app. The license check passes on the final dependency tree.
 - [ ] **P9.5** README: install, workspace location, backup and restore, import limits, how to read the data without the app.
 
 ### Done when
 
 - Every check above passes on a copied test workspace.
+
+### Evidence
+
+_(not started)_
+
+---
+
+## P10 — Journal
+
+Goal: daily writing with real dates and topics, readable by date and by topic, without rebuilding the month/week structure by hand (§14.3).
+
+### Tasks
+
+- [ ] **P10.1 Reusable pieces.** A typed date field on a block, a "label column + children" layout, a topic list scoped to an ancestor, a date-grouped view, a create-from-template action. Built for the Journal, but kept generic (§14.3, §14.5).
+- [ ] **P10.2 Journal, week page and `journalDay`.** Registry entries (model and editor halves), containment, Today (button and Ctrl+J).
+- [ ] **P10.3 Topics.** Topic list on the Journal; `#` picker and handle menu listing only that Journal's topics; worker validation; rename and recolor.
+- [ ] **P10.4 Views.** Timeline and by-topic views; single-day editor rooted at a `journalDay`; month calendar and year heatmap if time allows.
+- [ ] **P10.5 Conversion.** Command that turns Notion-style week tables into `journalDay` blocks and entries, with a review list for uncertain dates.
+
+### Done when
+
+- A week of writing, tagging and reading back by topic works end to end; conversion of a copy of the real journal reports every uncertain row and loses no text.
+
+### Evidence
+
+_(not started)_
+
+---
+
+## P11 — AI access (research first)
+
+Goal: an AI agent answers questions about the notes in few steps, through tools shared by an MCP server and an in-app chat (§14.4). Tasks below are an outline; they are rewritten after R11.
+
+### Research
+
+- [ ] **R11** On a copy of real data: tool shapes and token budgets, Vietnamese keyword recall with FTS, whether semantic search is needed, MCP specification and client support, cloud versus local model for the in-app chat. Record the findings and decisions in ARCHITECTURE.md §14.4 and §15.
+
+### Tasks (outline)
+
+- [ ] **P11.1 Read API.** `search`, `timeline`, `day`/`week`, `read` (Markdown with block anchors), `outline` in `packages/store`; `aiExcluded` respected everywhere.
+- [ ] **P11.2 `mynote-mcp`.** Read-only MCP server over stdio using the read API.
+- [ ] **P11.3 In-app chat.** Chat panel with page context, citations that open blocks, consent before sending content to a cloud model.
+- [ ] **P11.4 Semantic search** (only if R11 shows it is needed). Rebuildable `block_embeddings`, local model, hybrid ranking.
+
+### Done when
+
+- To be defined after R11.
+
+### Evidence
+
+_(not started)_
+
+---
+
+## P12 — User-defined blocks (research first)
+
+Goal: users, or an AI from their description, add block types while the app runs, without changing the source (§14.5). Tasks below are an outline; they are rewritten after R12.
+
+### Research
+
+- [ ] **R12** Iframe sandboxing in Electron (sandbox attribute, CSP, dedicated protocol), the message API, the permission prompt, definition versioning, and how generated code is shown before it runs. Decide which levels of §14.5 to offer. Record the findings in ARCHITECTURE.md §14.5 and §15.
+
+### Tasks (outline)
+
+- [ ] **P12.1 Generic `custom` block and `blockDefinition`.** Storage and registry entries (§14.5).
+- [ ] **P12.2 Declarative definitions.** Built on the reusable pieces from P10.1.
+- [ ] **P12.3 Sandboxed widgets.** Iframe without network, narrow message API, user-approved permissions.
+- [ ] **P12.4 Create from a description.** AI drafts a definition, the app previews it, the user approves it.
+
+### Done when
+
+- To be defined after R12.
 
 ### Evidence
 
