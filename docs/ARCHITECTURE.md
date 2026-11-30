@@ -1,0 +1,830 @@
+# MyNote — Design
+
+Status: draft for review, November 30, 2026. Nothing here is implemented yet.
+
+MyNote is an offline, Windows-first desktop note app that replaces Notion for one person. It keeps the Notion habits that matter (nested pages, block editing, toggles, simple tables, databases, links to blocks) and stores everything in a local SQLite file the user owns.
+
+This document is the single source of design decisions. Sections 1–3 say what to build, sections 4–11 say how, and sections 12–15 cover quality gates, order of work and open questions.
+
+---
+
+## 1. Goals and non-goals
+
+### Goals
+
+1. **Familiar behavior first.** Caret placement, selection, Enter/Backspace, slash commands, indentation, paste, drag and drop and undo matter as much as appearance. Section 3 lists the behaviors to match.
+2. **Everything is a block.** Pages, databases, database records, paragraphs and toggles are all blocks in one tree, stored in one table.
+3. **Writes cost what changed.** Editing one block writes one row. Inserting a block anywhere writes one row. Moving a page writes one row. No operation rewrites a whole page.
+4. **Offline and private.** Reading and editing never need an account, a network connection or Notion. Opening a page never contacts the network. Web previews and video players load only after an explicit user action.
+5. **Extensible block types.** New block types (page, database views, bookmarks, embeds, and later others) plug in through one registry without touching the storage engine (section 7).
+6. **Readable schema.** The database schema lives in one TypeScript file and generated SQL migrations (section 5.2).
+7. **No silent data loss.** Every acknowledged save survives a crash. Imports report anything they could not bring over.
+
+### Non-goals for the first release
+
+- Multi-device sync, collaboration, comments, permissions.
+- Per-block edit history and a "blame" view (designed for later, see section 14.1).
+- Board, Gallery, Calendar and Timeline views; relations, rollups and formulas.
+- A browser build. The renderer may run in a browser during development, but the product is the desktop app.
+
+---
+
+## 2. Product scope
+
+### 2.1 First release (P0: daily use)
+
+**Text and structure**
+- Paragraph, headings 1–3 (heading 4 kept when imported), bulleted, numbered and to-do lists, toggle lists and toggle headings, nested to any depth.
+- Bold, italic, underline, strikethrough, inline code, links, text and background colors.
+
+**Editing**
+- Separate text selection and block selection; multi-block copy, cut, paste, duplicate, delete and move.
+- Slash menu with keyboard navigation; block handle menu with **Turn into**, **Duplicate**, **Delete**, **Colors**, **Copy link to block**, **Move to…**.
+- Context-aware Enter, Shift+Enter, Backspace, Tab, Shift+Tab, arrows, undo and redo.
+- Vietnamese input (Telex and VNI) without lost characters.
+
+**Simple tables**
+- Rich text and mentions in cells, multi-line cells, insert/delete/duplicate rows and columns, header row and column, column widths, rectangular paste from spreadsheets, web tables and Notion.
+
+**Pages and links**
+- Pages nest inside pages and inside toggles. A page is a block: it can be dragged, cut, pasted, duplicated and deleted like any block.
+- Sidebar page tree, full-page view and side peek, breadcrumbs, restored reading position.
+- Stable links to pages and blocks (`mynote://workspace/<workspaceId>/block/<blockId>`), mentions that always show the current title, backlinks ("Linked from").
+- Trash with restore; deleting a page block moves the page to the trash, and undo brings it back.
+
+**Databases**
+- Inserted with `/table view` or `/list view`. Each record is a page with its own body.
+- Property types: title, text, number, date, select, multi-select, status, checkbox, URL.
+- Table and List views over the same records; each view keeps its own filters, sorts, grouping (including by Status), visible properties, order and widths.
+
+**Media**
+- Images and files stored inside the workspace folder (paste, drop, `/image`, `/file`).
+- Pasting a link offers **Mention**, **Bookmark** or (YouTube) **Embed**; only then is a preview fetched, and its metadata and thumbnail are stored locally.
+
+**Search, import, export, backup**
+- Search page titles and block text as you type; Vietnamese accents optional.
+- Structured paste from Notion; import of Notion HTML export, Markdown and CSV, with a report of everything not imported.
+- Native export archive, Markdown export of a page, consistent backup and restore into a new folder.
+
+**Safety**
+- Autosave, save status in the UI, recovery after a crash, and timestamps on every block (`created_at`, `updated_at`).
+
+### 2.2 Later (P1)
+
+- Quote, callout, divider, code block, table of contents (move earlier if imported content needs them).
+- Board, Gallery and Calendar views; linked database views; columns layout.
+- Relations and basic rollups; synced blocks.
+- Local video, audio and PDF preview.
+- Per-block history and blame view (section 14.1).
+
+### 2.3 Only if real usage needs it (P2)
+
+- Full formula compatibility, automations, buttons, forms, charts, timeline, map, collaboration.
+
+Imported content of a type that is not editable yet is still kept: it shows as a read-only fallback block that preserves its source data. Deferring a feature never permits dropping content.
+
+---
+
+## 3. Behavior requirements
+
+These come from a hands-on audit of Notion on November 14, 2026 (Windows, Chrome), recorded as direct observations. Where the audit could not conclude, the item is listed as **to verify**, not as a rule.
+
+### 3.1 Editing and block identity
+
+| # | Action | Required result |
+|---|---|---|
+| B1 | Enter in the middle of `AlphaBeta` | Two blocks, `Alpha` and `Beta`. The first keeps its ID; the second gets a new ID. |
+| B2 | Backspace at the start of the second block | Merges into `AlphaBeta`, keeping the first block's ID. |
+| B3 | Undo after the merge | Restores both blocks, including the second block's original ID. Redo merges again. |
+| B4 | Shift+Enter in a paragraph | Soft line break inside the same block; same ID. |
+| B5 | Typing `- ` at the start of a paragraph | Becomes a bullet; keeps the paragraph's ID. |
+| B6 | Enter after a non-empty bullet | New bullet below. |
+| B7 | Enter on an empty top-level bullet | Turns into a paragraph, keeping its ID. |
+| B8 | Tab on a bullet | Becomes a child of the previous item (parent changes). Shift+Tab moves it back out, keeping its ID. |
+| B9 | Slash command on an empty paragraph (e.g. `/heading 2`) | Creates a **new** block with a new ID. This is distinct from **Turn into** on an existing block, which keeps the ID. |
+| B10 | Enter at the end of a heading | New plain paragraph below. |
+
+### 3.2 Selection
+
+| # | Action | Required result |
+|---|---|---|
+| S1 | Select five characters and copy | Clipboard holds exactly those five characters. |
+| S2 | Escape, then Shift+Up | Selects the current block and the one above, as blocks. |
+| S3 | Ctrl+D on selected blocks | Duplicates them with new IDs, in order. One undo removes all copies. |
+| S4 | Arrow keys while blocks are selected | Move the block selection (into a toggle's next sibling, onto a whole table). |
+
+### 3.3 Toggles, tables, mentions
+
+| # | Action | Required result |
+|---|---|---|
+| T1 | Copy a closed toggle | Its children are copied too, even though they are hidden. |
+| T2 | Copy a whole simple table | All rows, column settings and rich cell content come along. |
+| T3 | Enter in a table cell | Moves to the cell below and selects it; does not add a line. |
+| T4 | Shift+Enter in a table cell | New line inside the cell. |
+| T5 | Tab / arrows in a table | Move to the neighboring cell and select it. Tab in the last cell and Enter in the last row stay put (no new row). |
+| T6 | Link to a block pasted into a cell | Becomes a mention showing the block's text. |
+| T7 | YouTube or web mention | Keeps URL, title, author/channel, provider and thumbnail as stored metadata. Readable offline. |
+
+### 3.4 Pages and databases
+
+| # | Action | Required result |
+|---|---|---|
+| D1 | `/table` vs `/table view` | Two different things: a simple table vs a database with records. |
+| D2 | Switch a view Table → List → Table | Filters, sorts and grouping survive the layout change. |
+| D3 | Change a record's Status in a grouped view | The same record moves to the new group; its page body is untouched. |
+| D4 | Filter out records | Records are hidden, never deleted. Clearing the filter shows them again. |
+| D5 | Page inside a record inside a database inside a page | Allowed (pages nest without limit). |
+
+### 3.5 Clipboard rules
+
+Notion puts these formats on the clipboard: `text/_notion-text-production` (rich text and selection range), `text/_notion-blocks-v3-production` (blocks, sometimes with their subtree), `text/_notion-page-source-production`, plus `text/html` and `text/plain`. These are internal, versioned formats with no stability guarantee.
+
+- A text selection and a block selection produce different payloads; handle both.
+- `blockSubtree` is optional. A block may arrive without its children; check, and report missing children.
+- Copying a database puts only its block ID on the clipboard: no schema, views or records. Never present that as an imported database; insert a labeled placeholder and report it.
+- Prefer the structured payload, then sanitized HTML, then plain text.
+- One paste is one transaction and one undo step.
+- Ordinary paste always creates new IDs and remaps links between the pasted blocks. Migration mode (explicit) derives stable IDs from the source so separate pastes reconnect.
+- A URL to an image or file is not a downloaded asset; report it as missing until stored locally.
+
+### 3.6 Acceptance scenarios
+
+These are the release checks (automated where possible, manual on Windows otherwise).
+
+- **A01** Split `AlphaBeta` with Enter, merge with Backspace; undo/redo keep content and ID mapping (B1–B3).
+- **A02** Shift+Enter in a paragraph creates no new block (B4).
+- **A03** Heading via slash, Enter exits to a paragraph; compared separately with Turn into (B9, B10).
+- **A04** `- ` makes a bullet; Enter continues; Enter on empty exits; Tab/Shift+Tab change structure and keep IDs (B5–B8).
+- **A05** Copy of five characters is exact; Escape/Shift+Up select two blocks; duplicate keeps order with new IDs; one undo (S1–S3).
+- **A06** Closed toggle copies its children; paste rebuilds the tree; missing children are reported (T1).
+- **A07** Copy a toggle and a table linking to it in one go; after paste the link points to the new toggle.
+- **A08** Copy the toggle, then the table separately; migration mode reconnects them without overwriting other copies.
+- **A09** Table keys, last cell, multi-line cells, resize and range paste behave as in 3.3 (T2–T5).
+- **A10** YouTube mention keeps its metadata; readable offline (T7).
+- **A11** A database clipboard with only an ID is reported as incomplete, never as success.
+- **A12** Table and List share records; Status change regroups; filter hides without deleting; switching layout keeps the page body (D2–D4).
+- **A13** Rename or move a block or page: links keep working. Trash/restore keep IDs. Closing side peek keeps the reading position.
+- **A14** Telex and VNI typing, accents during composition, undo, Enter and slash lose no characters.
+- **A15** Drag one or several blocks into and out of toggles: tree, order and a single undo step are preserved; dropping a page inside itself is refused.
+- **A16** Pasting hundreds of blocks reports missing data, stores assets locally, and survives reload and a crash once saved.
+- **A17** Real Ctrl+C in Notion → Ctrl+V in MyNote on Windows: record the formats received and whether the event is trusted.
+
+### 3.7 To verify before encoding as rules
+
+Real Windows clipboard between apps; Telex/VNI composition; dragging several blocks with drop indicator and autoscroll; Tab inside tables; Ctrl+Alt+2 style shortcuts; Turn into round-trips across many types; Backspace at heading/list/toggle boundaries and mixed text+block deletions; caret after undo; copying pages with unloaded children, multi-view and linked databases, synced blocks; pasting from Excel/Word; very long pages and virtualized rendering.
+
+---
+
+## 4. Architecture
+
+### 4.1 Processes
+
+```
+┌──────────────────────── Electron app ────────────────────────┐
+│ Main process                                                  │
+│  - windows, menus, single-instance lock, deep links           │
+│  - asset protocol (mynote-asset://), native dialogs           │
+│  - preview fetcher (explicit user action only)                │
+│        │ starts                                               │
+│        ▼                                                      │
+│ Data worker (worker_threads)                                  │
+│  - owns the SQLite connection (Drizzle + node:sqlite)         │
+│  - block store, search, import, export, backup                │
+│        ▲ request / response (structured clone)                │
+│        │                                                      │
+│ Preload bridge: named, validated operations only              │
+│        ▲                                                      │
+│ Renderer (sandboxed): React + BlockNote editor, sidebar,      │
+│   database views, search UI                                   │
+└───────────────────────────────────────────────────────────────┘
+```
+
+- SQLite calls are synchronous, so they run in a **worker thread**, never on the main process event loop and never in the renderer.
+- The renderer has `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. It sees only a narrow preload API (e.g. `blocks.applyChanges`, `pages.load`, `search.query`), each validated in the main process before reaching the worker.
+- External navigation, new windows, permissions and remote requests are blocked. The development server origin is allowed only in unpackaged builds.
+- One process opens a workspace at a time (single-instance lock plus a lock file in the workspace folder).
+
+### 4.2 Repository layout
+
+```
+my-note/
+  apps/desktop/
+    src/main/          lifecycle, windows, bridge registration, asset protocol, previews
+    src/preload/       contextBridge API
+    src/worker/        data worker entry: routes requests to packages/store
+    src/renderer/
+      app/             shell: sidebar, navigation, side peek, search dialog
+      editor/          BlockNote setup, change capture, save queue
+      blocks/          one folder per custom block type (editor side, section 7)
+      database/        Table and List views, property editors
+  packages/
+    model/             block type registry core: types, zod schemas, codecs, ordering
+    store/             Drizzle schema, migrations, block store, search, backup
+    import/            Notion clipboard, Notion HTML export, Markdown, CSV, archive
+  tests/
+    unit/  integration/  e2e/  manual/
+  docs/
+    ARCHITECTURE.md    this document
+```
+
+Rules: `packages/model` has no React and no SQLite. `packages/store` has no React. The renderer imports only types from `packages/store`.
+
+---
+
+## 5. Technology choices
+
+### 5.1 Stack
+
+| Area | Choice | Notes |
+|---|---|---|
+| Shell | Electron (current stable) | Bundles a Node version with `node:sqlite`. |
+| Build | electron-vite, pnpm workspaces | |
+| UI | React 19, TypeScript, CSS Modules | |
+| Editor | BlockNote (`@blocknote/core`, `@blocknote/react`, `@blocknote/mantine`), exact version pinned | MPL-2.0. Do not use `@blocknote/xl-*` packages (GPL/commercial). Patch with `pnpm patch` only when the extension API cannot express a behavior; every patch documented with a regression test. |
+| Database | SQLite via Node's built-in `node:sqlite` | WAL, FTS5 and online backup available; no native module to rebuild for Electron. |
+| ORM | Drizzle ORM + drizzle-kit | Section 5.2. |
+| Ordering keys | `fractional-indexing` | Section 6.4. |
+| Validation | zod | Block props/content schemas, IPC payloads. |
+| Database views | TanStack Table | Columns, resizing; MyNote owns cell editors. |
+| Tests | Vitest, Playwright (Electron) | Section 12. |
+| Packaging | electron-builder | Registers the `mynote://` protocol at install time only. |
+
+### 5.2 ORM decision: Drizzle, not Prisma
+
+The goal is a schema file that is easy to read, without giving up speed or SQLite features MyNote needs (recursive queries, FTS5, triggers, partial indexes).
+
+| | Drizzle | Prisma 7 | Raw SQL only |
+|---|---|---|---|
+| Schema readable as a file | `schema.ts` (TypeScript) | `schema.prisma` (own language) | SQL migration files only |
+| Migrations | drizzle-kit generates plain SQL files you can read and edit; custom SQL migrations supported | Generated SQL migrations | Hand-written |
+| SQLite driver in Electron | Official `drizzle-orm/node-sqlite` driver: no native module | Requires a driver adapter; SQLite goes through `@prisma/adapter-better-sqlite3` (native module, must be rebuilt for Electron) or libSQL | `node:sqlite` directly |
+| FTS5 virtual tables, triggers | Not in the schema DSL; hand-written custom migration | Not expressible in the schema; raw SQL | Yes |
+| Recursive CTE (load a page tree) | `sql` template inside Drizzle | `$queryRaw`; TypedSQL is not supported with the better-sqlite3 adapter | Yes |
+| Runtime overhead | Thin query builder over prepared statements | Larger client and query compiler layer | None |
+| Extra build step | None at runtime | `prisma generate` | None |
+
+**Decision: Drizzle.** It gives the readable schema file (and drizzle-kit's SQL migrations and Studio for browsing data) with the least runtime cost, and it runs on `node:sqlite`, so nothing native has to be rebuilt for Electron. Prisma would add a code generator, a native SQLite driver, and still require raw SQL for the queries that matter most here.
+
+**How it is used:**
+- `packages/store/src/schema.ts` defines every ordinary table (section 6.10 shows it).
+- drizzle-kit generates migrations into `packages/store/migrations/`. FTS5 tables and triggers go into a **custom** migration written by hand (drizzle-kit cannot model virtual tables). Each statement inside a trigger body must stay intact, so trigger migrations use explicit statement breakpoints and are covered by a migration test.
+- Hot paths (applying block changes, loading a page) use prepared statements; the recursive page load is a `sql` template.
+
+**Performance gate (milestone M1):** benchmark three operations with Drizzle and with raw `node:sqlite` prepared statements on the same data: apply one block update, load a 2,000-block page, list 1,000 pages. If Drizzle is slower than raw by more than 1.5× *and* the result misses the budget in section 12.2, that path switches to raw SQL; the schema file stays.
+
+**To confirm at bootstrap:** the exact Drizzle and drizzle-kit versions with `node:sqlite` support (kit support arrived during the 1.0 beta series), and running migrations at app start through Drizzle's migrator for this driver. If either is a blocker, fall back to the `better-sqlite3` driver with an Electron rebuild.
+
+---
+
+## 6. Data model
+
+### 6.1 Principles
+
+1. **One table holds every block.** A page is a row with `type = 'page'`. A database is a row with `type = 'database'`. A record is a page row whose parent is a database. A paragraph is a row whose parent is a page, a toggle, or another block.
+2. **The tree is parent pointers plus ordering keys.** Each row knows its parent and its position among siblings. No row stores the list of its children.
+3. **Each row is the only copy of its data.** No other table stores a block's content. Search and link tables are indexes kept in step per row and rebuildable.
+4. **Writes are per block.** The editor reports which blocks changed; only those rows are written.
+5. **IDs are permanent.** Rename, move, reorder, Turn into and trash/restore keep the ID. Duplicate and paste create new IDs.
+
+### 6.2 The `blocks` table
+
+| Column | Type | Meaning |
+|---|---|---|
+| `seq` | INTEGER PRIMARY KEY | Stable row number, used only by the full-text index (an explicit integer key so `VACUUM` cannot renumber it). |
+| `id` | TEXT, unique, not null | Block ID (UUID). Everything else refers to blocks by this. |
+| `type` | TEXT, not null | Block type from the registry (`paragraph`, `toggle`, `page`, `database`, …). |
+| `parent_id` | TEXT, references `blocks.id` | Parent block. Null only for the workspace root. |
+| `sort_key` | TEXT, not null | Position among siblings (section 6.4). |
+| `content` | TEXT (JSON), nullable | The block's own editable content: rich text for text blocks, the grid for a simple table, null for blocks without inline content. Never contains children. |
+| `props` | TEXT (JSON), not null, default `{}` | Type-specific properties: heading level, color, checked state, page title and icon, database schema and views, record values, asset ID… |
+| `text` | TEXT, not null, default `''` | Plain text of the block (page title for pages), written by the codec on every content change. Used for search, link labels and backlink snippets. |
+| `search_text` | TEXT, not null, default `''` | `text` with Vietnamese `đ/Đ` folded to `d/D` (FTS5 folds the other diacritics). |
+| `created_at` | INTEGER (ms) | When the block was created (or the source's creation time on import). |
+| `updated_at` | INTEGER (ms) | When the block's content last changed (section 6.8). |
+| `deleted_at` | INTEGER (ms), nullable | Set when the block is deleted (soft delete, section 6.6). |
+
+Indexes:
+- `(parent_id, sort_key)` for loading children in order.
+- `(type)` partial index where `type IN ('page','database')` for the sidebar and database lookups.
+- `(deleted_at)` partial index where `deleted_at IS NOT NULL` for the trash.
+
+Ordering ties (two siblings with the same key, possible after restore) are broken by `id`, so there is no unique constraint on `(parent_id, sort_key)`.
+
+### 6.3 What goes where, per block kind
+
+| Block | `content` | `props` (examples) | Children (rows with `parent_id` = this block) |
+|---|---|---|---|
+| Paragraph, heading, list item, to-do | Rich text array | `{ level, color, checked }` | Nested blocks |
+| Toggle list / toggle heading | Rich text | `{ level, color }` | Hidden content of the toggle |
+| Simple table | Grid: columns (id, width), rows (id), cells (id, rich text), header flags | `{ color }` | None (rows and cells live in `content`) |
+| Page | null | `{ title, icon }` | The page's body |
+| Database | null | `{ title, properties[], views[] }` | Its records (page rows) |
+| Record | null | `{ title, icon, values: { [propertyId]: value } }` | The record's body |
+| Image / file | null | `{ assetId, name, caption }` | None |
+| Bookmark / embed | null | `{ url, title, description, provider, thumbnailAssetId }` | None |
+| Fallback (unsupported import) | null | `{ sourceSystem, sourceType, source }` | Preserved children |
+| Workspace root (one per workspace) | null | `{}` | Top-level pages |
+
+Rich text is an array of inline items:
+
+```ts
+type Inline =
+  | { type: 'text'; text: string; styles: TextStyles }               // bold, italic, underline, strike, code, color
+  | { type: 'link'; href: string; content: Inline[] }
+  | { type: 'mention'; targetId: string }                             // page or block; label resolved at render time
+  | { type: 'webMention'; url: string; title: string; author?: string; provider?: string; thumbnailAssetId?: string };
+```
+
+Mentions store only the target ID; the label is looked up when rendering, so renames show up everywhere and a deleted target can be shown struck through.
+
+Every `content` and `props` value is validated by the type's zod schema on write (section 7.2). Content has a format version in the registry so it can be migrated later.
+
+### 6.4 Ordering with fractional keys
+
+Sibling order uses string keys from the `fractional-indexing` library: `generateKeyBetween(before, after)` returns a key that sorts between two neighbors (`null` for "start" or "end"); `generateNKeysBetween` makes several at once for bulk inserts and paste.
+
+- Inserting anywhere writes **one** row; no sibling is renumbered.
+- Moving a block (or a whole page subtree) changes its `parent_id` and `sort_key` only.
+- Keys only grow in length after very many inserts at the same spot; a maintenance step may rebalance a parent's children (rare, one transaction).
+- The renderer keeps a map of loaded `id → sort_key` so it can compute new keys locally from the editor's sibling order (section 8.2).
+
+### 6.5 Pages and the tree
+
+- The **workspace root** is a block of type `workspace`. Top-level pages are its children; the sidebar lists them in key order.
+- A page row is at the same time **the page** (title, icon, body) and **the page block inside its parent** (its `parent_id` and `sort_key` place it there). When the parent page is open, the editor shows a `page` block with that ID.
+- **Placement vs content.** The parent page's editor owns a child page's placement (`parent_id`, `sort_key`). The child page's own header owns its title and icon. Saving the parent never writes the child's title, so the two cannot overwrite each other.
+- Pages may sit at the top level of a page, inside toggles, and inside databases (as records). The registry decides which block types may contain pages (section 7.2); a page dropped where it is not allowed moves out to just after that block in the same transaction.
+- **The page a block belongs to** is its nearest ancestor of type `page` (database records are pages too). It is computed with a short recursive query when needed (search results, backlinks), not stored, so moving a toggle with 100 children to another page still writes one row.
+- **Cycles are refused.** Before a move, the worker walks the new parent's ancestors; if the moved block is among them, the move fails.
+
+### 6.6 Deleting, trash, restore
+
+- **Every delete is a soft delete.** The deleted block gets `deleted_at`; its descendants are untouched and are hidden because an ancestor is deleted.
+  - Undo after a delete re-inserts the same IDs, which simply clears `deleted_at`.
+  - A page deleted inside its parent is in the **trash**. Restoring clears `deleted_at`; it reappears where it was. If its old container was deleted too, it is restored to the end of the nearest live page above it.
+- **The trash list** shows deleted pages whose ancestors are all live (the page the user deleted, not each subpage).
+- **Purge.** Emptying the trash, or soft-deleted ordinary blocks older than 30 days, are deleted for real, deepest first, in one transaction. Purged IDs are gone; links to them show as missing.
+
+### 6.7 Databases and records
+
+- A database is a `database` block. Its `props` hold:
+  - `properties`: list of `{ id, name, type, options? }`. Option lists carry IDs, names and colors; Status options also carry their group (To-do, In progress, Complete).
+  - `views`: list of `{ id, name, layout: 'table' | 'list', filters, sorts, groupBy, columns: [{ propertyId, visible, width }] }`.
+  - Everything is keyed by property and option IDs, never by names.
+- Records are `page` blocks whose `parent_id` is the database. Their values live in `props.values`. Their bodies are their children, like any page.
+- Adding a record writes one row. Editing a paragraph on the page that contains the database writes nothing in the database.
+- **Querying a view** runs in the worker: load the records (`parent_id = database`, not deleted), apply filters (all must match), then sorts, then grouping, then the requested page of results. Rules:
+  - Text matches ignore case and Vietnamese accents.
+  - Empty values (none, blank text, no options) sort last in both directions; a checkbox is never empty.
+  - Dates are calendar days `YYYY-MM-DD`, without time zone, compared as days.
+  - Multi-select filters are "contains" / "does not contain"; select and status sort and group in option order.
+  - An unfinished filter hides nothing.
+- New records get the values of the group and filters they were created under.
+- **Linked views (P1)** become a separate block type `database_view` with `props: { databaseId, viewId }`, so one database can be shown on many pages. The design already allows it because records hang off the database, not off the page.
+
+### 6.8 Timestamps
+
+- `created_at` is set once, on first insert. Imports use the source's creation time when the source provides it (Notion's API exposes `created_time` and `last_edited_time` per block); otherwise the import time.
+- `updated_at` changes when the block's **content** changes: `content`, or a prop the registry marks as content (text color, checked, heading level, title, record values, database schema).
+- It does **not** change for: moves (placement only), UI state props (a toggle being open, a view's column width), or changes to children.
+- Split (Enter) gives the second half a new block with a new `created_at`; merge keeps the first block. This follows the ID rules in section 3.1.
+
+### 6.9 Links, search, assets, provenance
+
+**`block_links`** (`source_id`, `target_id`, primary key on both, index on `target_id`)
+- Rebuilt for **one block** whenever that block's content changes: the codec extracts `mention` targets from its rich text (and table cells).
+- Backlinks of a page = links whose target is the page or any live block inside it, from live source blocks on other pages.
+- Resolving a link: look up `target_id` in `blocks`; if missing, show "missing"; if deleted or under a deleted page, show "in trash".
+
+**Full-text search**
+- `blocks_fts` is an FTS5 table with external content on `blocks(search_text)`, keyed by `seq`, tokenizer `unicode61 remove_diacritics 2`. Triggers on `blocks` keep it in step per row.
+- Matching rules: every query word must start a word of a page title or of one block's text; case never matters; a word typed without accents matches any accents; a word typed with accents must match them exactly (checked after the FTS query); deleted content is skipped; page titles rank first.
+- A result opens the page scrolled to the block, which is briefly highlighted.
+
+**`assets`** (`id`, `sha256`, `path`, `media_type`, `size`, `created_at`, `source`)
+- Files live in `assets/<first two hash chars>/<sha256>` inside the workspace folder. Writes are staged, verified by size and hash, then moved into place; identical bytes are stored once.
+- The media type comes from the file's first bytes, never from its name. Files over 100 MB are refused.
+- Served only through `mynote-asset://asset/<assetId>`; the ID is looked up, so a URL can never name a path. Non-images are served as `application/octet-stream` with `nosniff` and a restrictive CSP. MyNote never opens or runs a stored file itself.
+- On open, leftovers in the staging folder are removed and missing files are reported.
+
+**`import_runs`** and **`import_origins`** (`import_run_id`, `source_system`, `source_id`, `local_id`)
+- Record where imported blocks came from. Each import is a new copy; importing twice never overwrites. A future merge mode can use these to update earlier imports.
+
+**`meta`** (`key`, `value`): workspace ID, root block ID, schema version, created time.
+
+### 6.10 Schema file sketch
+
+```ts
+// packages/store/src/schema.ts
+import { sqliteTable, text, integer, index, primaryKey } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+
+export const blocks = sqliteTable('blocks', {
+  seq: integer('seq').primaryKey({ autoIncrement: true }),
+  id: text('id').notNull().unique(),
+  type: text('type').notNull(),
+  parentId: text('parent_id').references((): any => blocks.id),
+  sortKey: text('sort_key').notNull(),
+  content: text('content', { mode: 'json' }),
+  props: text('props', { mode: 'json' }).notNull().default(sql`'{}'`),
+  text: text('text').notNull().default(''),
+  searchText: text('search_text').notNull().default(''),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  deletedAt: integer('deleted_at'),
+}, t => [
+  index('blocks_children').on(t.parentId, t.sortKey),
+  index('blocks_containers').on(t.type).where(sql`type IN ('page', 'database')`),
+  index('blocks_deleted').on(t.deletedAt).where(sql`deleted_at IS NOT NULL`),
+]);
+
+export const blockLinks = sqliteTable('block_links', {
+  sourceId: text('source_id').notNull(),
+  targetId: text('target_id').notNull(),
+}, t => [primaryKey({ columns: [t.sourceId, t.targetId] }), index('block_links_target').on(t.targetId)]);
+
+export const assets = sqliteTable('assets', {
+  id: text('id').primaryKey(),
+  sha256: text('sha256').notNull().unique(),
+  path: text('path').notNull(),
+  mediaType: text('media_type').notNull(),
+  size: integer('size').notNull(),
+  source: text('source'),
+  createdAt: integer('created_at').notNull(),
+});
+
+export const importRuns = sqliteTable('import_runs', {
+  id: text('id').primaryKey(),
+  source: text('source').notNull(),
+  name: text('name').notNull(),
+  report: text('report', { mode: 'json' }).notNull(),
+  createdAt: integer('created_at').notNull(),
+});
+
+export const importOrigins = sqliteTable('import_origins', {
+  importRunId: text('import_run_id').notNull().references(() => importRuns.id),
+  sourceSystem: text('source_system').notNull(),
+  sourceId: text('source_id').notNull(),
+  localId: text('local_id').notNull(),
+}, t => [primaryKey({ columns: [t.importRunId, t.sourceSystem, t.sourceId] }), index('import_origins_local').on(t.localId)]);
+
+export const meta = sqliteTable('meta', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+});
+```
+
+The FTS5 table and its triggers are in a hand-written migration:
+
+```sql
+CREATE VIRTUAL TABLE blocks_fts USING fts5(
+  search_text, content='blocks', content_rowid='seq',
+  tokenize='unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER blocks_fts_insert AFTER INSERT ON blocks BEGIN
+  INSERT INTO blocks_fts(rowid, search_text) VALUES (new.seq, new.search_text);
+END;
+CREATE TRIGGER blocks_fts_delete AFTER DELETE ON blocks BEGIN
+  INSERT INTO blocks_fts(blocks_fts, rowid, search_text) VALUES ('delete', old.seq, old.search_text);
+END;
+CREATE TRIGGER blocks_fts_update AFTER UPDATE OF search_text ON blocks BEGIN
+  INSERT INTO blocks_fts(blocks_fts, rowid, search_text) VALUES ('delete', old.seq, old.search_text);
+  INSERT INTO blocks_fts(rowid, search_text) VALUES (new.seq, new.search_text);
+END;
+```
+
+### 6.11 Invariants (checked by tests and by a "check workspace" command)
+
+1. Exactly one `workspace` root; every other block's parent exists.
+2. No cycles in `parent_id`.
+3. A `page` block's parent type allows pages (registry rule).
+4. `content` and `props` pass their type's schema.
+5. `block_links`, `blocks_fts` and `text`/`search_text` match what the codec derives from each row (rebuildable).
+6. Every `assetId` referenced by a live block exists in `assets` and on disk, or is reported.
+7. An acknowledged write is durable (WAL, `synchronous = FULL`).
+
+---
+
+## 7. Block types and custom blocks
+
+Adding block types is a core requirement: BlockNote does not ship Page, database views, bookmarks, YouTube embeds or a read-only fallback, and more will come.
+
+### 7.1 Two sides of every block type
+
+Each block type is defined once, in two halves that share a name:
+
+| Half | Lives in | Contains |
+|---|---|---|
+| **Model** | `packages/model/src/blocks/<type>.ts` | Storage type name, zod schemas for `props` and `content`, codec (editor block ⇄ row), plain-text extractor, link extractor, which props count as content (6.8), containment rules, content format version. No React. |
+| **Editor** | `apps/desktop/src/renderer/blocks/<type>/` | BlockNote spec (`createReactBlockSpec` or `createReactInlineContentSpec`), React rendering, slash menu items, block handle menu items, keyboard behavior. |
+
+The worker uses only the model half (to validate and index writes); the renderer uses both.
+
+### 7.2 Model half: the registry entry
+
+```ts
+// packages/model/src/blocks/registry.ts
+export interface BlockTypeDefinition<P, C> {
+  type: string;                        // stored in blocks.type
+  version: number;                     // content/props format version
+  props: z.ZodType<P>;
+  content: z.ZodType<C> | null;        // null: the block has no inline content
+  contentProps: (keyof P)[];           // props whose change bumps updated_at
+  text(block: { props: P; content: C | null }): string;      // for search, labels
+  links(block: { props: P; content: C | null }): string[];   // mention targets
+  canContain: 'blocks' | 'pages-and-blocks' | 'records' | 'none';
+  loadChildrenWithParent: boolean;     // false for page and database: their children load separately
+  isPage?: boolean;                    // page-like: has its own body, appears in sidebar/trash
+}
+
+export const blockTypes = defineRegistry([
+  paragraph, heading, bulletListItem, numberedListItem, checkListItem,
+  toggleListItem, toggleHeading, table, image, file, bookmark, embed,
+  page, database, fallback, workspace,
+]);
+```
+
+Rules enforced by the worker on every write: the type exists; props and content validate; the parent's `canContain` allows the child (pages only where `pages-and-blocks` or `records`).
+
+### 7.3 Editor half: BlockNote custom blocks
+
+BlockNote builds custom blocks with `createReactBlockSpec(config, implementation, extensions?)`, which returns a factory; custom inline content uses `createReactInlineContentSpec`. All specs are combined into one schema with `BlockNoteSchema.create({ blockSpecs: { ...defaultBlockSpecs, … } })`. Slash menu items are supplied through `SuggestionMenuController` with `getDefaultReactSlashMenuItems(editor)` plus MyNote's own items, filtered with `filterSuggestionItems`.
+
+Example: the page block.
+
+```tsx
+// apps/desktop/src/renderer/blocks/page/PageBlock.tsx
+export const PageBlock = createReactBlockSpec(
+  { type: 'page', propSchema: {}, content: 'none' },
+  {
+    render: ({ block }) => {
+      const page = usePageSummary(block.id);     // title/icon from the store, live-updated
+      return <PageLink id={block.id} title={page?.title} icon={page?.icon} inTrash={page?.inTrash} />;
+    },
+  },
+);
+
+// apps/desktop/src/renderer/editor/schema.ts
+export const schema = BlockNoteSchema.create({
+  blockSpecs: {
+    ...defaultBlockSpecs,
+    page: PageBlock(),
+    database: DatabaseBlock(),
+    bookmark: BookmarkBlock(),
+    embed: EmbedBlock(),
+    fallback: FallbackBlock(),
+  },
+  inlineContentSpecs: { ...defaultInlineContentSpecs, mention: Mention, webMention: WebMention },
+});
+```
+
+Note the page block carries **no props in the editor**: the title is read from the store, so the parent editor can never write a stale title (section 6.5). The database block follows the same rule: its schema and views are read from the store and changed only through the view UI.
+
+### 7.4 Custom blocks in the first release
+
+| Type | Editor content | Behavior |
+|---|---|---|
+| `page` | none | Shows icon and title; click opens, Shift+click opens in side peek. `/page` creates a subpage at the caret and opens it. Deleting it trashes the page (with a Restore notice); undo restores. Cut and paste moves the page (same ID); copy and paste copies it. Duplicate copies the page and its subtree with new IDs ("Title (1)"). **Turn into → Page** makes a block a page with the same ID; its text becomes the title and its children become the body. |
+| `database` | none | Renders the Table or List view for its records (section 6.7) with view tabs, toolbar (filter, sort, group, properties) and property cell editors. Records are **not** BlockNote children; the view queries them from the store. `/table view` and `/list view` insert one. |
+| `bookmark` | none | URL card with stored title, description, provider and snapshot image; ↻ refetches on demand. |
+| `embed` | none | YouTube only: stored thumbnail and title; **Play** opens the player in an isolated window with no app bridge. |
+| `image`, `file` | none | Stored as assets (`assetId`); files offer **Save a copy…** and **Show in folder**. Replace BlockNote's URL-based defaults. |
+| `fallback` | none | Read-only box for unsupported imported types, showing the source type and readable text; keeps source data. |
+| `mention` (inline) | — | Link to a page or block by ID; current title or text; struck through when in trash or missing. |
+| `webMention` (inline) | — | Stored link preview (title, provider, thumbnail). |
+
+Built-in BlockNote blocks used as they are (with their model half defined): paragraph, headings, bulleted/numbered/check list items, toggle list items and toggle headings, simple table.
+
+### 7.5 Adding a new block type later
+
+1. Write the model half and add it to the registry (schemas, codec, text, links, containment).
+2. Write the editor half (spec, rendering, slash item, menu items).
+3. Add it to `BlockNoteSchema.create`.
+4. Add codec round-trip tests and one E2E test.
+
+No storage code and no migration are needed for a new type, because `content` and `props` are JSON validated by the registry. A migration is needed only when an existing type's format changes (bump its `version` and add an upgrade function).
+
+---
+
+## 8. Editor ⇄ store data flow
+
+### 8.1 Opening a page
+
+1. The renderer calls `pages.load(pageId)`.
+2. The worker runs one recursive query: all live descendants of the page, stopping below blocks whose type has `loadChildrenWithParent = false` (child pages and databases appear as leaves).
+
+   ```sql
+   WITH RECURSIVE tree AS (
+     SELECT b.*, 0 AS depth FROM blocks b WHERE b.parent_id = :pageId AND b.deleted_at IS NULL
+     UNION ALL
+     SELECT c.*, t.depth + 1 FROM blocks c JOIN tree t ON c.parent_id = t.id
+     WHERE c.deleted_at IS NULL AND t.type NOT IN ('page', 'database') AND t.depth < 64
+   )
+   SELECT id, type, parent_id, sort_key, content, props FROM tree;
+   ```
+
+3. The renderer builds the tree (children sorted by `sort_key`, then `id`), converts rows to BlockNote blocks with each type's codec, and loads them into the editor. It also keeps the `id → sort_key` map.
+4. Page title, icon, backlinks and summaries of child pages and mentioned targets load alongside.
+
+### 8.2 Capturing changes
+
+BlockNote reports per-block changes: `editor.onChange((editor, { getChanges }) => …)`, where each change is `insert`, `delete`, `update` or `move` with the block and, for updates and moves, its previous state.
+
+The renderer keeps a **dirty set** rather than replaying changes one by one:
+
+- `insert` / `update` / `move`: mark the block (and, for insert, every block in its subtree) dirty.
+- `delete`: mark the block deleted (its subtree is hidden by the soft delete; no need to list descendants).
+- Changes applied by MyNote itself (store patches, section 8.5) are ignored.
+
+### 8.3 Flushing
+
+A save queue flushes the dirty set **300 ms after the last change, and at least every 2 s while typing**; it also flushes on page navigation, before side peek closes and before the window closes.
+
+For each dirty block still present in the editor:
+1. Read the current block (`editor.getBlock(id)`), its parent (`editor.getParentBlock(id)`) and its siblings.
+2. Compute `sort_key`: keep the existing key if it still sorts between the neighbors' keys; otherwise generate one between them (processing siblings in order, so several new neighbors get consecutive keys from `generateNKeysBetween`).
+3. Encode with the type's codec: `content`, `props`, `text`.
+4. For `page` and `database` blocks, send **placement only** (`parent_id`, `sort_key`). Their title, icon, schema and views are edited through their own UI and saved by dedicated operations (8.7), never from the hosting editor.
+
+The batch goes to the worker as one request:
+
+```ts
+type BlockChange =
+  | { op: 'upsert'; id: string; type: string; parentId: string; sortKey: string; content?: unknown; props?: unknown }
+  | { op: 'place'; id: string; parentId: string; sortKey: string }        // pages embedded in another page
+  | { op: 'delete'; id: string };
+
+interface ApplyChangesRequest { batchId: string; pageId: string; changes: BlockChange[] }
+```
+
+### 8.4 Applying in the worker
+
+In one `BEGIN IMMEDIATE` transaction:
+
+1. **Idempotency:** a `batchId` already applied returns the stored result (a resent batch after a lost acknowledgement does nothing twice).
+2. **Validate** every change against the registry: type, schemas, containment; parents exist (in the database or earlier in the batch); moves create no cycle.
+3. **Write**: insert or update rows; set `created_at` on insert, `updated_at` when content changed (6.8); a re-inserted deleted ID clears `deleted_at`; deletes set `deleted_at`.
+4. **Index** only the changed rows: `block_links` for blocks whose content changed; FTS via triggers.
+5. Commit with `synchronous = FULL`, then acknowledge. The UI shows **Saved** only after the acknowledgement.
+
+On failure the batch is rolled back, the dirty set is kept, the status shows **Not saved · Retry**, and the queue retries with backoff. If the worker is unreachable or the error is permanent, the renderer writes the page tree to a recovery file; on the next start MyNote offers to restore it.
+
+### 8.5 Changes from outside the editor
+
+Some operations change a page that is open in an editor: moving a page from the sidebar, creating a subpage from the sidebar, restoring from the trash, duplicating. The worker returns the affected rows; the renderer applies them to any open editor as **patches that do not enter undo history**, and updates its `sort_key` map.
+
+To keep things simple, **one page is open in at most one editor at a time**. Opening a page that is already open elsewhere (main view vs side peek) focuses that editor instead.
+
+### 8.6 Undo
+
+Undo and redo stay inside BlockNote (ProseMirror history). An undo produces ordinary changes, which are saved like any edit; a deleted block coming back with its old ID clears `deleted_at`. Autosave never adds undo steps. Edits less than ~500 ms apart may merge into one undo step (ProseMirror behavior).
+
+### 8.7 Operations handled in the worker
+
+| Operation | Rows written |
+|---|---|
+| Create page (sidebar **+**, `/page`) | 1 (the page) |
+| Rename page | 1 |
+| Move page or block (sidebar drag, **Move to…**) | 1 |
+| Trash / restore page | 1 |
+| Duplicate page | 1 per copied block; mentions inside the copy that point into the copy are remapped to the new IDs |
+| Add record | 1 |
+| Set record value | 1 |
+| Change database schema or view | 1 (the database block) |
+| Paste N blocks | N (new IDs; links inside the paste remapped) |
+
+---
+
+## 9. Navigation and links
+
+- **Sidebar**: children of the root, then of each expanded page, only blocks with `isPage` that sit directly on a page (pages inside toggles stay on their page). Drag (top/bottom edge: beside; middle: inside), **⋯** menu: rename, duplicate, move up/down, **Move to…**, open in side peek, move to trash. A move from the sidebar shows a notice with **Undo**.
+- **Side peek**: a second editor for another page, with its own save queue.
+- **Opening a block link**: load the target's page, open collapsed ancestor toggles, scroll to the block and highlight it for two seconds. Returning to a page restores its scroll position.
+- **Deep links** `mynote://workspace/<workspaceId>/block/<blockId>`: parsed strictly (two UUIDs, nothing else, never a path); delivered through the single-instance handoff or launch arguments, queued until the window is ready, refused when they name another workspace. The protocol is registered by the installer only; development runs never write to the registry.
+- **Copy link to block** puts the `mynote://` link on the clipboard (plus an internal format); pasting a link for this workspace inserts a mention.
+
+---
+
+## 10. Media and web previews
+
+- Paste a screenshot or files, drop files, or `/image` / `/file`: stored as assets and inserted as blocks in one undo step.
+- Pasting a lone link inserts it as a link and offers **Dismiss**, **Mention**, **Bookmark**, and **Embed** for YouTube. Nothing is fetched until one is chosen; typing closes the menu.
+- The fetch runs in the main process with only the URL: no cookies, no referrer, no note content. It refuses IP literals and DNS answers on loopback, private, link-local, CGNAT, multicast and other reserved ranges (including IPv4-mapped forms), re-checks the connected address on each redirect (at most 3), reads at most 1 MB within 8 s; YouTube uses oEmbed. The preview image (≤ 5 MB, accepted only if its bytes are an image) is stored as an asset.
+- A failed preview keeps the URL and shows a notice; nothing remote is ever loaded to display a stored preview.
+- **Play** on an embed opens YouTube's privacy-enhanced player in a separate window with an in-memory session, no preload (no app bridge), only the fullscreen permission, and other links sent to the default browser.
+
+---
+
+## 11. Import, export, backup
+
+### 11.1 Notion clipboard
+
+Parse `text/_notion-blocks-v3-production` and `text/_notion-text-production` defensively: payload ≤ 8 MiB, ≤ 2,000 roots, ≤ 20,000 records, depth ≤ 64; never throw on bad input. Output: a block fragment, a provenance list (source ID → local ID), asset requests and issues with codes `reference-only`, `missing-child`, `missing-asset`, `unsupported-type`, `invalid-payload`. If structured data is missing or invalid, fall back to sanitized HTML, then plain text. An incomplete paste shows a dismissible **Paste report**.
+
+### 11.2 Files
+
+- **Notion HTML export (ZIP or folder).** ZIP entries are read in memory one at a time, never extracted by name; absolute, drive-letter and `..` names, encrypted entries and unknown compression are refused; each entry and the whole archive are bounded (size, count, expansion ratio, CRC). HTML is parsed by a tolerant parser whose tree is only read (scripts, styles, iframes dropped).
+- **Two passes.** Pass 1 inventories every page (source ID, title, parent). Pass 2 converts bodies with links, subpages, records and attachments resolved against the inventory. IDs derive from the import run and source ID, so references resolve in any order.
+- **Databases** get property types from the export's property rows (text, number, select, multi-select, date, checkbox, URL map directly; status becomes select or status; relations, formulas, rollups and others keep their displayed text and are reported). Views, filters and relation targets are not in Notion's export; each imported database gets one Table view.
+- **Markdown** nests pages by folder and resolves links between files. **CSV** asks the user for the title column and each column's type (nothing is inferred); values that do not fit are left empty and counted.
+- Everything from one import is written in one transaction. The report lists unresolved links, missing files, read-only blocks, properties kept as text, invalid values and skipped files.
+
+### 11.3 Native archive (complete export)
+
+A ZIP with `manifest.json` (format, version, counts, SHA-256 of every file), `blocks.jsonl` (every row, including trash), `assets/<sha256>` and `origins.json`. Opening it creates a **new** workspace folder with all IDs and timestamps kept, after verifying every checksum. Markdown export of a page is a convenience format, not a backup.
+
+### 11.4 Backup and restore
+
+- **Back up now**: `VACUUM INTO` a new folder while the workspace stays open, copy assets verified by hash, write `backup.json` (with checksums) last.
+- **Restore**: verify checksums and SQLite's integrity check, copy into a new folder, open it once (migrating if older), and offer to switch to it. The current workspace is never replaced.
+
+---
+
+## 12. Quality
+
+### 12.1 Tests
+
+- **Unit**: codecs round-trip for every block type; ordering keys; dirty-set → batch builder; registry validation; Notion clipboard parser on sanitized fixtures; view query semantics.
+- **Integration** (temp workspace): apply-changes idempotency, validation failures, cycles, soft delete/undo/restore, trash and purge, links and backlinks, search rules with Vietnamese examples, migrations from every earlier schema version, backup/restore, archive round trip, import fixtures, crash safety (kill the worker after an acknowledgement; the write survives).
+- **E2E** (Playwright driving the built Electron app with a temporary profile): one spec per area (editing, selection, pages, tables, databases, media, search, import/backup). Test windows open off-screen, transparent and outside the taskbar so runs do not disturb the desktop; native dialogs are mocked.
+- **Manual Windows checklist**: real clipboard from Notion, Excel and Word; Telex/VNI; mouse drag and drop; deep links from outside the app; the packaged installer.
+- Automated paste events are synthetic (`isTrusted: false`) and never count as evidence for native clipboard behavior.
+
+### 12.2 Performance budgets (measured on the user's machine, recorded with hardware)
+
+| Operation | Budget |
+|---|---|
+| Apply a batch with one changed block | ≤ 5 ms in the worker |
+| Open a page with 2,000 blocks (store + tree build) | ≤ 50 ms; first paint ≤ 300 ms |
+| Sidebar with 1,000 pages | ≤ 20 ms |
+| Search over 100,000 blocks | ≤ 50 ms |
+| Database view over 1,000 records (filter + sort + first 50) | ≤ 30 ms |
+| Typing latency | No visible delay with a 10,000-block page open |
+| Cold start to editable page | ≤ 2 s |
+
+Synthetic fixtures: 100 pages / 10,000 blocks, one 10,000-block page, one 1,000-record database.
+
+---
+
+## 13. Milestones
+
+Each milestone ends with its tests passing and a short dated note of evidence in this document's changelog (section 16).
+
+| # | Milestone | Done when |
+|---|---|---|
+| M0 | **Bootstrap** | Electron + React + BlockNote window; data worker; Drizzle schema and migrations run at startup; preload bridge; hidden-window E2E harness; `dev`, `typecheck`, `test:*`, `build`, `package:win` scripts. |
+| M1 | **Block store core** | `blocks` table, registry with built-in types, load page, change capture, save queue, apply-changes, ordering keys, timestamps, soft delete, crash safety; Drizzle-vs-raw benchmark gate (5.2). |
+| M2 | **Pages and links** | Page block, workspace root, sidebar tree, create/rename/move/duplicate, trash/restore, side peek, mentions, backlinks, block links, deep links. |
+| M3 | **Editing parity** | Block selection and commands, handle menu, Turn into, keyboard rules (3.1–3.2), simple tables (3.3), Notion clipboard paste. |
+| M4 | **Databases** | Database block, properties, Table and List views, filters/sorts/grouping, records as pages, view persistence. |
+| M5 | **Media** | Assets, image/file blocks, link menu, bookmarks, embeds, preview fetcher, player window. |
+| M6 | **Search** | FTS5, Vietnamese rules, search dialog. |
+| M7 | **Import, export, backup** | Notion HTML export, Markdown, CSV, native archive, backup/restore, import reports. |
+| M8 | **Release validation** | All acceptance scenarios (3.6), manual Windows checklist, performance budgets, packaged installer, documentation. |
+
+---
+
+## 14. Future work
+
+### 14.1 Block history and blame (P1)
+
+- `block_history` (`block_id`, `at`, `kind`: create | update | move | delete, `before`, `after`) written by apply-changes in the same transaction.
+- Consecutive updates to the same block within a few minutes are coalesced into one entry (one "commit"); retention: full detail for N months, then one entry per block per day.
+- Enables: hover a block to see when it was written and last changed; a **blame mode** that tints blocks by age; history of a single block with restore; viewing a whole page as it was at a date (replacing periodic page snapshots).
+- Split, copy and duplicate can record "derived from block X" so history follows content across new IDs.
+
+### 14.2 Others
+
+- Linked database views (`database_view` block), Board/Gallery/Calendar, relations and rollups.
+- Merge-mode import that updates earlier imports through `import_origins`.
+- Multi-device sync: the per-block change batches are already the unit to replicate; a CRDT layer per page can be evaluated then.
+
+---
+
+## 15. Open questions
+
+1. Simple tables: keep the whole grid in the table block's `content` (current choice, matches BlockNote's single table block) or store rows as child blocks like Notion? Revisit if row-level links are needed.
+2. Toggle open/closed state: persist per block (a UI-state prop that does not bump `updated_at`) or keep it per device?
+3. Purge window for soft-deleted ordinary blocks (30 days proposed).
+4. Exact Drizzle / drizzle-kit versions with `node:sqlite` support, and migrator behavior at app start (5.2).
+5. Whether the Notion connector import can supply per-block `created_time` (6.8).
+
+---
+
+## 16. Changelog
+
+- 2026-11-30: First draft.
+
+---
+
+## References
+
+- Notion engineering: [The data model behind Notion's flexibility](https://www.notion.com/blog/data-model-behind-notion), [Sharding Postgres at Notion](https://notion.com/blog/sharding-postgres-at-notion), [How we sped up Notion in the browser with WASM SQLite](https://www.notion.com/blog/how-we-sped-up-notion-in-the-browser-with-wasm-sqlite), [Creating the Notion API](https://www.notion.com/blog/creating-the-notion-api)
+- Notion help: [Writing and editing basics](https://www.notion.com/help/writing-and-editing-basics), [Export your content](https://www.notion.com/help/export-your-content); API reference: [Block](https://developers.notion.com/reference/block), [View](https://developers.notion.com/reference/view)
+- BlockNote: [Custom blocks](https://www.blocknotejs.org/docs/custom-schemas/custom-blocks), [Custom inline content](https://www.blocknotejs.org/docs/custom-schemas/custom-inline-content), [Editor events (`onChange`, `getChanges`)](https://www.blocknotejs.org/docs/reference/editor/events), [Paste handling](https://www.blocknotejs.org/docs/reference/editor/paste-handling), [Cursor and selections](https://www.blocknotejs.org/docs/reference/editor/cursor-selections), [License](https://github.com/TypeCellOS/BlockNote/blob/main/LICENSE.txt)
+- Drizzle: [Drizzle with node:sqlite](https://orm.drizzle.team/docs/connect-node-sqlite), [Get started with SQLite](https://orm.drizzle.team/docs/get-started-sqlite), [Releases](https://github.com/drizzle-team/drizzle-orm/releases)
+- Prisma: [Database drivers](https://www.prisma.io/docs/orm/v6/overview/databases/database-drivers), [Prisma 7 changes (AMA)](https://www.prisma.io/blog/prisma-7-ama-clearing-up-the-why-behind-the-changes), [Prisma ORM 7.3.0](https://www.prisma.io/blog/prisma-orm-7-3-0)
+- [fractional-indexing](https://github.com/rocicorp/fractional-indexing)
+- SQLite: [FTS5](https://www.sqlite.org/fts5.html), [Application file format](https://www.sqlite.org/appfileformat.html)
+- Electron: [Process model](https://www.electronjs.org/docs/latest/tutorial/process-model), [Security](https://www.electronjs.org/docs/latest/tutorial/security), [Clipboard](https://www.electronjs.org/docs/latest/api/clipboard)
+- [Playwright Electron](https://playwright.dev/docs/api/class-electron), [TanStack Table](https://tanstack.com/table/latest), [electron-vite](https://electron-vite.org/guide/), [electron-builder](https://www.electron.build/)
