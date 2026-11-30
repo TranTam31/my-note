@@ -17,7 +17,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 |---|---|---|---|
 | P1 | Bootstrap | Empty desktop app with editor, data worker, Drizzle and test harness | Not started |
 | P2 | Block store core | One page edited and saved per block in the `blocks` table | Not started |
-| P3 | Pages and links | Nested pages, sidebar, trash, side peek, mentions, backlinks, deep links | Not started |
+| P3 | Pages and links | Nested pages, sidebar, trash, side peek, tabs, mentions, backlinks, deep links | Not started |
 | P4 | Editing parity | Notion-like selection, menus, keyboard rules, simple tables, Notion paste | Not started |
 | P5 | Databases | Database block, Table and List views, records as pages | Not started |
 | P6 | Media | Local images and files, link previews, bookmarks, embeds | Not started |
@@ -126,12 +126,14 @@ Goal: many pages in a tree, with navigation, trash and links that never break.
 - [ ] **P3.5 Page view.** Editable title, breadcrumb, side peek with its own save queue, restored reading position.
 - [ ] **P3.6 Mentions and links.** Inline `mention` (current title or text; struck through when in trash or missing); `/link to page`; Copy link to block; pasting a `mynote://` link inserts a mention; opening a block reveals collapsed ancestors, scrolls and highlights.
 - [ ] **P3.7 Backlinks.** "Linked from" section per page.
-- [ ] **P3.8 Deep links.** Strict parsing, single-instance handoff, queue until ready, refuse other workspaces (§9).
+- [ ] **P3.8 Deep links.** Strict parsing, single-instance handoff, queue until ready, refuse other workspaces (§9.1).
+- [ ] **P3.9 Tabs.** Tab strip, `View` history per tab, only the active tab live (flush before switching), open in new tab (Ctrl/middle-click, ⋯ menu), keys, missing-page notice, `ui-state.json` persistence (§9.2).
 
 ### Done when
 
 - A13 passes; dropping a page inside itself is refused (part of A15).
 - Integration tests: move a linked toggle across pages and restore it from the trash with links intact; duplicate remaps internal mentions; purge leaves links as "missing".
+- A18 passes (tabs survive restart with views, history and no lost edits).
 - E2E: tree operations survive restart; side peek and reading position; deep link from a second process; foreign-workspace link refused.
 
 ### Evidence

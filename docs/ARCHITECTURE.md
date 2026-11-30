@@ -49,6 +49,7 @@ This document is the single source of design decisions. Sections 1–3 say what 
 **Pages and links**
 - Pages nest inside pages and inside toggles. A page is a block: it can be dragged, cut, pasted, duplicated and deleted like any block.
 - Sidebar page tree, full-page view and side peek, breadcrumbs, restored reading position.
+- Tabs: each tab holds one view (a main page plus an optional side peek) with its own back/forward history; tabs survive restart.
 - Stable links to pages and blocks (`mynote://workspace/<workspaceId>/block/<blockId>`), mentions that always show the current title, backlinks ("Linked from").
 - Trash with restore; deleting a page block moves the page to the trash, and undo brings it back.
 
@@ -168,6 +169,7 @@ These are the release checks (automated where possible, manual on Windows otherw
 - **A15** Drag one or several blocks into and out of toggles: tree, order and a single undo step are preserved; dropping a page inside itself is refused.
 - **A16** Pasting hundreds of blocks reports missing data, stores assets locally, and survives reload and a crash once saved.
 - **A17** Real Ctrl+C in Notion → Ctrl+V in MyNote on Windows: record the formats received and whether the event is trusted.
+- **A18** Open three tabs (one with a side peek), type in each, switch with Ctrl+Tab, restart: every tab returns with its page, side peek, scroll position and back/forward history, and no edit is lost. Trashing a page open in an inactive tab shows the notice when that tab is opened.
 
 ### 3.7 To verify before encoding as rules
 
@@ -648,7 +650,7 @@ The renderer keeps a **dirty set** rather than replaying changes one by one:
 
 ### 8.3 Flushing
 
-A save queue flushes the dirty set **300 ms after the last change, and at least every 2 s while typing**; it also flushes on page navigation, before side peek closes and before the window closes.
+A save queue flushes the dirty set **300 ms after the last change, and at least every 2 s while typing**; it also flushes on page navigation, before side peek closes, before switching or closing a tab (9.2) and before the window closes.
 
 For each dirty block still present in the editor:
 1. Read the current block (`editor.getBlock(id)`), its parent (`editor.getParentBlock(id)`) and its siblings.
@@ -683,7 +685,7 @@ On failure the batch is rolled back, the dirty set is kept, the status shows **N
 
 Some operations change a page that is open in an editor: moving a page from the sidebar, creating a subpage from the sidebar, restoring from the trash, duplicating. The worker returns the affected rows; the renderer applies them to any open editor as **patches that do not enter undo history**, and updates its `sort_key` map.
 
-To keep things simple, **one page is open in at most one editor at a time**. Opening a page that is already open elsewhere (main view vs side peek) focuses that editor instead.
+To keep things simple, **one page is open in at most one editor at a time**. Only the active tab has live editors (at most two: main view and side peek, 9.2), so the rule holds however many tabs are open. Within that tab, opening a page that is already open in the other editor focuses that editor instead. Two tabs may name the same page: they never have editors at the same time, and the page is loaded fresh when its tab becomes active.
 
 ### 8.6 Undo
 
@@ -707,11 +709,44 @@ Undo and redo stay inside BlockNote (ProseMirror history). An undo produces ordi
 
 ## 9. Navigation and links
 
+### 9.1 Pages and links
+
 - **Sidebar**: children of the root, then of each expanded page, only blocks with `isPage` that sit directly on a page (pages inside toggles stay on their page). Drag (top/bottom edge: beside; middle: inside), **⋯** menu: rename, duplicate, move up/down, **Move to…**, open in side peek, move to trash. A move from the sidebar shows a notice with **Undo**.
 - **Side peek**: a second editor for another page, with its own save queue.
 - **Opening a block link**: load the target's page, open collapsed ancestor toggles, scroll to the block and highlight it for two seconds. Returning to a page restores its scroll position.
 - **Deep links** `mynote://workspace/<workspaceId>/block/<blockId>`: parsed strictly (two UUIDs, nothing else, never a path); delivered through the single-instance handoff or launch arguments, queued until the window is ready, refused when they name another workspace. The protocol is registered by the installer only; development runs never write to the registry.
 - **Copy link to block** puts the `mynote://` link on the clipboard (plus an internal format); pasting a link for this workspace inserts a mention.
+
+### 9.2 Tabs and views
+
+A browser gives each Notion page its own tab, and the URL (`/<page>?p=<peek>&pm=s`) captures the whole view, side peek included. MyNote has no address bar, so it keeps the same idea as an explicit **view**:
+
+```ts
+interface View {
+  main: string;                    // page ID shown full width
+  peek?: string;                   // record or page in side peek
+  scroll?: { main: number; peek?: number; anchorBlockId?: string };
+}
+
+interface Tab {
+  id: string;
+  back: View[];                    // capped at 50
+  current: View;
+  forward: View[];
+}
+
+interface TabSession { tabs: Tab[]; activeTabId: string; peekWidth: number }
+```
+
+- **A tab is one view, not one page.** Opening, closing or switching the side peek changes the current tab's view. Navigating to another page pushes the old view onto `back` and clears `forward`. Opening and closing the side peek replaces the current view instead of adding history steps, so Back leaves the page rather than stepping through peeks.
+- **Only the active tab is live.** Inactive tabs are plain `View` data with no editors and no loaded documents. Switching tabs: flush both save queues (8.3), wait for the acknowledgements, unmount the editors, then load the new tab's pages and restore scroll positions. While a flush fails, the switch still happens; the dirty set and the retry stay with the save queue, which outlives the editor (8.4).
+- **Titles and icons** on the tab strip come from the store and update with renames, like mentions.
+- **Missing pages.** If a tab's page goes to the trash or is purged, that tab shows a notice ("This page is in the trash" with **Restore**, or "This page was deleted") instead of an empty editor. A trashed side-peek page just closes the peek.
+- **Opening in a new tab**: Ctrl+click or middle-click on a page link, mention, sidebar row, page block or database record; **Open in new tab** in the ⋯ menu. Ctrl+Shift+click opens the new tab in front. New tabs open to the right of the current one.
+- **Keys**: Ctrl+T new tab (shows the search dialog to pick a page), Ctrl+W close tab (closing the last tab opens the workspace's first page), Ctrl+Shift+T reopen the last closed tab (last 10 kept), Ctrl+Tab / Ctrl+Shift+Tab next and previous, Ctrl+1…8 tab by position, Ctrl+9 last tab, Alt+Left / Alt+Right and the mouse back/forward buttons for history.
+- **Tab strip**: drag to reorder; middle-click closes; at most ~20 tabs shrink to fit, then the strip scrolls. Duplicate tab copies the view and history.
+- **Persistence.** The `TabSession` is saved, debounced by 500 ms and on quit, to `ui-state.json` in the app's user-data folder, keyed by workspace ID. It is UI state for this device, so it is **not** stored in the workspace database and never travels with backups or exports. On start, missing pages are dropped from history; a tab whose current page is gone shows the notice above.
+- One window only in the first release. Tearing a tab off into a second window is On demand (it would need the one-page-one-editor rule to span windows).
 
 ---
 
@@ -814,6 +849,7 @@ The work is split into phases P1–P9 (bootstrap, block store core, pages and li
 - 2026-11-30: First draft.
 - 2026-11-30: Scope tiers renamed Core / Next / On demand; order of work moved to PLAN.md (phases P1–P9). This changelog records design decisions only; progress lives in PLAN.md.
 - 2026-11-30: Added `applied_batches` so resent change batches are applied once (§6.9, §6.10).
+- 2026-11-30: Added tabs: a tab holds a view (main page + optional side peek) with its own history; only the active tab has editors, which keeps one page in at most one editor; tab state lives in `ui-state.json`, not in the workspace (§2.1, §8.3, §8.5, §9.2, A18).
 
 ---
 
