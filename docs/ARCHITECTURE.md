@@ -31,7 +31,7 @@ This document is the single source of design decisions. Sections 1–3 say what 
 
 ## 2. Product scope
 
-### 2.1 First release (P0: daily use)
+### 2.1 Core tier: first release, daily use
 
 **Text and structure**
 - Paragraph, headings 1–3 (heading 4 kept when imported), bulleted, numbered and to-do lists, toggle lists and toggle headings, nested to any depth.
@@ -69,7 +69,7 @@ This document is the single source of design decisions. Sections 1–3 say what 
 **Safety**
 - Autosave, save status in the UI, recovery after a crash, and timestamps on every block (`created_at`, `updated_at`).
 
-### 2.2 Later (P1)
+### 2.2 Next tier: after the first release
 
 - Quote, callout, divider, code block, table of contents (move earlier if imported content needs them).
 - Board, Gallery and Calendar views; linked database views; columns layout.
@@ -77,7 +77,7 @@ This document is the single source of design decisions. Sections 1–3 say what 
 - Local video, audio and PDF preview.
 - Per-block history and blame view (section 14.1).
 
-### 2.3 Only if real usage needs it (P2)
+### 2.3 On-demand tier: only if real usage needs it
 
 - Full formula compatibility, automations, buttons, forms, charts, timeline, map, collaboration.
 
@@ -270,7 +270,7 @@ The goal is a schema file that is easy to read, without giving up speed or SQLit
 - drizzle-kit generates migrations into `packages/store/migrations/`. FTS5 tables and triggers go into a **custom** migration written by hand (drizzle-kit cannot model virtual tables). Each statement inside a trigger body must stay intact, so trigger migrations use explicit statement breakpoints and are covered by a migration test.
 - Hot paths (applying block changes, loading a page) use prepared statements; the recursive page load is a `sql` template.
 
-**Performance gate (milestone M1):** benchmark three operations with Drizzle and with raw `node:sqlite` prepared statements on the same data: apply one block update, load a 2,000-block page, list 1,000 pages. If Drizzle is slower than raw by more than 1.5× *and* the result misses the budget in section 12.2, that path switches to raw SQL; the schema file stays.
+**Performance gate (phase P2 in PLAN.md):** benchmark three operations with Drizzle and with raw `node:sqlite` prepared statements on the same data: apply one block update, load a 2,000-block page, list 1,000 pages. If Drizzle is slower than raw by more than 1.5× *and* the result misses the budget in section 12.2, that path switches to raw SQL; the schema file stays.
 
 **To confirm at bootstrap:** the exact Drizzle and drizzle-kit versions with `node:sqlite` support (kit support arrived during the 1.0 beta series), and running migrations at app start through Drizzle's migrator for this driver. If either is a blocker, fall back to the `better-sqlite3` driver with an Electron rebuild.
 
@@ -380,7 +380,7 @@ Sibling order uses string keys from the `fractional-indexing` library: `generate
   - Multi-select filters are "contains" / "does not contain"; select and status sort and group in option order.
   - An unfinished filter hides nothing.
 - New records get the values of the group and filters they were created under.
-- **Linked views (P1)** become a separate block type `database_view` with `props: { databaseId, viewId }`, so one database can be shown on many pages. The design already allows it because records hang off the database, not off the page.
+- **Linked views (Next tier)** become a separate block type `database_view` with `props: { databaseId, viewId }`, so one database can be shown on many pages. The design already allows it because records hang off the database, not off the page.
 
 ### 6.8 Timestamps
 
@@ -409,6 +409,9 @@ Sibling order uses string keys from the `fractional-indexing` library: `generate
 
 **`import_runs`** and **`import_origins`** (`import_run_id`, `source_system`, `source_id`, `local_id`)
 - Record where imported blocks came from. Each import is a new copy; importing twice never overwrites. A future merge mode can use these to update earlier imports.
+
+**`applied_batches`** (`batch_id`, `request_hash`, `result`, `applied_at`)
+- Lets a resent change batch (after a lost acknowledgement) return its first result instead of applying twice. A resend with the same ID but different content is refused. Rows older than 7 days are pruned.
 
 **`meta`** (`key`, `value`): workspace ID, root block ID, schema version, created time.
 
@@ -467,6 +470,13 @@ export const importOrigins = sqliteTable('import_origins', {
   sourceId: text('source_id').notNull(),
   localId: text('local_id').notNull(),
 }, t => [primaryKey({ columns: [t.importRunId, t.sourceSystem, t.sourceId] }), index('import_origins_local').on(t.localId)]);
+
+export const appliedBatches = sqliteTable('applied_batches', {
+  batchId: text('batch_id').primaryKey(),
+  requestHash: text('request_hash').notNull(),
+  result: text('result', { mode: 'json' }).notNull(),
+  appliedAt: integer('applied_at').notNull(),
+}, t => [index('applied_batches_time').on(t.appliedAt)]);
 
 export const meta = sqliteTable('meta', {
   key: text('key').primaryKey(),
@@ -766,27 +776,15 @@ Synthetic fixtures: 100 pages / 10,000 blocks, one 10,000-block page, one 1,000-
 
 ---
 
-## 13. Milestones
+## 13. Order of work
 
-Each milestone ends with its tests passing and a short dated note of evidence in this document's changelog (section 16).
-
-| # | Milestone | Done when |
-|---|---|---|
-| M0 | **Bootstrap** | Electron + React + BlockNote window; data worker; Drizzle schema and migrations run at startup; preload bridge; hidden-window E2E harness; `dev`, `typecheck`, `test:*`, `build`, `package:win` scripts. |
-| M1 | **Block store core** | `blocks` table, registry with built-in types, load page, change capture, save queue, apply-changes, ordering keys, timestamps, soft delete, crash safety; Drizzle-vs-raw benchmark gate (5.2). |
-| M2 | **Pages and links** | Page block, workspace root, sidebar tree, create/rename/move/duplicate, trash/restore, side peek, mentions, backlinks, block links, deep links. |
-| M3 | **Editing parity** | Block selection and commands, handle menu, Turn into, keyboard rules (3.1–3.2), simple tables (3.3), Notion clipboard paste. |
-| M4 | **Databases** | Database block, properties, Table and List views, filters/sorts/grouping, records as pages, view persistence. |
-| M5 | **Media** | Assets, image/file blocks, link menu, bookmarks, embeds, preview fetcher, player window. |
-| M6 | **Search** | FTS5, Vietnamese rules, search dialog. |
-| M7 | **Import, export, backup** | Notion HTML export, Markdown, CSV, native archive, backup/restore, import reports. |
-| M8 | **Release validation** | All acceptance scenarios (3.6), manual Windows checklist, performance budgets, packaged installer, documentation. |
+The work is split into phases P1–P9 (bootstrap, block store core, pages and links, editing parity, databases, media, search, import/export/backup, release validation). The phases, their tasks, completion criteria and progress are tracked in [PLAN.md](../PLAN.md), not here.
 
 ---
 
 ## 14. Future work
 
-### 14.1 Block history and blame (P1)
+### 14.1 Block history and blame (Next tier)
 
 - `block_history` (`block_id`, `at`, `kind`: create | update | move | delete, `before`, `after`) written by apply-changes in the same transaction.
 - Consecutive updates to the same block within a few minutes are coalesced into one entry (one "commit"); retention: full detail for N months, then one entry per block per day.
@@ -814,6 +812,8 @@ Each milestone ends with its tests passing and a short dated note of evidence in
 ## 16. Changelog
 
 - 2026-11-30: First draft.
+- 2026-11-30: Scope tiers renamed Core / Next / On demand; order of work moved to PLAN.md (phases P1–P9). This changelog records design decisions only; progress lives in PLAN.md.
+- 2026-11-30: Added `applied_batches` so resent change batches are applied once (§6.9, §6.10).
 
 ---
 
