@@ -1,0 +1,1543 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyNote UI prototype</title>
+<style>
+:root {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Code", Consolas, ui-monospace, monospace;
+
+  --bg: #ffffff;
+  --bg-sidebar: #f7f7f5;
+  --bg-hover: rgba(55, 53, 47, 0.06);
+  --bg-active: rgba(55, 53, 47, 0.10);
+  --bg-elevated: #ffffff;
+  --bg-subtle: #fbfbfa;
+  --text: #37352f;
+  --text-2: #6b6a66;
+  --text-3: #9b9a97;
+  --border: rgba(55, 53, 47, 0.10);
+  --border-strong: rgba(55, 53, 47, 0.18);
+  --accent: #2383e2;
+  --accent-soft: rgba(35, 131, 226, 0.12);
+  --accent-text: #ffffff;
+  --danger: #d44c47;
+  --success: #448361;
+  --shadow-pop: 0 0 0 1px rgba(15, 15, 15, 0.05), 0 3px 6px rgba(15, 15, 15, 0.08), 0 9px 24px rgba(15, 15, 15, 0.16);
+  --shadow-peek: -1px 0 0 rgba(15, 15, 15, 0.06), -12px 0 32px rgba(15, 15, 15, 0.08);
+  --scrim: rgba(15, 15, 15, 0.38);
+
+  --c-gray-bg: rgba(120, 119, 116, 0.16); --c-gray-tx: #6b6a66;
+  --c-blue-bg: rgba(35, 131, 226, 0.14); --c-blue-tx: #1f6fbf;
+  --c-green-bg: rgba(68, 131, 97, 0.16); --c-green-tx: #33714f;
+  --c-amber-bg: rgba(203, 145, 47, 0.18); --c-amber-tx: #8a5f12;
+  --c-red-bg: rgba(212, 76, 71, 0.14); --c-red-tx: #b13a35;
+  --c-purple-bg: rgba(144, 101, 176, 0.16); --c-purple-tx: #7a4f99;
+
+  --sidebar-w: 260px;
+  --peek-w: min(560px, 46vw);
+  --radius: 6px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #191919;
+  --bg-sidebar: #202020;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --bg-active: rgba(255, 255, 255, 0.09);
+  --bg-elevated: #252525;
+  --bg-subtle: #1e1e1e;
+  --text: #e6e6e4;
+  --text-2: #a3a29e;
+  --text-3: #6f6e6a;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --accent: #3b93ea;
+  --accent-soft: rgba(59, 147, 234, 0.18);
+  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 4px 10px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow-peek: -1px 0 0 rgba(255, 255, 255, 0.06), -14px 0 36px rgba(0, 0, 0, 0.35);
+  --scrim: rgba(0, 0, 0, 0.55);
+  --c-gray-bg: rgba(255, 255, 255, 0.10); --c-gray-tx: #b5b4b0;
+  --c-blue-bg: rgba(59, 147, 234, 0.22); --c-blue-tx: #79b8f2;
+  --c-green-bg: rgba(78, 160, 115, 0.22); --c-green-tx: #7fcca0;
+  --c-amber-bg: rgba(214, 158, 58, 0.22); --c-amber-tx: #e5b766;
+  --c-red-bg: rgba(226, 92, 86, 0.22); --c-red-tx: #f08a84;
+  --c-purple-bg: rgba(165, 120, 200, 0.24); --c-purple-tx: #c7a2e3;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font: 14px/1.5 var(--font);
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+input, textarea { font: inherit; color: inherit; }
+svg { display: block; flex: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+::selection { background: var(--accent-soft); }
+
+/* ---------- App frame ---------- */
+.app {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) 1fr;
+  grid-template-rows: minmax(0, 1fr);
+  height: 100vh;
+  transition: grid-template-columns 280ms var(--ease);
+}
+.app[data-sidebar="closed"] { grid-template-columns: 0px 1fr; }
+
+/* ---------- Sidebar ---------- */
+.sidebar {
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  min-width: 0; overflow: hidden;
+  position: relative;
+}
+.sidebar-inner { width: var(--sidebar-w); display: flex; flex-direction: column; height: 100%; transition: opacity 200ms var(--ease), transform 280ms var(--ease); }
+.app[data-sidebar="closed"] .sidebar-inner { opacity: 0; transform: translateX(-16px); pointer-events: none; }
+
+/* Closed sidebar: hovering the open button or the left edge shows it floating; clicking pins it. */
+.sidebar-hotzone { position: fixed; left: 0; top: 0; bottom: 0; width: 10px; z-index: 19; display: none; }
+.app[data-sidebar="closed"] .sidebar-hotzone { display: block; }
+.app[data-sidebar="closed"].sb-float .sidebar {
+  position: fixed; left: 0; top: 44px; bottom: 12px; width: var(--sidebar-w); z-index: 20;
+  border: 1px solid var(--border); border-left: 0; border-radius: 0 10px 10px 0;
+  box-shadow: var(--shadow-pop);
+  animation: sbFloatIn 260ms var(--ease-out);
+}
+.app[data-sidebar="closed"].sb-float .sidebar-inner { opacity: 1; transform: none; pointer-events: auto; transition: none; }
+.app[data-sidebar="closed"].sb-float.sb-float-out .sidebar { animation: sbFloatOut 200ms var(--ease) forwards; }
+.app.sb-float .ws-head [data-action="toggle-sidebar"] svg { transform: scaleX(-1); }
+@keyframes sbFloatIn { from { transform: translateX(-100%); opacity: 0.4; } }
+@keyframes sbFloatOut { to { transform: translateX(-100%); opacity: 0; } }
+
+.ws-head { display: flex; align-items: center; gap: 6px; height: 40px; padding: 4px 8px 0 10px; margin-bottom: 4px; }
+.ws-switch { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: var(--radius); flex: 1; min-width: 0; text-align: left; }
+.ws-switch:hover { background: var(--bg-hover); }
+.ws-avatar { width: 22px; height: 22px; border-radius: 5px; background: linear-gradient(135deg, #2f80d1, #7b5cc9); color: #fff; display: grid; place-items: center; font-weight: 600; font-size: 12px; flex: none; }
+.ws-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ws-chev { color: var(--text-3); }
+
+.icon-btn { width: 26px; height: 26px; display: grid; place-items: center; border-radius: var(--radius); color: var(--text-2); transition: background 120ms, color 120ms; }
+.icon-btn:hover { background: var(--bg-hover); color: var(--text); }
+.icon-btn:active { background: var(--bg-active); }
+
+.sb-nav { padding: 2px 6px 8px; display: flex; flex-direction: column; gap: 1px; }
+.sb-item {
+  display: flex; align-items: center; gap: 8px;
+  height: 30px; padding: 0 8px; border-radius: var(--radius);
+  color: var(--text-2); font-weight: 500; text-align: left; width: 100%;
+  transition: background 120ms, color 120ms;
+}
+.sb-item:hover { background: var(--bg-hover); color: var(--text); }
+.sb-item .kbd { margin-left: auto; }
+.kbd { font: 11px/1 var(--font); color: var(--text-3); border: 1px solid var(--border); border-radius: 4px; padding: 2px 5px; }
+
+.sb-label { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 4px 16px; font-size: 12px; font-weight: 600; color: var(--text-3); }
+.sb-label .icon-btn { width: 22px; height: 22px; opacity: 0; transition: opacity 120ms; }
+.sidebar:hover .sb-label .icon-btn { opacity: 1; }
+
+.tree { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 12px; scrollbar-width: thin; }
+.node-row {
+  position: relative;
+  display: flex; align-items: center; gap: 2px;
+  height: 30px; padding-right: 4px; border-radius: var(--radius);
+  color: var(--text-2);
+  transition: background 120ms, color 120ms;
+}
+.node-row:hover { background: var(--bg-hover); color: var(--text); }
+.node-row.active { background: var(--bg-active); color: var(--text); font-weight: 500; }
+.node-row .caret { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 4px; color: var(--text-3); flex: none; }
+.node-row .caret:hover { background: var(--bg-active); color: var(--text); }
+.node-row .caret svg { transition: transform 200ms var(--ease); }
+.node.open > .node-row .caret svg { transform: rotate(90deg); }
+.node-row .caret.leaf { visibility: hidden; }
+.node-link { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; text-align: left; }
+.node-icon { width: 20px; text-align: center; font-size: 15px; line-height: 1; flex: none; }
+.node-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.node-actions { display: flex; gap: 1px; opacity: 0; transition: opacity 120ms; }
+.node-row:hover .node-actions, .node-row.menu-open .node-actions { opacity: 1; }
+.node-actions .icon-btn { width: 22px; height: 22px; }
+.node-children { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 240ms var(--ease); }
+.node.open > .node-children { grid-template-rows: 1fr; }
+.node-children > div { overflow: hidden; }
+.node-empty { height: 28px; display: flex; align-items: center; color: var(--text-3); font-size: 13px; }
+.node.entering > .node-row { animation: rowIn 320ms var(--ease-out); }
+.node.leaving { animation: rowOut 260ms var(--ease) forwards; }
+@keyframes rowIn { from { opacity: 0; transform: translateX(-8px); background: var(--accent-soft); } to { opacity: 1; transform: none; } }
+@keyframes rowOut { to { opacity: 0; transform: translateX(-12px); height: 0; } }
+
+.sb-foot { border-top: 1px solid var(--border); padding: 6px; display: flex; flex-direction: column; gap: 1px; }
+.trash-count { margin-left: auto; font-size: 12px; color: var(--text-3); }
+.theme-switch { display: flex; gap: 2px; margin-left: auto; background: var(--bg-hover); border-radius: 6px; padding: 2px; }
+.theme-switch button { width: 24px; height: 20px; border-radius: 4px; display: grid; place-items: center; color: var(--text-3); }
+.theme-switch button[aria-pressed="true"] { background: var(--bg-elevated); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.12); }
+
+/* ---------- Main ---------- */
+.main { grid-column: 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; background: var(--bg); }
+.topbar {
+  height: 44px; flex: none;
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 10px 0 12px;
+  position: relative; z-index: 3;
+  background: var(--bg);
+}
+.open-sidebar { display: none; }
+.app[data-sidebar="closed"] .open-sidebar { display: grid; animation: fadeIn 200ms; }
+
+/* ---------- Tab strip ----------
+   The sidebar and the tab strip share one "chrome" color and frame the page.
+   The active tab takes the page color and flows into the breadcrumb bar below it,
+   so the breadcrumb reads as the address of that tab. */
+.tabstrip {
+  --tab-h: 34px;
+  height: 40px; flex: none;
+  display: flex; align-items: flex-end; gap: 2px;
+  padding: 0 8px 0 8px;
+  background: var(--bg-sidebar);
+  position: relative; z-index: 4;
+  user-select: none;
+}
+.tabstrip > .icon-btn { margin-bottom: 4px; flex: none; }
+.tablist { display: flex; align-items: flex-end; min-width: 0; flex: 1 1 0; align-self: stretch; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 0 8px; }
+.tablist::-webkit-scrollbar { display: none; }
+.tab-new { color: var(--text-3); flex: none; margin: 0 0 4px 6px; }
+.wtab {
+  position: relative; flex: 0 1 210px; min-width: 46px;
+  height: var(--tab-h); padding: 0 6px 0 10px;
+  display: flex; align-items: center; gap: 7px;
+  border-radius: 9px 9px 0 0;
+  color: var(--text-2); cursor: default;
+  transition: background 140ms, color 140ms;
+  container-type: inline-size;
+}
+.wtab:hover { background: var(--bg-hover); color: var(--text); }
+.wtab.active { background: var(--bg); color: var(--text); z-index: 2; flex-shrink: 0.4; min-width: 120px; }
+/* Concave corners where the active tab meets the bar below it. */
+.wtab.active::before, .wtab.active::after { content: ""; position: absolute; bottom: 0; width: 9px; height: 9px; pointer-events: none; }
+.wtab.active::before { left: -9px; background: radial-gradient(circle at 0 0, transparent 8.5px, var(--bg) 9px); }
+.wtab.active::after { right: -9px; background: radial-gradient(circle at 100% 0, transparent 8.5px, var(--bg) 9px); }
+/* Thin separators between inactive tabs, hidden next to the active or hovered tab. */
+.wtab:not(.active)::after { content: ""; position: absolute; right: -1px; top: 10px; bottom: 10px; width: 1px; background: var(--border-strong); transition: opacity 140ms; }
+.wtab:not(.active):is(:hover, :has(+ .wtab.active), :has(+ .wtab:hover), :last-child)::after { opacity: 0; }
+.wtab-icon { font-size: 14px; line-height: 1; width: 18px; text-align: center; flex: none; }
+.wtab-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; font-size: 13px; mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
+.wtab.active .wtab-title { font-weight: 500; }
+.wtab.gone .wtab-title { text-decoration: line-through; color: var(--text-3); }
+/* A tab holds a view: a small badge shows that this view has a side peek open. */
+.wtab-peek { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 4px; border-radius: 4px; background: var(--bg-active); color: var(--text-2); font-size: 11px; flex: none; }
+.wtab-peek svg { opacity: 0.8; }
+.wtab-close { width: 20px; height: 20px; border-radius: 4px; display: grid; place-items: center; color: var(--text-3); flex: none; opacity: 0; transition: opacity 120ms, background 120ms; }
+.wtab:hover .wtab-close, .wtab.active .wtab-close { opacity: 1; }
+.wtab-close:hover { background: var(--bg-active); color: var(--text); }
+@container (max-width: 96px) { .wtab-title, .wtab-peek { display: none; } .wtab-icon { margin: 0 auto; } }
+@container (max-width: 64px) { .wtab:not(.active) .wtab-close { display: none; } }
+.wtab.opening { animation: tabIn 260ms var(--ease-out); }
+.wtab.closing { animation: tabOut 200ms var(--ease) forwards; pointer-events: none; }
+.wtab.ping .wtab-icon { animation: tabPing 700ms var(--ease-out); }
+.wtab.dragging { z-index: 5; transition: none; box-shadow: var(--shadow-pop); background: var(--bg); border-radius: 9px; }
+.wtab.dragging::before, .wtab.dragging::after { display: none; }
+@keyframes tabIn { from { max-width: 0; min-width: 0; opacity: 0; padding: 0; } to { max-width: 210px; } }
+@keyframes tabOut { to { max-width: 0; min-width: 0; opacity: 0; padding: 0; } }
+@keyframes tabPing { 30% { transform: scale(1.35); } }
+.strip-fill { flex: 1; align-self: stretch; }
+
+/* Back / forward sit with the breadcrumb, like a browser's address bar. */
+.view { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.nav-btns { display: flex; gap: 0; margin-right: 2px; }
+.nav-btns .icon-btn[disabled] { color: var(--text-3); opacity: 0.45; pointer-events: none; }
+.crumbs.swap { animation: fadeIn 220ms var(--ease-out); }
+
+/* Page that is in the trash or deleted, shown inside its tab. */
+.gone-view { max-width: 460px; margin: 12vh auto 0; text-align: center; padding: 0 24px; animation: pageIn 320ms var(--ease-out); }
+.gone-view .gone-icon { font-size: 44px; opacity: 0.7; }
+.gone-view h2 { font: 600 20px/1.3 var(--font-display); margin: 12px 0 6px; }
+.gone-view p { color: var(--text-2); margin: 0 0 18px; }
+.gone-view .row { display: flex; gap: 8px; justify-content: center; }
+.btn-ghost { height: 30px; padding: 0 12px; border-radius: var(--radius); border: 1px solid var(--border-strong); color: var(--text); }
+.btn-ghost:hover { background: var(--bg-hover); }
+.crumb.gone { color: var(--text-3); text-decoration: line-through; }
+.crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 1; }
+.crumb { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 4px; color: var(--text-2); white-space: nowrap; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.crumb:hover { background: var(--bg-hover); color: var(--text); }
+.crumb:last-child { color: var(--text); }
+.crumb-sep { color: var(--text-3); }
+.save-status { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-3); padding: 0 6px; white-space: nowrap; }
+.save-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); transition: background 200ms; }
+.save-status[data-state="saving"] .save-dot { background: var(--c-amber-tx); animation: pulse 900ms ease-in-out infinite; }
+.save-status[data-state="error"] .save-dot { background: var(--danger); }
+.save-status[data-state="error"] { color: var(--danger); }
+@keyframes pulse { 50% { transform: scale(0.6); opacity: 0.5; } }
+.top-actions { display: flex; align-items: center; gap: 2px; }
+.text-btn { height: 28px; padding: 0 8px; border-radius: var(--radius); color: var(--text-2); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.text-btn:hover { background: var(--bg-hover); color: var(--text); }
+
+.scroller { flex: 1; overflow-y: auto; overflow-x: hidden; scroll-behavior: smooth; container-type: inline-size; transition: padding-right 340ms var(--ease-out); }
+/* Side peek open: the page makes room instead of being covered. */
+.main.peek-open .scroller { padding-right: var(--peek-space, 0px); }
+.main.peek-resizing .scroller { transition: none; }
+@container (max-width: 640px) { .page { padding: 40px 28px 120px; } .page-title { font-size: 30px; } .page-icon { font-size: 48px; width: 60px; height: 60px; } }
+.page { max-width: 760px; margin: 0 auto; padding: 56px 72px 160px; }
+.page.wide { max-width: 1080px; }
+.page.swap { animation: pageIn 360ms var(--ease-out); }
+@keyframes pageIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } }
+
+.page-icon { font-size: 64px; line-height: 1; width: 78px; height: 78px; display: grid; place-items: center; border-radius: 8px; margin-left: -6px; transition: background 120ms, transform 200ms var(--ease); }
+.page-icon:hover { background: var(--bg-hover); }
+.page-icon:active { transform: scale(0.94); }
+.page-hint-row { display: flex; gap: 4px; height: 30px; margin: 6px 0 2px -6px; opacity: 0; transition: opacity 160ms; }
+.page-head:hover .page-hint-row { opacity: 1; }
+.page-title {
+  font: 700 40px/1.2 var(--font-display);
+  letter-spacing: -0.01em;
+  margin: 0 0 6px; outline: none; word-break: break-word;
+}
+.page-title:empty::before { content: "Untitled"; color: var(--text-3); }
+.page-meta { display: flex; gap: 14px; flex-wrap: wrap; color: var(--text-3); font-size: 12.5px; margin-bottom: 18px; }
+.page-meta span { display: inline-flex; align-items: center; gap: 5px; }
+
+/* Record properties */
+.props { display: grid; grid-template-columns: 150px 1fr; row-gap: 2px; margin: 0 0 18px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.prop-name { display: flex; align-items: center; gap: 6px; color: var(--text-2); height: 32px; padding: 0 6px; border-radius: 4px; }
+.prop-val { display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 6px; border-radius: 4px; flex-wrap: wrap; }
+.prop-val:hover { background: var(--bg-hover); }
+.prop-name svg { color: var(--text-3); }
+
+/* Editor placeholder */
+.editor-frame { position: relative; border-radius: 8px; margin: 0 -12px; padding: 10px 12px; transition: background 160ms, box-shadow 160ms; }
+.editor-frame:hover { background: var(--bg-subtle); box-shadow: inset 0 0 0 1px var(--border); }
+.editor-frame:focus-within { background: transparent; box-shadow: inset 0 0 0 1px var(--accent-soft); }
+.editor-tag { position: absolute; top: -9px; right: 12px; font: 600 10.5px/1 var(--font); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); background: var(--bg); padding: 2px 6px; border-radius: 4px; border: 1px dashed var(--border-strong); opacity: 0; transition: opacity 160ms; }
+.editor-frame:hover .editor-tag, .editor-frame:focus-within .editor-tag { opacity: 1; }
+.editor-text { width: 100%; border: 0; outline: none; resize: none; background: transparent; font-size: 16px; line-height: 1.65; min-height: 54px; field-sizing: content; }
+.editor-text::placeholder { color: var(--text-3); }
+
+/* Custom blocks */
+.blocks { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; }
+.block { position: relative; border-radius: 4px; }
+.block-handle { position: absolute; left: -46px; top: 3px; display: flex; gap: 0; opacity: 0; transition: opacity 120ms; }
+.block:hover .block-handle { opacity: 1; }
+.block-handle .icon-btn { width: 22px; height: 24px; color: var(--text-3); }
+.page-block { display: flex; align-items: center; gap: 8px; width: 100%; padding: 3px 6px; margin-left: -6px; border-radius: 4px; text-align: left; font-size: 16px; }
+.page-block:hover { background: var(--bg-hover); }
+.page-block .pb-icon { font-size: 17px; width: 22px; text-align: center; }
+.page-block .pb-title { border-bottom: 1px solid var(--border-strong); font-weight: 500; transition: border-color 120ms; }
+.page-block:hover .pb-title { border-color: var(--text-2); }
+.page-block .pb-meta { margin-left: auto; color: var(--text-3); font-size: 12px; opacity: 0; transition: opacity 120ms; }
+.page-block:hover .pb-meta { opacity: 1; }
+
+/* Database block */
+.db { margin: 26px 0 6px; }
+.db-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.db-title { font: 700 20px/1.3 var(--font-display); display: flex; align-items: center; gap: 8px; }
+.db-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; border-bottom: 1px solid var(--border); margin-bottom: 0; }
+.tabs { display: flex; align-items: center; gap: 2px; position: relative; flex: 1 0 auto; }
+.db-tools { margin-left: auto; padding-bottom: 2px; }
+.tab { height: 34px; padding: 0 8px; display: flex; align-items: center; gap: 6px; color: var(--text-2); border-radius: 4px 4px 0 0; font-weight: 500; white-space: nowrap; }
+.tab:hover { color: var(--text); background: var(--bg-hover); }
+.tab[aria-selected="true"] { color: var(--text); }
+.tab-ink { position: absolute; bottom: -1px; height: 2px; background: var(--text); border-radius: 2px; transition: left 260ms var(--ease), width 260ms var(--ease); }
+.db-tools { display: flex; align-items: center; gap: 2px; }
+.tool { height: 28px; padding: 0 7px; border-radius: var(--radius); color: var(--text-2); display: flex; align-items: center; gap: 5px; font-size: 13px; white-space: nowrap; }
+.tool:hover { background: var(--bg-hover); color: var(--text); }
+.tool[aria-pressed="true"] { color: var(--accent); }
+.btn-primary { height: 28px; padding: 0 10px; border-radius: var(--radius); background: var(--accent); color: var(--accent-text); font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 4px; transition: filter 120ms, transform 120ms; }
+.btn-primary:hover { filter: brightness(1.08); }
+.btn-primary:active { transform: scale(0.97); }
+.chips { display: flex; gap: 6px; padding: 8px 0 2px; flex-wrap: wrap; }
+.chips:empty { display: none; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-size: 12.5px; font-weight: 500; animation: pop 220ms var(--ease-out); }
+.chip button { color: inherit; opacity: 0.7; display: grid; place-items: center; }
+.chip button:hover { opacity: 1; }
+@keyframes pop { from { opacity: 0; transform: scale(0.9); } }
+
+.db-view { animation: fadeIn 220ms var(--ease); overflow-x: auto; scrollbar-width: thin; }
+.table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 14px; }
+.table th { height: 34px; text-align: left; font-weight: 500; color: var(--text-2); border-bottom: 1px solid var(--border); padding: 0 8px; white-space: nowrap; position: relative; }
+.table th span { display: inline-flex; align-items: center; gap: 6px; }
+.table th svg { color: var(--text-3); }
+.table th + th, .table td + td { border-left: 1px solid var(--border); }
+.table td { height: 36px; border-bottom: 1px solid var(--border); padding: 0 8px; vertical-align: middle; white-space: nowrap; }
+.table tbody tr { transition: background 120ms; }
+.table tbody tr:hover { background: var(--bg-hover); }
+.table tr.rec-in { animation: rowIn 360ms var(--ease-out); }
+.cell-title { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.cell-title .open-chip { margin-left: auto; height: 22px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--border-strong); background: var(--bg-elevated); color: var(--text-2); font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; opacity: 0; transform: translateX(4px); transition: opacity 120ms, transform 160ms var(--ease); display: flex; align-items: center; gap: 4px; }
+tr:hover .open-chip, .list-row:hover .open-chip { opacity: 1; transform: none; }
+.check { width: 16px; height: 16px; border-radius: 3px; border: 1.5px solid var(--text-3); display: grid; place-items: center; transition: background 140ms, border-color 140ms, transform 140ms; }
+.check[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.check:active { transform: scale(0.88); }
+.check svg { opacity: 0; transform: scale(0.6); transition: opacity 140ms, transform 200ms var(--ease-out); }
+.check[aria-checked="true"] svg { opacity: 1; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 8px; border-radius: 10px; font-size: 12.5px; font-weight: 500; white-space: nowrap; transition: background 200ms, color 200ms; }
+.pill.status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.85; }
+.pill.tag { border-radius: 4px; padding: 0 6px; }
+button.pill:hover { filter: brightness(0.96); }
+.c-gray { background: var(--c-gray-bg); color: var(--c-gray-tx); }
+.c-blue { background: var(--c-blue-bg); color: var(--c-blue-tx); }
+.c-green { background: var(--c-green-bg); color: var(--c-green-tx); }
+.c-amber { background: var(--c-amber-bg); color: var(--c-amber-tx); }
+.c-red { background: var(--c-red-bg); color: var(--c-red-tx); }
+.c-purple { background: var(--c-purple-bg); color: var(--c-purple-tx); }
+.date { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.date.overdue { color: var(--danger); }
+.group-head { display: flex; align-items: center; gap: 8px; padding: 14px 0 6px; }
+.group-head .count { color: var(--text-3); font-size: 12.5px; }
+.add-row { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 8px; color: var(--text-3); width: 100%; border-radius: 4px; }
+.add-row:hover { background: var(--bg-hover); color: var(--text-2); }
+.db-foot { display: flex; justify-content: space-between; color: var(--text-3); font-size: 12.5px; padding: 6px 8px; }
+.list-row { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 6px; border-bottom: 1px solid var(--border); cursor: pointer; transition: background 120ms; }
+.list-row:hover { background: var(--bg-hover); }
+.list-row .lr-title { font-weight: 500; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.list-row .lr-meta { display: flex; gap: 6px; align-items: center; }
+
+/* Linked from */
+.backlinks { margin-top: 48px; border-top: 1px solid var(--border); padding-top: 14px; }
+.bl-toggle { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-weight: 500; padding: 3px 6px; margin-left: -6px; border-radius: 4px; }
+.bl-toggle:hover { background: var(--bg-hover); }
+.bl-toggle svg { transition: transform 200ms var(--ease); }
+.backlinks.open .bl-toggle svg.chev { transform: rotate(90deg); }
+.bl-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 240ms var(--ease); }
+.backlinks.open .bl-body { grid-template-rows: 1fr; }
+.bl-body > div { overflow: hidden; }
+.bl-item { display: block; width: 100%; text-align: left; padding: 8px 10px; margin-top: 6px; border-radius: 6px; border: 1px solid var(--border); }
+.bl-item:hover { background: var(--bg-hover); }
+.bl-item .bl-page { font-weight: 500; display: flex; gap: 6px; align-items: center; }
+.bl-item .bl-snip { color: var(--text-2); font-size: 13px; margin-top: 2px; }
+.mention { color: var(--text); border-bottom: 1px solid var(--border-strong); font-weight: 500; }
+
+/* ---------- Side peek ---------- */
+.peek {
+  position: absolute; top: 0; right: 0; bottom: 0;
+  width: var(--peek-w);
+  background: var(--bg);
+  box-shadow: var(--shadow-peek);
+  display: flex; flex-direction: column;
+  transform: translateX(104%);
+  transition: transform 340ms var(--ease-out), visibility 0s linear 340ms;
+  visibility: hidden;
+  z-index: 5;
+}
+.peek.open { transform: none; visibility: visible; transition: transform 340ms var(--ease-out); }
+.peek { container-type: inline-size; }
+.peek.resizing { transition: none; user-select: none; }
+body.resizing-peek, body.resizing-peek * { cursor: col-resize !important; user-select: none; }
+.peek-resize { position: absolute; left: -5px; top: 0; bottom: 0; width: 10px; cursor: col-resize; z-index: 6; outline: none; touch-action: none; }
+.peek-resize::after { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 2px; background: var(--accent); opacity: 0; transition: opacity 150ms 80ms; }
+.peek-resize:hover::after, .peek-resize:focus-visible::after, .peek.resizing .peek-resize::after { opacity: 1; transition-delay: 0ms; }
+.peek-size { position: absolute; top: 52px; left: 14px; z-index: 7; font: 600 11.5px/1 var(--font); font-variant-numeric: tabular-nums; color: var(--accent-text); background: var(--accent); padding: 4px 7px; border-radius: 5px; opacity: 0; transform: translateY(-4px); transition: opacity 140ms, transform 200ms var(--ease-out); pointer-events: none; }
+.peek.resizing .peek-size { opacity: 1; transform: none; }
+@container (max-width: 480px) {
+  .peek .page { padding: 26px 24px 100px; }
+  .peek .page-title { font-size: 26px; }
+  .peek .props { grid-template-columns: 112px 1fr; }
+}
+.peek-bar { height: 44px; display: flex; align-items: center; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--border); flex: none; }
+.peek-bar .spacer { flex: 1; }
+.peek-scroll { flex: 1; overflow-y: auto; }
+.peek .page { padding: 34px 48px 120px; max-width: none; }
+.peek .page-title { font-size: 32px; }
+.peek .page-icon { font-size: 44px; width: 56px; height: 56px; }
+
+/* ---------- Overlays: menus, dialogs, toasts ---------- */
+.menu {
+  position: fixed; z-index: 30; min-width: 220px; padding: 5px;
+  background: var(--bg-elevated); border-radius: 8px; box-shadow: var(--shadow-pop);
+  transform-origin: top left;
+  animation: menuIn 160ms var(--ease-out);
+}
+.menu.closing { animation: menuOut 120ms var(--ease) forwards; }
+@keyframes menuIn { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
+@keyframes menuOut { to { opacity: 0; transform: scale(0.97); } }
+.menu-item { display: flex; align-items: center; gap: 10px; width: 100%; height: 30px; padding: 0 8px; border-radius: 5px; text-align: left; color: var(--text); }
+.menu-item:hover, .menu-item.hl { background: var(--bg-hover); }
+.menu-item svg { color: var(--text-2); }
+.menu-item.danger, .menu-item.danger svg { color: var(--danger); }
+.menu-item .kbd { margin-left: auto; }
+.menu-sep { height: 1px; background: var(--border); margin: 5px 4px; }
+.menu-label { font-size: 11.5px; font-weight: 600; color: var(--text-3); padding: 6px 8px 4px; }
+
+.scrim { position: fixed; inset: 0; z-index: 40; background: var(--scrim); display: grid; place-items: start center; padding-top: 12vh; animation: fadeIn 180ms var(--ease); }
+.scrim.closing { animation: fadeOut 140ms var(--ease) forwards; }
+@keyframes fadeOut { to { opacity: 0; } }
+.dialog { width: min(620px, calc(100vw - 32px)); background: var(--bg-elevated); border-radius: 12px; box-shadow: var(--shadow-pop); overflow: hidden; animation: dialogIn 240ms var(--ease-out); }
+.scrim.closing .dialog { animation: dialogOut 140ms var(--ease) forwards; }
+@keyframes dialogIn { from { opacity: 0; transform: translateY(-10px) scale(0.98); } }
+@keyframes dialogOut { to { opacity: 0; transform: scale(0.98); } }
+.search-field { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 52px; border-bottom: 1px solid var(--border); }
+.search-field svg { color: var(--text-3); }
+.search-field input { flex: 1; border: 0; outline: none; background: none; font-size: 16px; }
+.search-field input::placeholder { color: var(--text-3); }
+.results { max-height: min(420px, 56vh); overflow-y: auto; padding: 6px; }
+.res-group { font-size: 11.5px; font-weight: 600; color: var(--text-3); padding: 8px 10px 4px; }
+.res { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border-radius: 6px; text-align: left; }
+.res.hl { background: var(--bg-hover); }
+.res .r-icon { width: 22px; text-align: center; font-size: 16px; flex: none; }
+.res .r-main { min-width: 0; flex: 1; }
+.res .r-title { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.res .r-sub { color: var(--text-3); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.res mark { background: rgba(255, 212, 0, 0.35); color: inherit; border-radius: 2px; padding: 0 1px; }
+.res .enter { opacity: 0; color: var(--text-3); }
+.res.hl .enter { opacity: 1; }
+.dialog-foot { display: flex; gap: 14px; align-items: center; padding: 8px 14px; border-top: 1px solid var(--border); color: var(--text-3); font-size: 12px; }
+.dialog-foot span { display: inline-flex; align-items: center; gap: 5px; }
+.empty { padding: 28px 12px; text-align: center; color: var(--text-3); }
+
+.trash-pop { width: 380px; }
+.trash-pop .tp-head { padding: 8px 8px 6px; }
+.trash-pop input { width: 100%; height: 30px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg-hover); padding: 0 8px; outline: none; }
+.trash-pop input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.t-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 5px; }
+.t-row:hover { background: var(--bg-hover); }
+.t-row .t-main { flex: 1; min-width: 0; }
+.t-row .t-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-row .t-sub { font-size: 12px; color: var(--text-3); }
+.t-row .icon-btn { opacity: 0.0; }
+.t-row:hover .icon-btn { opacity: 1; }
+.t-row.leaving { animation: rowOut 240ms var(--ease) forwards; }
+
+.toasts { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 9px 10px 9px 14px; border-radius: 8px; background: #2f2f2f; color: #f1f1ef; box-shadow: 0 6px 24px rgba(0,0,0,0.25); font-size: 13.5px; animation: toastIn 300ms var(--ease-out); }
+:root[data-theme="dark"] .toast { background: #3a3a3a; }
+.toast.closing { animation: toastOut 200ms var(--ease) forwards; }
+.toast button { color: #8ec5ff; font-weight: 600; padding: 3px 6px; border-radius: 4px; }
+.toast button:hover { background: rgba(255,255,255,0.08); }
+@keyframes toastIn { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
+@keyframes toastOut { to { opacity: 0; transform: translateY(8px); } }
+
+.flash { animation: flash 1600ms var(--ease); }
+@keyframes flash { 0%, 30% { background: rgba(255, 212, 0, 0.28); } 100% { background: transparent; } }
+
+/* Design notes overlay (prototype only) */
+.design-note { position: fixed; right: 12px; bottom: 12px; z-index: 50; font-size: 12px; color: var(--text-3); background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; box-shadow: var(--shadow-pop); display: flex; gap: 8px; align-items: center; }
+.design-note b { color: var(--text-2); }
+
+@media (max-width: 900px) {
+  .page { padding: 40px 32px 120px; }
+  :root { --peek-w: 100vw; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-down" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="12.5" cy="8" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-sidebar" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.5 3v10" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-dchev-left" viewBox="0 0 16 16"><path d="M8 4L4 8l4 4M12 4L8 8l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-restore" viewBox="0 0 16 16"><path d="M3.5 7.5a4.5 4.5 0 1 1 1.3 3.2M3.5 4v3.5H7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-import" viewBox="0 0 16 16"><path d="M8 2.5v7M5 7l3 3 3-3M3 11.5V13h10v-1.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 16 16"><path d="M8 2l5 2v4c0 3-2.2 5.2-5 6-2.8-.8-5-3-5-6V4l5-2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M5.8 8l1.6 1.6L10.4 6.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 14h4M8 11v3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-peek" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M9.5 3v10" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 16 16"><path d="M13 8H3.5M7.5 4L3.5 8l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-fwd" viewBox="0 0 16 16"><path d="M3 8h9.5M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-tab" viewBox="0 0 16 16"><path d="M2 13V5.5A1.5 1.5 0 0 1 3.5 4h4A1.5 1.5 0 0 1 9 5.5V7h3.5A1.5 1.5 0 0 1 14 8.5V13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M1 13h14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-link" viewBox="0 0 16 16"><path d="M7 9a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.8.8M9 7a3 3 0 0 0-4.2 0l-2 2A3 3 0 0 0 7 13.2l.8-.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-move" viewBox="0 0 16 16"><path d="M2.5 8h10M9.5 5l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 16 16"><path d="M10.5 2.8l2.7 2.7L6 12.7 3 13l.3-3 7.2-7.2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+  <symbol id="i-table" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 6.5h12M6.5 6.5V13" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-list" viewBox="0 0 16 16"><path d="M5.5 4h8M5.5 8h8M5.5 12h8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="2.8" cy="4" r="0.9" fill="currentColor"/><circle cx="2.8" cy="8" r="0.9" fill="currentColor"/><circle cx="2.8" cy="12" r="0.9" fill="currentColor"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 16 16"><path d="M2.5 4h11M4.5 8h7M6.5 12h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 16 16"><path d="M5 3v10M2.5 10.5L5 13l2.5-2.5M11 13V3M8.5 5.5L11 3l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-group" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="2" y="9.5" width="12" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-text" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-status" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2"/><circle cx="8" cy="8" r="2" fill="currentColor"/></symbol>
+  <symbol id="i-tags" viewBox="0 0 16 16"><path d="M2.5 2.5h5l6 6-5 5-6-6v-5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="5.5" cy="5.5" r="1" fill="currentColor"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-checkbox" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 8l1.8 1.8 3.4-3.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-tick" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 5v3l2 1.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 16 16"><circle cx="6" cy="4" r="1.1" fill="currentColor"/><circle cx="10" cy="4" r="1.1" fill="currentColor"/><circle cx="6" cy="8" r="1.1" fill="currentColor"/><circle cx="10" cy="8" r="1.1" fill="currentColor"/><circle cx="6" cy="12" r="1.1" fill="currentColor"/><circle cx="10" cy="12" r="1.1" fill="currentColor"/></symbol>
+  <symbol id="i-db" viewBox="0 0 16 16"><ellipse cx="8" cy="4" rx="5" ry="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-arrow-in" viewBox="0 0 16 16"><path d="M5 11l6-6M6 5h5v5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-enter" viewBox="0 0 16 16"><path d="M13 3.5v4a2 2 0 0 1-2 2H4M6.5 7L4 9.5 6.5 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-updown" viewBox="0 0 16 16"><path d="M5 6l3-3 3 3M5 10l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div class="app" id="app" data-sidebar="open">
+  <div class="sidebar-hotzone" id="sidebar-hotzone" aria-hidden="true"></div>
+  <aside class="sidebar" aria-label="Sidebar">
+    <div class="sidebar-inner">
+      <div class="ws-head">
+        <button class="ws-switch" data-action="ws-menu" aria-label="Workspace menu">
+          <span class="ws-avatar">M</span>
+          <span class="ws-name">My workspace</span>
+          <svg class="ws-chev" width="14" height="14"><use href="#i-chev-down"/></svg>
+        </button>
+        <button class="icon-btn" data-action="toggle-sidebar" title="Close sidebar (Ctrl+\)" aria-label="Close sidebar"><svg width="16" height="16"><use href="#i-dchev-left"/></svg></button>
+      </div>
+      <nav class="sb-nav">
+        <button class="sb-item" data-action="search"><svg width="16" height="16"><use href="#i-search"/></svg>Search<span class="kbd">Ctrl K</span></button>
+        <button class="sb-item" data-action="new-page"><svg width="16" height="16"><use href="#i-plus"/></svg>New page</button>
+      </nav>
+      <div class="sb-label">Pages<button class="icon-btn" data-action="new-page" title="Add a page" aria-label="Add a page"><svg width="14" height="14"><use href="#i-plus"/></svg></button></div>
+      <div class="tree" id="tree" role="tree" aria-label="Pages"></div>
+      <div class="sb-foot">
+        <button class="sb-item" data-action="import"><svg width="16" height="16"><use href="#i-import"/></svg>Import</button>
+        <button class="sb-item" data-action="backup"><svg width="16" height="16"><use href="#i-shield"/></svg>Back up now</button>
+        <button class="sb-item" data-action="trash" id="trash-btn"><svg width="16" height="16"><use href="#i-trash"/></svg>Trash<span class="trash-count" id="trash-count"></span></button>
+        <div class="sb-item" style="cursor:default">
+          <span style="color:var(--text-3)">Theme</span>
+          <div class="theme-switch" role="group" aria-label="Theme">
+            <button data-theme-set="light" title="Light" aria-label="Light"><svg width="13" height="13"><use href="#i-sun"/></svg></button>
+            <button data-theme-set="dark" title="Dark" aria-label="Dark"><svg width="13" height="13"><use href="#i-moon"/></svg></button>
+            <button data-theme-set="system" title="System" aria-label="System"><svg width="13" height="13"><use href="#i-monitor"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="tabstrip" id="tabstrip">
+      <button class="icon-btn open-sidebar" data-action="toggle-sidebar" title="Open sidebar (Ctrl+\)" aria-label="Open sidebar"><svg width="16" height="16"><use href="#i-sidebar"/></svg></button>
+      <div class="tablist" id="tablist" role="tablist" aria-label="Open tabs"></div>
+    </div>
+    <div class="view" id="view">
+    <header class="topbar">
+      <div class="nav-btns">
+        <button class="icon-btn" data-action="back" id="nav-back" title="Back (Alt+←)" aria-label="Back"><svg width="16" height="16"><use href="#i-back"/></svg></button>
+        <button class="icon-btn" data-action="forward" id="nav-fwd" title="Forward (Alt+→)" aria-label="Forward"><svg width="16" height="16"><use href="#i-fwd"/></svg></button>
+      </div>
+      <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+      <div class="save-status" id="save-status" data-state="saved" role="status"><span class="save-dot"></span><span id="save-text">Saved</span></div>
+      <div class="top-actions">
+        <button class="text-btn" data-action="scroll-backlinks" id="bl-count"></button>
+        <button class="icon-btn" data-action="page-menu" aria-label="Page menu"><svg width="16" height="16"><use href="#i-dots"/></svg></button>
+      </div>
+    </header>
+    <div class="scroller" id="scroller"><article class="page" id="page"></article></div>
+
+    <aside class="peek" id="peek" aria-label="Side peek">
+      <div class="peek-resize" id="peek-resize" role="separator" aria-orientation="vertical" aria-label="Resize side peek" tabindex="0" title="Drag to resize · double-click to reset"></div>
+      <span class="peek-size" id="peek-size"></span>
+      <div class="peek-bar">
+        <button class="icon-btn" data-action="close-peek" title="Close (Esc)" aria-label="Close side peek"><svg width="16" height="16"><use href="#i-dchev-left" transform="scale(-1,1) translate(-16,0)"/></svg></button>
+        <button class="icon-btn" data-action="peek-full" title="Open as full page" aria-label="Open as full page"><svg width="15" height="15"><use href="#i-expand"/></svg></button>
+        <span class="spacer"></span>
+        <div class="save-status" id="peek-status" data-state="saved"><span class="save-dot"></span><span>Saved</span></div>
+        <button class="icon-btn" data-action="peek-menu" aria-label="Page menu"><svg width="16" height="16"><use href="#i-dots"/></svg></button>
+      </div>
+      <div class="peek-scroll"><article class="page" id="peek-page"></article></div>
+    </aside>
+    </div>
+  </main>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="design-note"><b>UI prototype</b> · sample data · editor is a placeholder · tabs: Alt+T / Alt+W / Alt+1…9 here (the app uses Ctrl)</div>
+
+<script>
+/* ===================== Sample data (prototype only) ===================== */
+const now = Date.now(), MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
+const P = (id, title, icon, parent, extra = {}) => ({ id, title, icon, parent, created: now - 12 * DAY, edited: now - 3 * HOUR, ...extra });
+const pages = [
+  P('start', 'Getting started', '👋', null, { text: 'Welcome to MyNote. Everything you write stays on this computer.\nPress Ctrl+K to search, or add a page from the sidebar.' }),
+  P('journal', 'Journal', '📓', null, { text: 'Daily notes. One page per week.' }),
+  P('nov', 'November 2026', '🗓️', 'journal', { text: 'Monthly review goes at the bottom.' }),
+  P('w47', 'Week 47', '📄', 'nov', { text: 'Monday: planning meeting. Tuesday: finished the storage spike.' }),
+  P('w48', 'Week 48', '📄', 'nov', { text: 'Started the UI prototype. Need to decide on the side peek width.' }),
+  P('ideas', 'Ideas', '💡', 'journal', { text: 'Quick capture from the phone, pushed over Tailscale.' }),
+  P('work', 'Work', '💼', null, { text: 'Projects and meeting notes.' }),
+  P('tasks', 'Project tasks', '✅', 'work', { text: 'Everything for the MyNote rewrite lives here.', db: 'tasksdb', wide: true }),
+  P('meetings', 'Meeting notes', '🗣️', 'work', { text: 'Weekly sync with the team.' }),
+  P('reading', 'Reading list', '📚', null, { text: 'Books and articles to read.', db: 'readingdb' }),
+  P('vn', 'Ghi chú tiếng Việt', '📝', null, { text: 'Tìm kiếm không cần gõ dấu: thử gõ "tieng viet" trong ô tìm kiếm.' }),
+];
+const STATUS = { todo: { name: 'Not started', color: 'c-gray' }, doing: { name: 'In progress', color: 'c-blue' }, done: { name: 'Done', color: 'c-green' } };
+const TAGS = { ui: ['UI', 'c-purple'], data: ['Data', 'c-amber'], editor: ['Editor', 'c-blue'], infra: ['Infra', 'c-gray'], bug: ['Bug', 'c-red'] };
+const R = (id, title, icon, status, tags, due, done = false) => ({ id, title, icon, status, tags, due, done });
+const databases = {
+  tasksdb: {
+    title: 'Tasks', layout: 'table', filter: false, sort: false, group: false,
+    records: [
+      R('r1', 'Bootstrap the Electron shell', '🧱', 'done', ['infra'], '2026-11-24', true),
+      R('r2', 'Drizzle on node:sqlite spike', '🧪', 'doing', ['data', 'infra'], '2026-11-28'),
+      R('r3', 'Blocks table and apply-changes', '🗄️', 'doing', ['data'], '2026-12-05'),
+      R('r4', 'Page block and sidebar tree', '📄', 'todo', ['editor', 'ui'], '2026-12-09'),
+      R('r5', 'Side peek width on small windows', '🪟', 'todo', ['ui', 'bug'], '2026-11-27'),
+      R('r6', 'Database Table and List views', '📊', 'todo', ['ui', 'data'], '2026-12-16'),
+    ],
+  },
+  readingdb: {
+    title: 'Books', layout: 'list', filter: false, sort: false, group: false,
+    records: [
+      R('b1', 'Designing Data-Intensive Applications', '📕', 'doing', ['data'], '2026-12-20'),
+      R('b2', 'Refactoring UI', '📗', 'todo', ['ui'], '2027-01-10'),
+      R('b3', 'Crafting Interpreters', '📘', 'done', ['editor'], '2026-10-02', true),
+    ],
+  },
+};
+const backlinks = {
+  tasks: [{ from: 'w48', text: 'Reviewed @Project tasks before the planning call.' }, { from: 'ideas', text: 'Add mobile capture to @Project tasks later.' }],
+  w47: [{ from: 'nov', text: 'See @Week 47 for the storage spike notes.' }],
+  start: [],
+};
+const extraBlocks = [
+  { page: 'w48', text: 'Need to decide on the side peek width.' },
+  { page: 'meetings', text: 'Agreed to store every block in one table.' },
+  { page: 'ideas', text: 'Blame view: tint blocks by age.' },
+  { page: 'vn', text: 'Ghi chú về cấu trúc dữ liệu và tiếng Việt có dấu.' },
+];
+let trash = [P('old', 'Old drafts', '🗑️', null, { trashed: now - 2 * DAY })];
+const state = { current: 'tasks', expanded: new Set(['journal', 'work', 'nov']), peek: null };
+
+/* ===================== Helpers ===================== */
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/* Run fn once when el's animation ends, or after a timeout if the event never arrives. */
+const afterAnim = (el, fn, ms = 400) => { let done = false; const go = () => { if (!done) { done = true; fn(); } }; el.addEventListener('animationend', go, { once: true }); setTimeout(go, ms); };
+const icon = (name, size = 16) => `<svg width="${size}" height="${size}"><use href="#i-${name}"/></svg>`;
+const byId = id => pages.find(p => p.id === id);
+const childrenOf = id => pages.filter(p => p.parent === id);
+const fold = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+const ago = t => { const d = now - t; return d < MIN ? 'just now' : d < HOUR ? `${Math.round(d / MIN)} min ago` : d < DAY ? `${Math.round(d / HOUR)} h ago` : `${Math.round(d / DAY)} days ago`; };
+const fmtDate = iso => new Date(iso + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const ancestors = id => { const out = []; let p = byId(id); while (p) { out.unshift(p); p = p.parent && byId(p.parent); } return out; };
+const findRecord = id => { for (const [dbId, db] of Object.entries(databases)) { const r = db.records.find(x => x.id === id); if (r) return { db, dbId, r }; } return null; };
+const hostOf = dbId => pages.find(p => p.db === dbId);
+
+/* ===================== Sidebar tree ===================== */
+function renderTree(enteringId) {
+  const build = (parentId, depth) => childrenOf(parentId).map(p => {
+    const kids = childrenOf(p.id);
+    const open = state.expanded.has(p.id);
+    return `<div class="node${open ? ' open' : ''}${p.id === enteringId ? ' entering' : ''}" data-node="${p.id}" role="treeitem" aria-expanded="${open}">
+      <div class="node-row${p.id === state.current ? ' active' : ''}" style="padding-left:${4 + depth * 14}px">
+        <button class="caret${kids.length ? '' : ' leaf'}" data-action="toggle-node" data-id="${p.id}" aria-label="Expand">${icon('chev', 12)}</button>
+        <button class="node-link" data-action="open" data-id="${p.id}"><span class="node-icon">${p.icon}</span><span class="node-title">${esc(p.title || 'Untitled')}</span></button>
+        <span class="node-actions">
+          <button class="icon-btn" data-action="node-menu" data-id="${p.id}" aria-label="More">${icon('dots', 14)}</button>
+          <button class="icon-btn" data-action="add-child" data-id="${p.id}" aria-label="Add a page inside">${icon('plus', 14)}</button>
+        </span>
+      </div>
+      <div class="node-children"><div>${kids.length ? build(p.id, depth + 1) : `<div class="node-empty" style="padding-left:${30 + (depth + 1) * 14}px">No pages inside</div>`}</div></div>
+    </div>`;
+  }).join('');
+  $('#tree').innerHTML = build(null, 0);
+  $('#trash-count').textContent = trash.length || '';
+}
+
+/* ===================== Page rendering ===================== */
+function pageHTML(p, { inPeek = false, record = null } = {}) {
+  const item = record ? record.r : p;
+  const title = item.title;
+  const head = `<header class="page-head">
+      <button class="page-icon" data-action="icon" aria-label="Change icon">${item.icon}</button>
+      <div class="page-hint-row"><button class="text-btn">${icon('plus', 13)} Add cover</button><button class="text-btn">${icon('text', 13)} Add description</button></div>
+      <h1 class="page-title" contenteditable="true" spellcheck="false" data-title-of="${item.id}">${esc(title)}</h1>
+      <div class="page-meta"><span>${icon('clock', 13)} Created ${ago(p ? p.created : now - 5 * DAY)}</span><span data-edited>${icon('edit', 13)} Edited ${ago(p ? p.edited : now - 2 * HOUR)}</span></div>
+    </header>`;
+  const props = record ? recordProps(record) : '';
+  const editor = `<div class="editor-frame"><span class="editor-tag">BlockNote editor · placeholder</span>
+      <textarea class="editor-text" rows="2" placeholder="Write something, or press '/' for commands…">${esc(record ? 'Notes for this task. Every record is a page with its own body.' : (p.text || ''))}</textarea></div>`;
+  let blocks = '';
+  if (p && !record) {
+    const kids = childrenOf(p.id);
+    blocks = `<div class="blocks">${kids.map(k => `<div class="block">
+        <span class="block-handle"><button class="icon-btn" aria-label="Add block">${icon('plus', 14)}</button><button class="icon-btn" aria-label="Drag">${icon('grip', 14)}</button></span>
+        <button class="page-block" data-action="open" data-id="${k.id}"><span class="pb-icon">${k.icon}</span><span class="pb-title">${esc(k.title || 'Untitled')}</span><span class="pb-meta">${childrenOf(k.id).length ? childrenOf(k.id).length + ' pages · ' : ''}edited ${ago(k.edited)}</span></button>
+      </div>`).join('')}</div>`;
+    if (p.db) blocks += dbHTML(p.db);
+  }
+  const bl = !record && p ? (backlinks[p.id] || []) : [];
+  const back = bl.length ? `<section class="backlinks open" id="backlinks">
+      <button class="bl-toggle" data-action="toggle-backlinks">${icon('chev', 12).replace('<svg', '<svg class="chev"')}${icon('link', 14)} Linked from ${bl.length} ${bl.length === 1 ? 'page' : 'pages'}</button>
+      <div class="bl-body"><div>${bl.map(b => { const s = byId(b.from); return `<button class="bl-item" data-action="open" data-id="${s.id}"><div class="bl-page"><span>${s.icon}</span>${esc(s.title)}</div><div class="bl-snip">${esc(b.text).replace(/@([^.]+)/, (m, t) => `<span class="mention">${t}</span>`)}</div></button>`; }).join('')}</div></div>
+    </section>` : '';
+  return head + props + editor + blocks + back;
+}
+
+function recordProps({ r, db }) {
+  const tags = r.tags.map(t => `<span class="pill tag ${TAGS[t][1]}">${TAGS[t][0]}</span>`).join('');
+  return `<div class="props">
+    <div class="prop-name">${icon('status', 14)} Status</div><div class="prop-val"><button class="pill status ${STATUS[r.status].color}" data-action="cycle-status" data-rec="${r.id}">${STATUS[r.status].name}</button></div>
+    <div class="prop-name">${icon('tags', 14)} Tags</div><div class="prop-val">${tags}</div>
+    <div class="prop-name">${icon('cal', 14)} Due</div><div class="prop-val"><span class="date">${fmtDate(r.due)}</span></div>
+    <div class="prop-name">${icon('checkbox', 14)} Done</div><div class="prop-val"><button class="check" role="checkbox" aria-checked="${r.done}" data-action="toggle-done" data-rec="${r.id}">${icon('tick', 11)}</button></div>
+    <div class="prop-name">${icon('db', 14)} Database</div><div class="prop-val" style="color:var(--text-2)">${esc(db.title)}</div>
+  </div>`;
+}
+
+function renderPage(animate = true) {
+  const p = byId(state.current);
+  const el = $('#page');
+  const cr = $('#crumbs');
+  cr.classList.remove('swap'); void cr.offsetWidth; if (animate) cr.classList.add('swap');
+  if (!p) {   // the tab's page is in the trash or gone: the tab stays, with a notice
+    const info = pageInfo(state.current);
+    el.className = 'page' + (animate ? ' swap' : '');
+    el.innerHTML = goneHTML(info);
+    cr.innerHTML = `${info.missing ? '' : `<span class="crumb" style="pointer-events:none">${icon('trash', 13)} Trash</span><span class="crumb-sep">/</span>`}<span class="crumb gone"><span>${info.icon}</span>${esc(info.title || 'Untitled')}</span>`;
+    $('#bl-count').innerHTML = '';
+    document.title = `${info.title || 'Untitled'} — MyNote UI prototype`;
+    return;
+  }
+  el.className = 'page' + (p.wide ? ' wide' : '') + (animate ? ' swap' : '');
+  el.innerHTML = pageHTML(p);
+  void el.offsetWidth;
+  $('#crumbs').innerHTML = ancestors(p.id).map((a, i, all) => `<button class="crumb" data-action="open" data-id="${a.id}"><span>${a.icon}</span>${esc(a.title || 'Untitled')}</button>${i < all.length - 1 ? '<span class="crumb-sep">/</span>' : ''}`).join('');
+  const bl = (backlinks[p.id] || []).length;
+  $('#bl-count').innerHTML = bl ? `${icon('link', 14)} ${bl}` : '';
+  $('#bl-count').title = bl ? `Linked from ${bl} pages` : '';
+  document.title = `${p.title || 'Untitled'} — MyNote UI prototype`;
+  positionInk();
+}
+
+/* ===================== Database block ===================== */
+function visibleRecords(db) {
+  let rows = db.records.slice();
+  if (db.filter) rows = rows.filter(r => r.status !== 'done');
+  if (db.sort) rows.sort((a, b) => a.due.localeCompare(b.due));
+  return rows;
+}
+function dbHTML(dbId, enteringRec) {
+  const db = databases[dbId];
+  const rows = visibleRecords(db);
+  const chips = [
+    db.filter ? `<span class="chip">${icon('filter', 12)} Status is not Done <button data-action="db-filter" data-db="${dbId}" aria-label="Remove filter">${icon('x', 11)}</button></span>` : '',
+    db.sort ? `<span class="chip">${icon('sort', 12)} Due ascending <button data-action="db-sort" data-db="${dbId}" aria-label="Remove sort">${icon('x', 11)}</button></span>` : '',
+    db.group ? `<span class="chip">${icon('group', 12)} Grouped by Status <button data-action="db-group" data-db="${dbId}" aria-label="Remove grouping">${icon('x', 11)}</button></span>` : '',
+  ].join('');
+  const body = db.layout === 'table' ? tableHTML(dbId, rows, enteringRec) : listHTML(dbId, rows, enteringRec);
+  return `<section class="db block" data-db="${dbId}">
+    <span class="block-handle" style="top:8px"><button class="icon-btn" aria-label="Add block">${icon('plus', 14)}</button><button class="icon-btn" aria-label="Drag">${icon('grip', 14)}</button></span>
+    <div class="db-head"><div class="db-title">${esc(db.title)}</div></div>
+    <div class="db-bar">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" aria-selected="${db.layout === 'table'}" data-action="db-layout" data-db="${dbId}" data-layout="table">${icon('table', 14)} Table</button>
+        <button class="tab" role="tab" aria-selected="${db.layout === 'list'}" data-action="db-layout" data-db="${dbId}" data-layout="list">${icon('list', 14)} List</button>
+        <button class="icon-btn" aria-label="Add a view" data-action="soon" data-what="Add view">${icon('plus', 14)}</button>
+        <span class="tab-ink"></span>
+      </div>
+      <div class="db-tools">
+        <button class="tool" aria-pressed="${db.filter}" data-action="db-filter" data-db="${dbId}">${icon('filter', 14)} Filter</button>
+        <button class="tool" aria-pressed="${db.sort}" data-action="db-sort" data-db="${dbId}">${icon('sort', 14)} Sort</button>
+        <button class="tool" aria-pressed="${db.group}" data-action="db-group" data-db="${dbId}">${icon('group', 14)} Group</button>
+        <button class="btn-primary" data-action="db-new" data-db="${dbId}">${icon('plus', 13)} New</button>
+      </div>
+    </div>
+    <div class="chips">${chips}</div>
+    <div class="db-view">${body}</div>
+    <div class="db-foot"><span>${rows.length} of ${db.records.length} records</span><span>${db.filter ? 'Filtered records are hidden, not deleted' : ''}</span></div>
+  </section>`;
+}
+function groups(db, rows) {
+  if (!db.group) return [[null, rows]];
+  return Object.keys(STATUS).map(k => [k, rows.filter(r => r.status === k)]).filter(([, rs]) => rs.length);
+}
+const tagPills = r => r.tags.map(t => `<span class="pill tag ${TAGS[t][1]}">${TAGS[t][0]}</span>`).join(' ');
+const dueCell = r => `<span class="date${!r.done && r.due < '2026-11-30' ? ' overdue' : ''}">${fmtDate(r.due)}</span>`;
+const groupHead = (k, n) => k ? `<div class="group-head"><span class="pill status ${STATUS[k].color}">${STATUS[k].name}</span><span class="count">${n}</span></div>` : '';
+function tableHTML(dbId, rows, enteringRec) {
+  const db = databases[dbId];
+  return groups(db, rows).map(([k, rs]) => `${groupHead(k, rs.length)}
+    <table class="table"><thead><tr>
+      <th style="width:42%"><span>${icon('text', 14)} Name</span></th><th><span>${icon('status', 14)} Status</span></th><th><span>${icon('tags', 14)} Tags</span></th><th><span>${icon('cal', 14)} Due</span></th><th style="width:64px"><span>${icon('checkbox', 14)}</span></th>
+    </tr></thead><tbody>
+    ${rs.map(r => `<tr class="${r.id === enteringRec ? 'rec-in' : ''}" data-rec-row="${r.id}">
+      <td><div class="cell-title"><span>${r.icon}</span><span>${esc(r.title)}</span><button class="open-chip" data-action="peek-record" data-rec="${r.id}">${icon('peek', 12)} OPEN</button></div></td>
+      <td><button class="pill status ${STATUS[r.status].color}" data-action="cycle-status" data-rec="${r.id}" title="Click to change">${STATUS[r.status].name}</button></td>
+      <td>${tagPills(r)}</td>
+      <td>${dueCell(r)}</td>
+      <td><button class="check" role="checkbox" aria-checked="${r.done}" data-action="toggle-done" data-rec="${r.id}" aria-label="Done">${icon('tick', 11)}</button></td>
+    </tr>`).join('')}
+    </tbody></table>`).join('') + `<button class="add-row" data-action="db-new" data-db="${dbId}">${icon('plus', 14)} New record</button>`;
+}
+function listHTML(dbId, rows, enteringRec) {
+  const db = databases[dbId];
+  return groups(db, rows).map(([k, rs]) => `${groupHead(k, rs.length)}${rs.map(r => `<div class="list-row${r.id === enteringRec ? ' rec-in' : ''}" data-action="peek-record" data-rec="${r.id}" style="${r.id === enteringRec ? 'animation:rowIn 360ms var(--ease-out)' : ''}">
+      <div class="lr-title"><span>${r.icon}</span><span>${esc(r.title)}</span><span class="open-chip" style="margin-left:6px;height:20px;padding:0 6px;border-radius:4px;border:1px solid var(--border-strong);font-size:11px;font-weight:600;color:var(--text-2);display:inline-flex;align-items:center;gap:4px;opacity:0">${icon('peek', 11)} OPEN</span></div>
+      <div class="lr-meta">${tagPills(r)}<span class="pill status ${STATUS[r.status].color}">${STATUS[r.status].name}</span>${dueCell(r)}</div>
+    </div>`).join('')}`).join('') + `<button class="add-row" data-action="db-new" data-db="${dbId}">${icon('plus', 14)} New record</button>`;
+}
+function rerenderDb(dbId, enteringRec) {
+  const host = document.querySelectorAll(`[data-db="${dbId}"].db`);
+  host.forEach(el => { el.outerHTML = dbHTML(dbId, enteringRec); });
+  positionInk();
+}
+function positionInk() {
+  document.querySelectorAll('.tabs').forEach(t => {
+    const sel = t.querySelector('[aria-selected="true"]'), ink = t.querySelector('.tab-ink');
+    if (sel && ink) { ink.style.left = sel.offsetLeft + 'px'; ink.style.width = sel.offsetWidth + 'px'; }
+  });
+}
+
+/* ===================== Side peek ===================== */
+function openPeek(target) {
+  state.peek = target;
+  const el = $('#peek-page');
+  if (target.rec) { const rec = findRecord(target.rec); el.innerHTML = pageHTML(null, { inPeek: true, record: rec }); }
+  else { el.innerHTML = pageHTML(byId(target.page), { inPeek: true }); }
+  el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap');
+  $('#peek').classList.add('open');
+  syncPeekSpace();
+  const tab = activeTab(); if (tab) { tab.cur.peek = target; renderTabs(); }   // the side peek is part of the tab's view
+  document.querySelectorAll('[data-rec-row]').forEach(tr => tr.style.background = tr.dataset.recRow === target.rec ? 'var(--accent-soft)' : '');
+}
+/* The page makes room for the peek, unless that would leave it too narrow (then the peek overlays it). */
+const defaultPeekW = () => innerWidth <= 900 ? innerWidth : Math.min(560, innerWidth * 0.46);
+let peekTargetW = null;
+function syncPeekSpace() {
+  const main = $('.main'), open = $('#peek').classList.contains('open');
+  const w = peekTargetW ?? defaultPeekW();
+  const room = innerWidth > 900;   // on small screens the peek is full width and overlays
+  main.classList.toggle('peek-open', open && room);
+  main.style.setProperty('--peek-space', `${Math.round(w)}px`);
+}
+/* Drag the left edge to resize; double-click resets; arrow keys when focused. Width is remembered. */
+const PEEK_MIN = 360, PEEK_KEY = 'mynote-proto-peek-width';
+function peekMax() { return Math.max(PEEK_MIN, $('.main').clientWidth - 360); }   // the page keeps at least 360 px
+function setPeekWidth(px, save) {
+  const peek = $('#peek');
+  if (px == null) { peek.style.width = ''; } else { px = Math.round(Math.min(peekMax(), Math.max(PEEK_MIN, px))); peek.style.width = px + 'px'; }
+  peekTargetW = px ?? null;
+  const w = px ?? defaultPeekW();
+  syncPeekSpace();
+  $('#peek-size').textContent = `${Math.round(w)} px`;
+  $('#peek-resize').setAttribute('aria-valuenow', Math.round(w));
+  if (save) { try { px == null ? localStorage.removeItem(PEEK_KEY) : localStorage.setItem(PEEK_KEY, px); } catch {} }
+}
+(() => {
+  const handle = $('#peek-resize'), peek = $('#peek');
+  let startX = 0, startW = 0, dragging = false;
+  handle.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    dragging = true; startX = e.clientX; startW = peek.getBoundingClientRect().width;
+    handle.setPointerCapture(e.pointerId);
+    peek.classList.add('resizing'); document.body.classList.add('resizing-peek'); $('.main').classList.add('peek-resizing');
+    setPeekWidth(startW, false);
+  });
+  handle.addEventListener('pointermove', e => { if (dragging) setPeekWidth(startW + (startX - e.clientX), false); });
+  const end = e => {
+    if (!dragging) return;
+    dragging = false;
+    peek.classList.remove('resizing'); document.body.classList.remove('resizing-peek'); $('.main').classList.remove('peek-resizing');
+    setPeekWidth(peek.getBoundingClientRect().width, true);
+  };
+  handle.addEventListener('pointerup', end);
+  handle.addEventListener('pointercancel', end);
+  handle.addEventListener('dblclick', () => {
+    peek.style.transition = 'width 260ms var(--ease-out), transform 340ms var(--ease-out)';
+    setPeekWidth(null, true);
+    setTimeout(() => { peek.style.transition = ''; }, 300);
+  });
+  handle.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    setPeekWidth(peek.getBoundingClientRect().width + (e.key === 'ArrowLeft' ? 32 : -32), true);
+  });
+  let saved = null;
+  try { saved = localStorage.getItem(PEEK_KEY); } catch {}
+  if (saved) setPeekWidth(+saved, false);
+  addEventListener('resize', () => { if (peek.style.width) setPeekWidth(parseFloat(peek.style.width), false); else syncPeekSpace(); });
+})();
+
+function closePeek() {
+  state.peek = null;
+  $('#peek').classList.remove('open');
+  syncPeekSpace();
+  const tab = activeTab(); if (tab && tab.cur.peek) { tab.cur.peek = null; renderTabs(); }
+  document.querySelectorAll('[data-rec-row]').forEach(tr => tr.style.background = '');
+}
+
+/* ===================== Floating sidebar ===================== */
+let floatHideT, overSidebar = false;
+function showFloatingSidebar() {
+  const app = $('#app');
+  if (app.dataset.sidebar !== 'closed') return;
+  clearTimeout(floatHideT);
+  app.classList.remove('sb-float-out');
+  app.classList.add('sb-float');
+}
+function hideFloatingSidebar() {
+  clearTimeout(floatHideT);
+  floatHideT = setTimeout(() => {
+    const app = $('#app');
+    if (!app.classList.contains('sb-float') || overSidebar) return;
+    if (openMenuEl || scrimEl) { hideFloatingSidebar(); return; }   // keep it while a menu opened from it is up
+    app.classList.add('sb-float-out');
+    afterAnim($('.sidebar'), () => { if (app.classList.contains('sb-float-out')) app.classList.remove('sb-float', 'sb-float-out'); }, 240);
+  }, 280);
+}
+[$('.open-sidebar'), $('#sidebar-hotzone'), $('.sidebar')].forEach(el => {
+  el.addEventListener('mouseenter', () => { overSidebar = true; showFloatingSidebar(); });
+  el.addEventListener('mouseleave', () => { overSidebar = false; hideFloatingSidebar(); });
+});
+
+/* ===================== Save status ===================== */
+let saveTimer;
+function markEditing(statusEl) {
+  const s = statusEl || $('#save-status');
+  s.dataset.state = 'saving'; s.lastElementChild.textContent = 'Saving…';
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    s.dataset.state = 'saved'; s.lastElementChild.textContent = 'Saved';
+    document.querySelectorAll('[data-edited]').forEach(e => e.innerHTML = `${icon('edit', 13)} Edited just now`);
+  }, 650);
+}
+
+/* ===================== Menus, dialogs, toasts ===================== */
+let openMenuEl = null;
+function closeMenu() {
+  if (!openMenuEl) return;
+  const m = openMenuEl; openMenuEl = null;
+  document.querySelectorAll('.node-row.menu-open').forEach(r => r.classList.remove('menu-open'));
+  m.classList.add('closing'); afterAnim(m, () => m.remove(), 200);
+}
+function showMenu(anchor, items, align = 'left') {
+  closeMenu();
+  const m = document.createElement('div');
+  m.className = 'menu'; m.setAttribute('role', 'menu');
+  m.innerHTML = items.map(it => it === '-' ? '<div class="menu-sep"></div>' : it.label && !it.run ? `<div class="menu-label">${it.label}</div>` :
+    `<button class="menu-item${it.danger ? ' danger' : ''}" role="menuitem">${it.icon ? icon(it.icon, 15) : ''}<span>${it.label}</span>${it.kbd ? `<span class="kbd">${it.kbd}</span>` : ''}</button>`).join('');
+  document.body.appendChild(m);
+  const runnable = items.filter(it => it !== '-' && it.run);
+  m.querySelectorAll('.menu-item').forEach((b, i) => b.addEventListener('click', e => { e.stopPropagation(); closeMenu(); runnable[i].run(); }));
+  const r = anchor.getBoundingClientRect();
+  let x = align === 'right' ? r.right - m.offsetWidth : r.left, y = r.bottom + 4;
+  if (y + m.offsetHeight > innerHeight - 8) { y = r.top - m.offsetHeight - 4; m.style.transformOrigin = 'bottom left'; }
+  m.style.left = Math.max(8, Math.min(x, innerWidth - m.offsetWidth - 8)) + 'px';
+  m.style.top = y + 'px';
+  openMenuEl = m;
+  return m;
+}
+function toast(text, actionLabel, action) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.innerHTML = `<span>${text}</span>${actionLabel ? `<button>${actionLabel}</button>` : ''}`;
+  $('#toasts').appendChild(t);
+  let closed = false; const close = () => { if (closed) return; closed = true; t.classList.add('closing'); afterAnim(t, () => t.remove(), 260); };
+  if (actionLabel) t.querySelector('button').onclick = () => { action(); close(); };
+  setTimeout(close, 4200);
+}
+let scrimEl = null;
+function closeDialog() {
+  if (!scrimEl) return;
+  const s = scrimEl; scrimEl = null;
+  s.classList.add('closing'); afterAnim(s, () => s.remove(), 200);
+}
+function openDialog(html) {
+  closeDialog(); closeMenu();
+  const s = document.createElement('div');
+  s.className = 'scrim';
+  s.innerHTML = `<div class="dialog" role="dialog" aria-modal="true">${html}</div>`;
+  s.addEventListener('mousedown', e => { if (e.target === s) closeDialog(); });
+  document.body.appendChild(s);
+  scrimEl = s;
+  return s;
+}
+
+/* ----- Search (accent-insensitive) ----- */
+function openSearch(mode = 'search', movingId = null) {
+  const s = openDialog(`<div class="search-field">${icon(mode === 'move' ? 'move' : mode === 'tab' ? 'tab' : 'search', 18)}<input placeholder="${mode === 'move' ? 'Move page to…' : mode === 'tab' ? 'Open a page in a new tab…' : 'Search pages and blocks…'}" aria-label="Search"></div>
+    <div class="results" role="listbox"></div>
+    <div class="dialog-foot"><span>${icon('updown', 13)} Select</span><span>${icon('enter', 13)} Open</span>${mode === 'search' ? '<span>Ctrl ↵ New tab</span>' : ''}<span>Esc Close</span><span style="margin-left:auto">${mode === 'move' ? 'Pick a destination' : 'Accents optional: “tieng viet” finds “tiếng Việt”'}</span></div>`);
+  const input = $('input', s), list = $('.results', s);
+  let hl = 0, items = [];
+  const mark = (text, q) => {
+    if (!q) return esc(text);
+    const f = fold(text), words = fold(q).split(/\s+/).filter(Boolean);
+    const ranges = [];
+    words.forEach(w => { let i = f.indexOf(w); if (i >= 0) ranges.push([i, i + w.length]); });
+    ranges.sort((a, b) => a[0] - b[0]);
+    let out = '', pos = 0;
+    ranges.forEach(([a, b]) => { if (a < pos) return; out += esc(text.slice(pos, a)) + '<mark>' + esc(text.slice(a, b)) + '</mark>'; pos = b; });
+    return out + esc(text.slice(pos));
+  };
+  const run = () => {
+    const q = input.value.trim(), fq = fold(q).split(/\s+/).filter(Boolean);
+    const match = t => fq.every(w => fold(t).includes(w));
+    if (mode === 'move') {
+      const moving = new Set([movingId]); let grew = true;
+      while (grew) { grew = false; pages.forEach(p => { if (p.parent && moving.has(p.parent) && !moving.has(p.id)) { moving.add(p.id); grew = true; } }); }
+      items = [{ type: 'root', title: 'Top level (sidebar)', icon: '🏠' }, ...pages.filter(p => !moving.has(p.id) && (!q || match(p.title))).map(p => ({ type: 'page', ...p }))];
+    } else {
+      const pg = pages.filter(p => !q || match(p.title)).map(p => ({ type: 'page', ...p }));
+      const bl = q ? [...pages.map(p => ({ page: p.id, text: p.text || '' })), ...extraBlocks].filter(b => b.text && match(b.text)).map(b => ({ type: 'block', ...b, ...{ icon: byId(b.page).icon, title: byId(b.page).title } })) : [];
+      items = [...pg.slice(0, q ? 6 : 5), ...bl.slice(0, 6)];
+    }
+    hl = Math.min(hl, Math.max(0, items.length - 1));
+    if (!items.length) { list.innerHTML = `<div class="empty">No results for “${esc(q)}”</div>`; return; }
+    let lastType = '';
+    list.innerHTML = items.map((it, i) => {
+      const grp = it.type !== lastType ? `<div class="res-group">${it.type === 'page' ? (q ? 'Pages' : (mode === 'move' ? 'Pages' : 'Recent')) : it.type === 'block' ? 'In pages' : 'Destination'}</div>` : '';
+      lastType = it.type;
+      const sub = it.type === 'block' ? `<div class="r-title">${mark(it.text, q)}</div><div class="r-sub">${esc(it.title)}</div>` :
+        `<div class="r-title">${mark(it.title, q)}</div>${it.parent ? `<div class="r-sub">${esc(ancestors(it.id).slice(0, -1).map(a => a.title).join(' / '))}</div>` : ''}`;
+      return `${grp}<button class="res${i === hl ? ' hl' : ''}" data-i="${i}" role="option"><span class="r-icon">${it.icon}</span><div class="r-main">${sub}</div><span class="enter">${icon('enter', 14)}</span></button>`;
+    }).join('');
+  };
+  const choose = (i, newTab = false) => {
+    const it = items[i]; if (!it) return;
+    closeDialog();
+    if (mode === 'tab' || (newTab && mode === 'search')) {
+      openInNewTab({ main: it.type === 'block' ? it.page : it.id }, { front: mode === 'tab' });
+      if (mode === 'tab' && it.type === 'block') setTimeout(() => $('.editor-frame')?.classList.add('flash'), 200);
+    } else if (mode === 'move') {
+      const p = byId(movingId), dest = it.type === 'root' ? null : it.id;
+      const from = p.parent;
+      p.parent = dest; if (dest) state.expanded.add(dest);
+      renderTree(p.id); renderPage(false);
+      toast(`Moved “${esc(p.title)}” to ${dest ? esc(byId(dest).title) : 'the top level'}`, 'Undo', () => { p.parent = from; renderTree(p.id); renderPage(false); });
+    } else if (it.type === 'block') { navigate(it.page, { flash: true }); }
+    else navigate(it.id);
+  };
+  input.addEventListener('input', () => { hl = 0; run(); });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); hl = Math.min(items.length - 1, hl + 1); run(); $('.res.hl', s)?.scrollIntoView({ block: 'nearest' }); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); hl = Math.max(0, hl - 1); run(); $('.res.hl', s)?.scrollIntoView({ block: 'nearest' }); }
+    if (e.key === 'Enter') { e.preventDefault(); choose(hl, e.ctrlKey || e.metaKey); }
+  });
+  list.addEventListener('mousemove', e => { const b = e.target.closest('.res'); if (b && +b.dataset.i !== hl) { hl = +b.dataset.i; list.querySelectorAll('.res').forEach(x => x.classList.toggle('hl', +x.dataset.i === hl)); } });
+  list.addEventListener('click', e => { const b = e.target.closest('.res'); if (b) choose(+b.dataset.i, e.ctrlKey || e.metaKey); });
+  run(); setTimeout(() => input.focus(), 10);
+}
+
+/* ----- Trash ----- */
+function openTrash(anchor) {
+  const m = showMenu(anchor, [{ label: 'Trash' }]);
+  m.classList.add('trash-pop');
+  const draw = () => {
+    m.innerHTML = `<div class="tp-head"><input placeholder="Filter pages in trash" aria-label="Filter trash"></div>
+      <div class="tp-list">${trash.length ? trash.map(t => `<div class="t-row" data-t="${t.id}"><span class="node-icon">${t.icon}</span><div class="t-main"><div class="t-title">${esc(t.title || 'Untitled')}</div><div class="t-sub">Deleted ${ago(t.trashed)}${t.parent && byId(t.parent) ? ' · from ' + esc(byId(t.parent).title) : ''}</div></div>
+        <button class="icon-btn" data-restore="${t.id}" title="Restore" aria-label="Restore">${icon('restore', 15)}</button>
+        <button class="icon-btn" data-purge="${t.id}" title="Delete forever" aria-label="Delete forever" style="color:var(--danger)">${icon('trash', 15)}</button></div>`).join('') : '<div class="empty">Trash is empty</div>'}</div>
+      <div class="dialog-foot" style="margin:4px -5px -5px">Pages in the trash keep their links and can be restored where they were.</div>`;
+    // Open above the Trash button when there is no room below it.
+    const r = anchor.getBoundingClientRect();
+    const below = r.bottom + 4 + m.offsetHeight <= innerHeight - 8;
+    m.style.top = (below ? r.bottom + 4 : Math.max(8, r.top - m.offsetHeight - 4)) + 'px';
+    m.style.transformOrigin = below ? 'top left' : 'bottom left';
+  };
+  draw();
+  m.addEventListener('click', e => {
+    e.stopPropagation();
+    const r = e.target.closest('[data-restore]'), d = e.target.closest('[data-purge]');
+    const id = (r || d)?.dataset.restore || (r || d)?.dataset.purge;
+    if (!id) return;
+    const row = m.querySelector(`[data-t="${id}"]`);
+    row.classList.add('leaving');
+    afterAnim(row, () => {
+      const i = trash.findIndex(t => t.id === id), [t] = trash.splice(i, 1);
+      if (r) { (t._pages || [t]).forEach(p => pages.push(p)); if (t.parent) state.expanded.add(t.parent); renderTree(t.id); toast(`Restored “${esc(t.title)}”`, 'Open', () => navigate(t.id)); }
+      else { renderTree(); toast(`Deleted “${esc(t.title)}” forever`); }
+      if ((t._pages || [t]).some(p => p.id === state.current)) renderPage(false);
+      renderTabs();
+      draw();
+    }, 280);
+  });
+}
+
+/* ===================== Tabs =====================
+   A tab holds a view { main, peek, scroll } plus its own back/forward history.
+   Only the active tab is live: switching flushes saves, then loads the other view.
+   Stored in localStorage here; the app keeps it in ui-state.json (ARCHITECTURE §9.2). */
+const TABS_KEY = 'mynote-proto-tabs';
+const newTabId = () => 't' + Math.random().toString(36).slice(2, 8);
+const mkTab = view => ({ id: newTabId(), back: [], cur: { main: view.main, peek: view.peek || null, scroll: view.scroll || 0 }, fwd: [] });
+let tabs = [], activeId = null;
+const closedTabs = [];
+const activeTab = () => tabs.find(t => t.id === activeId);
+const tabOf = id => tabs.find(t => t.id === id);
+function trashed(id) {
+  for (const t of trash) {
+    if (t.id === id) return { ...t, root: t };
+    const p = t._pages?.find(x => x.id === id);
+    if (p) return { ...p, trashed: t.trashed, root: t };
+  }
+  return null;
+}
+const pageInfo = id => byId(id) || trashed(id) || { id, title: 'Deleted page', icon: '📄', missing: true };
+const peekInfo = pk => pk?.rec ? findRecord(pk.rec)?.r : pk?.page ? byId(pk.page) : null;
+const goneHTML = info => info.missing
+  ? `<div class="gone-view"><div class="gone-icon">🕳️</div><h2>This page was deleted</h2><p>It is no longer in the trash. Links to it now show as missing.</p>
+      <div class="row">${activeTab()?.back.length ? `<button class="btn-ghost" data-action="back">${icon('back', 14)} Go back</button>` : ''}<button class="btn-primary" data-action="close-tab" data-tab="${activeId}">Close tab</button></div></div>`
+  : `<div class="gone-view"><div class="gone-icon">${info.icon}</div><h2>“${esc(info.title || 'Untitled')}” is in the trash</h2><p>Moved to the trash ${ago(info.trashed)}. Restore it to keep working here, or close this tab.</p>
+      <div class="row"><button class="btn-primary" data-action="restore-page" data-id="${info.id}">${icon('restore', 14)} Restore</button><button class="btn-ghost" data-action="close-tab" data-tab="${activeId}">Close tab</button></div></div>`;
+
+function tabHTML(t) {
+  const p = pageInfo(t.cur.main), gone = !byId(t.cur.main), pk = peekInfo(t.cur.peek);
+  const path = gone ? `${p.title} (${p.missing ? 'deleted' : 'in the trash'})` : ancestors(p.id).map(a => a.title || 'Untitled').join(' / ');
+  const tip = path + (pk ? `\nSide peek: ${pk.title}` : '');
+  return `<div class="wtab${t.id === activeId ? ' active' : ''}${gone ? ' gone' : ''}" role="tab" aria-selected="${t.id === activeId}" data-tab="${t.id}" title="${esc(tip)}">
+    <span class="wtab-icon">${p.icon}</span><span class="wtab-title">${esc(p.title || 'Untitled')}</span>
+    ${pk ? `<span class="wtab-peek" aria-label="Side peek: ${esc(pk.title)}">${icon('peek', 11)}${pk.icon}</span>` : ''}
+    <button class="wtab-close" data-action="close-tab" data-tab="${t.id}" aria-label="Close tab" title="Close tab (Ctrl+W)">${icon('x', 12)}</button>
+  </div>`;
+}
+function renderTabs({ opening, ping } = {}) {
+  const list = $('#tablist');
+  if (dragTab) return;   // never rebuild under a drag
+  list.innerHTML = tabs.map(tabHTML).join('') + `<button class="icon-btn tab-new" data-action="new-tab" title="New tab (Ctrl+T)" aria-label="New tab">${icon('plus', 15)}</button>`;
+  if (opening) list.querySelector(`[data-tab="${opening}"]`)?.classList.add('opening');
+  if (ping) list.querySelector(`[data-tab="${ping}"]`)?.classList.add('ping');
+  const a = list.querySelector('.wtab.active');
+  if (a && (a.offsetLeft < list.scrollLeft || a.offsetLeft + a.offsetWidth > list.scrollLeft + list.clientWidth)) list.scrollTo({ left: a.offsetLeft - 40, behavior: 'smooth' });
+  const t = activeTab();
+  $('#nav-back').disabled = !t?.back.length;
+  $('#nav-fwd').disabled = !t?.fwd.length;
+  try { localStorage.setItem(TABS_KEY, JSON.stringify({ tabs, activeId })); } catch {}
+}
+function loadTabs() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(TABS_KEY)); } catch {}
+  const ok = v => v && byId(v.main);
+  if (s?.tabs?.length) {
+    tabs = s.tabs.filter(t => ok(t.cur)).map(t => ({ id: t.id, back: (t.back || []).filter(ok), fwd: (t.fwd || []).filter(ok), cur: { ...t.cur, peek: peekInfo(t.cur.peek) ? t.cur.peek : null } }));
+    activeId = tabOf(s.activeId)?.id || tabs[0]?.id;
+  }
+  if (!tabs.length) {
+    tabs = [mkTab({ main: 'tasks' }), mkTab({ main: 'w48' }), mkTab({ main: 'reading', peek: { rec: 'b1' } })];
+    tabs[0].back = [{ main: 'work', peek: null, scroll: 0 }];
+    activeId = tabs[0].id;
+  }
+}
+/* Stand-in for "flush both save queues and wait for the acknowledgement". */
+function flushSaves() {
+  clearTimeout(saveTimer);
+  ['#save-status', '#peek-status'].forEach(sel => { const s = $(sel); if (s.dataset.state === 'saving') { s.dataset.state = 'saved'; s.lastElementChild.textContent = 'Saved'; } });
+}
+function showView(t, { animate = true } = {}) {
+  state.current = t.cur.main;
+  if (byId(state.current)) ancestors(state.current).slice(0, -1).forEach(a => state.expanded.add(a.id));
+  renderTree(); renderPage(animate);
+  if (t.cur.peek && peekInfo(t.cur.peek) && byId(state.current)) openPeek(t.cur.peek); else closePeek();
+  const sc = $('#scroller');
+  sc.style.scrollBehavior = 'auto'; sc.scrollTop = t.cur.scroll || 0; sc.style.scrollBehavior = '';
+  renderTabs();
+}
+function rememberScroll() { const t = activeTab(); if (t) t.cur.scroll = $('#scroller').scrollTop; }
+function switchTab(id) {
+  if (id === activeId || !tabOf(id)) return;
+  rememberScroll(); flushSaves();
+  activeId = id;
+  showView(activeTab());
+}
+function openInNewTab(view, { front = false } = {}) {
+  const t = mkTab(view);
+  tabs.splice(tabs.findIndex(x => x.id === activeId) + 1, 0, t);
+  if (front) { rememberScroll(); flushSaves(); activeId = t.id; showView(t); renderTabs({ opening: t.id }); }
+  else { renderTabs({ opening: t.id, ping: t.id }); toast(`Opened “${esc(pageInfo(view.main).title || 'Untitled')}” in a new tab`, 'Switch', () => switchTab(t.id)); }
+}
+function closeTab(id) {
+  const t = tabOf(id);
+  if (!t || t._closing) return;
+  t._closing = true;
+  if (id === activeId) rememberScroll();
+  const index = tabs.indexOf(t);
+  closedTabs.push({ tab: t, index }); if (closedTabs.length > 10) closedTabs.shift();
+  const finish = () => {
+    tabs.splice(tabs.indexOf(t), 1);
+    t._closing = false;
+    if (!tabs.length) { const n = mkTab({ main: pages[0].id }); tabs.push(n); activeId = n.id; showView(n); renderTabs({ opening: n.id }); return; }
+    if (id === activeId) { flushSaves(); activeId = (tabs[index] || tabs[index - 1]).id; showView(activeTab()); }
+    else renderTabs();
+  };
+  const el = $(`#tablist [data-tab="${id}"]`);
+  if (el) { el.classList.add('closing'); afterAnim(el, finish, 240); } else finish();
+}
+function reopenClosedTab() {
+  const c = closedTabs.pop();
+  if (!c) { toast('No closed tabs to reopen'); return; }
+  rememberScroll(); flushSaves();
+  tabs.splice(Math.min(c.index, tabs.length), 0, c.tab);
+  activeId = c.tab.id;
+  showView(c.tab); renderTabs({ opening: c.tab.id });
+}
+function duplicateTab(id) {
+  const src = tabOf(id); if (!src) return;
+  if (id === activeId) rememberScroll();
+  const t = { ...JSON.parse(JSON.stringify({ back: src.back, cur: src.cur, fwd: src.fwd })), id: newTabId() };
+  tabs.splice(tabs.indexOf(src) + 1, 0, t);
+  flushSaves(); activeId = t.id; showView(t); renderTabs({ opening: t.id });
+}
+function closeOtherTabs(id, rightOnly = false) {
+  const i = tabs.findIndex(t => t.id === id);
+  const victims = tabs.filter((t, j) => j !== i && (!rightOnly || j > i));
+  if (!victims.length) return;
+  victims.forEach(t => { closedTabs.push({ tab: t, index: tabs.indexOf(t) }); });
+  while (closedTabs.length > 10) closedTabs.shift();
+  victims.forEach(t => $(`#tablist [data-tab="${t.id}"]`)?.classList.add('closing'));
+  setTimeout(() => {
+    tabs = tabs.filter(t => !victims.includes(t));
+    if (!tabOf(activeId)) { activeId = id; showView(activeTab()); } else renderTabs();
+  }, 220);
+}
+function cycleTab(step) {
+  const i = tabs.findIndex(t => t.id === activeId);
+  switchTab(tabs[(i + step + tabs.length) % tabs.length].id);
+}
+function pushHistory(t) {
+  t.back.push({ ...t.cur, scroll: t.id === activeId ? $('#scroller').scrollTop : t.cur.scroll });
+  if (t.back.length > 50) t.back.shift();
+  t.fwd = [];
+}
+function goHistory(dir) {
+  const t = activeTab();
+  const from = dir < 0 ? t.back : t.fwd, to = dir < 0 ? t.fwd : t.back;
+  if (!from.length) return;
+  flushSaves();
+  to.push({ ...t.cur, scroll: $('#scroller').scrollTop });
+  t.cur = from.pop();
+  showView(t);
+}
+function restorePage(id) {
+  const info = trashed(id); if (!info) return;
+  const root = info.root;
+  trash.splice(trash.indexOf(root), 1);
+  (root._pages || [root]).forEach(p => pages.push(p));
+  if (root.parent) state.expanded.add(root.parent);
+  renderTree(root.id); showView(activeTab());
+  toast(`Restored “${esc(root.title || 'Untitled')}”${root.id !== id ? ' and the pages inside it' : ''}`);
+}
+
+/* Tab strip: press to activate (like a browser), drag to reorder, middle-click to close, right-click for more. */
+let dragTab = null;
+(() => {
+  const list = $('#tablist');
+  list.addEventListener('pointerdown', e => {
+    const el = e.target.closest('.wtab');
+    if (!el || el.classList.contains('closing')) return;
+    if (e.button === 1) { e.preventDefault(); closeTab(el.dataset.tab); return; }
+    if (e.button !== 0 || e.target.closest('.wtab-close')) return;
+    switchTab(el.dataset.tab);
+    const live = list.querySelector(`[data-tab="${el.dataset.tab}"]`);
+    dragTab = { el: live, x0: e.clientX, moved: false };
+  });
+  addEventListener('pointermove', e => {
+    const d = dragTab; if (!d) return;
+    let dx = e.clientX - d.x0;
+    if (!d.moved) { if (Math.abs(dx) < 5) return; d.moved = true; d.el.classList.add('dragging'); document.body.style.cursor = 'grabbing'; }
+    // Keep the tab inside the strip.
+    const last = [...list.querySelectorAll('.wtab')].at(-1);
+    const minDx = list.querySelector('.wtab').offsetLeft - d.el.offsetLeft, maxDx = last.offsetLeft + last.offsetWidth - d.el.offsetLeft - d.el.offsetWidth;
+    const mid = d.el.offsetLeft + dx + d.el.offsetWidth / 2;   // swap decisions follow the pointer, the drawing stays in the strip
+    dx = Math.max(minDx, Math.min(maxDx, dx));
+    d.el.style.transform = `translateX(${dx}px)`;
+    const isTab = x => x?.classList.contains('wtab') ? x : null;
+    const next = isTab(d.el.nextElementSibling), prev = isTab(d.el.previousElementSibling);
+    const swap = (other, after) => {
+      const before = d.el.offsetLeft, otherBefore = other.offsetLeft;
+      after ? list.insertBefore(other, d.el) : list.insertBefore(d.el, other);
+      d.x0 += d.el.offsetLeft - before;   // keep the dragged tab under the pointer
+      const nd = e.clientX - d.x0, l2 = [...list.querySelectorAll('.wtab')].at(-1), f2 = list.querySelector('.wtab');
+      d.el.style.transform = `translateX(${Math.max(f2.offsetLeft - d.el.offsetLeft, Math.min(l2.offsetLeft + l2.offsetWidth - d.el.offsetLeft - d.el.offsetWidth, nd))}px)`;
+      other.animate([{ transform: `translateX(${otherBefore - other.offsetLeft}px)` }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(0.16,1,0.3,1)' });
+    };
+    if (next && mid > next.offsetLeft + next.offsetWidth / 2) swap(next, true);
+    else if (prev && mid < prev.offsetLeft + prev.offsetWidth / 2) swap(prev, false);
+  });
+  const end = () => {
+    const d = dragTab; if (!d) return;
+    dragTab = null;
+    document.body.style.cursor = '';
+    if (!d.moved) return;
+    const from = d.el.style.transform;
+    d.el.style.transform = '';
+    d.el.classList.remove('dragging');
+    d.el.animate([{ transform: from }, { transform: 'none' }], { duration: 160, easing: 'cubic-bezier(0.16,1,0.3,1)' });
+    const order = [...list.querySelectorAll('.wtab')].map(x => x.dataset.tab);
+    tabs.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    renderTabs();
+  };
+  addEventListener('pointerup', end);
+  addEventListener('pointercancel', end);
+  list.addEventListener('dblclick', e => { if (!e.target.closest('.wtab, .tab-new')) openSearch('tab'); });
+  list.addEventListener('contextmenu', e => {
+    const el = e.target.closest('.wtab'); if (!el) return;
+    e.preventDefault();
+    const id = el.dataset.tab, i = tabs.findIndex(t => t.id === id);
+    showMenu(el, [
+      { label: 'New tab', icon: 'plus', kbd: 'Ctrl T', run: () => openSearch('tab') },
+      { label: 'Duplicate tab', icon: 'copy', run: () => duplicateTab(id) },
+      '-',
+      { label: 'Close tab', icon: 'x', kbd: 'Ctrl W', run: () => closeTab(id) },
+      ...(tabs.length > 1 ? [{ label: 'Close other tabs', icon: 'x', run: () => closeOtherTabs(id) }] : []),
+      ...(i < tabs.length - 1 ? [{ label: 'Close tabs to the right', icon: 'x', run: () => closeOtherTabs(id, true) }] : []),
+      ...(closedTabs.length ? ['-', { label: 'Reopen closed tab', icon: 'restore', kbd: 'Ctrl Shift T', run: reopenClosedTab }] : []),
+    ]);
+  });
+})();
+
+/* ===================== Actions ===================== */
+function navigate(id, opts = {}) {
+  if (!byId(id)) return;
+  if (opts.newTab) { openInNewTab({ main: id }, opts); return; }
+  const t = activeTab();
+  if (t.cur.main !== id || t.cur.peek) pushHistory(t);
+  t.cur = { main: id, peek: null, scroll: 0 };
+  flushSaves();
+  showView(t);
+  if (opts.flash) setTimeout(() => $('.editor-frame')?.classList.add('flash'), 200);
+}
+/* Ctrl/Cmd+click or middle-click: open in a new tab (Shift brings it to the front). */
+function openTargetInNewTab(t, front) {
+  const a = t.dataset.action;
+  if (a === 'open') navigate(t.dataset.id, { newTab: true, front });
+  else if (a === 'peek-record') { const f = findRecord(t.dataset.rec); openInNewTab({ main: hostOf(f.dbId).id, peek: { rec: f.r.id } }, { front }); }
+}
+function newPage(parent = null) {
+  const id = 'p' + Math.random().toString(36).slice(2, 7);
+  pages.push(P(id, '', '📄', parent, { created: Date.now(), edited: Date.now(), text: '' }));
+  if (parent) state.expanded.add(parent);
+  const t = activeTab();
+  pushHistory(t); t.cur = { main: id, peek: null, scroll: 0 };
+  state.current = id;
+  closePeek();
+  renderTree(id); renderPage(); renderTabs();
+  setTimeout(() => $('#page .page-title').focus(), 60);
+}
+function trashPage(id) {
+  const p = byId(id);
+  const sub = new Set([id]); let grew = true;
+  while (grew) { grew = false; pages.forEach(x => { if (x.parent && sub.has(x.parent) && !sub.has(x.id)) { sub.add(x.id); grew = true; } }); }
+  const node = document.querySelector(`[data-node="${id}"]`);
+  const finish = () => {
+    const removed = pages.filter(x => sub.has(x.id));
+    removed.forEach(x => pages.splice(pages.indexOf(x), 1));
+    trash.unshift({ ...p, trashed: Date.now(), _pages: removed });
+    // Tabs showing these pages stay open and show a notice; a side peek on them closes.
+    if (state.peek?.page && sub.has(state.peek.page)) closePeek();
+    renderTree(); renderPage(false); renderTabs();
+    toast(`Moved “${esc(p.title || 'Untitled')}” to the trash`, 'Undo', () => { const t = trash.shift(); t._pages.forEach(x => pages.push(x)); renderTree(id); renderPage(false); renderTabs(); });
+  };
+  if (node) { node.classList.add('leaving'); afterAnim(node, finish, 320); } else finish();
+}
+function nodeMenu(btn, id) {
+  btn.closest('.node-row').classList.add('menu-open');
+  const p = byId(id);
+  showMenu(btn, [
+    { label: 'Rename', icon: 'edit', run: () => { navigate(id); setTimeout(() => { const t = $('#page .page-title'); t.focus(); document.getSelection().selectAllChildren(t); }, 80); } },
+    { label: 'Duplicate', icon: 'copy', kbd: 'Ctrl D', run: () => { const c = P('c' + Math.random().toString(36).slice(2, 6), p.title + ' (1)', p.icon, p.parent, { text: p.text }); pages.splice(pages.indexOf(p) + 1, 0, c); renderTree(c.id); toast(`Duplicated “${esc(p.title)}”`); } },
+    { label: 'Copy link', icon: 'link', run: () => toast('Link copied: mynote://workspace/…/block/' + id) },
+    { label: 'Move to…', icon: 'move', kbd: 'Ctrl Shift P', run: () => openSearch('move', id) },
+    { label: 'Open in new tab', icon: 'tab', kbd: 'Ctrl Click', run: () => navigate(id, { newTab: true, front: true }) },
+    { label: 'Open in side peek', icon: 'peek', kbd: 'Shift Click', run: () => openPeek({ page: id }) },
+    '-',
+    { label: 'Move to trash', icon: 'trash', danger: true, run: () => trashPage(id) },
+  ]);
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-action]');
+  if (openMenuEl && !e.target.closest('.menu')) closeMenu();
+  if (!t) return;
+  const id = t.dataset.id, a = t.dataset.action;
+  const dbId = t.dataset.db, rec = t.dataset.rec;
+  if ((e.ctrlKey || e.metaKey) && (a === 'open' || a === 'peek-record')) { e.preventDefault(); openTargetInNewTab(t, e.shiftKey); return; }
+  switch (a) {
+    case 'open': if (e.shiftKey) openPeek({ page: id }); else navigate(id); break;
+    case 'new-tab': openSearch('tab'); break;
+    case 'close-tab': e.stopPropagation(); closeTab(t.dataset.tab); break;
+    case 'back': goHistory(-1); break;
+    case 'forward': goHistory(1); break;
+    case 'restore-page': restorePage(id); break;
+    case 'toggle-node': { e.stopPropagation(); const n = t.closest('.node'); const open = !state.expanded.has(id); open ? state.expanded.add(id) : state.expanded.delete(id); n.classList.toggle('open', open); n.setAttribute('aria-expanded', open); break; }
+    case 'add-child': e.stopPropagation(); newPage(id); break;
+    case 'node-menu': e.stopPropagation(); nodeMenu(t, id); break;
+    case 'new-page': newPage(null); break;
+    case 'toggle-sidebar': { const app = $('#app'); clearTimeout(floatHideT); app.classList.remove('sb-float', 'sb-float-out'); app.dataset.sidebar = app.dataset.sidebar === 'open' ? 'closed' : 'open'; setTimeout(() => { positionInk(); syncPeekSpace(); }, 300); break; }
+    case 'search': openSearch(); break;
+    case 'trash': e.stopPropagation(); openTrash(t); break;
+    case 'import': e.stopPropagation(); showMenu(t, [{ label: 'Import' }, { label: 'Notion export (HTML, ZIP)', icon: 'import', run: () => toast('Would open a file picker for a Notion export') }, { label: 'Markdown files', icon: 'text', run: () => toast('Would open a file picker for Markdown') }, { label: 'CSV as a database', icon: 'table', run: () => toast('Would ask for the title column and column types') }, '-', { label: 'Export workspace archive', icon: 'copy', run: () => toast('Would write a MyNote archive') }]); break;
+    case 'backup': { const s = $('#save-status'); s.dataset.state = 'saving'; s.lastElementChild.textContent = 'Backing up…'; setTimeout(() => { s.dataset.state = 'saved'; s.lastElementChild.textContent = 'Saved'; toast('Backup written to Documents\\MyNote backups', 'Show', () => toast('Would open the folder')); }, 900); break; }
+    case 'ws-menu': e.stopPropagation(); showMenu(t, [{ label: 'Workspace' }, { label: 'Open another workspace folder…', icon: 'import', run: () => toast('Would open a folder picker') }, { label: 'Restore a backup…', icon: 'restore', run: () => toast('Would verify the backup and create a new workspace folder') }, { label: 'Check workspace', icon: 'shield', run: () => toast('Workspace check: no problems found') }]); break;
+    case 'page-menu': case 'peek-menu': e.stopPropagation(); showMenu(t, [{ label: 'Copy link', icon: 'link', run: () => toast('Link copied') }, { label: 'Duplicate', icon: 'copy', run: () => toast('Duplicated') }, { label: 'Move to…', icon: 'move', run: () => openSearch('move', state.current) }, { label: 'Export as Markdown', icon: 'import', run: () => toast('Would save a Markdown file') }, '-', { label: 'Move to trash', icon: 'trash', danger: true, run: () => trashPage(state.current) }], 'right'); break;
+    case 'scroll-backlinks': $('#backlinks')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); break;
+    case 'toggle-backlinks': t.closest('.backlinks').classList.toggle('open'); break;
+    case 'icon': { e.stopPropagation(); const choices = ['📄', '📓', '💡', '✅', '📚', '🗂️', '🧭', '🌱']; const m = showMenu(t, [{ label: 'Pick an icon' }]); m.insertAdjacentHTML('beforeend', `<div style="display:grid;grid-template-columns:repeat(8,32px);gap:2px;padding:4px">${choices.map(c => `<button class="icon-btn" style="width:32px;height:32px;font-size:20px" data-pick="${c}">${c}</button>`).join('')}</div>`); m.addEventListener('click', ev => { const b = ev.target.closest('[data-pick]'); if (!b) return; ev.stopPropagation(); const inPeek = t.closest('#peek'); if (inPeek && state.peek?.rec) findRecord(state.peek.rec).r.icon = b.dataset.pick; else if (inPeek) byId(state.peek.page).icon = b.dataset.pick; else byId(state.current).icon = b.dataset.pick; t.textContent = b.dataset.pick; t.animate([{ transform: 'scale(0.7)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 320, easing: 'cubic-bezier(0.16,1,0.3,1)' }); renderTree(); closeMenu(); markEditing(inPeek ? $('#peek-status') : null); }); break; }
+    case 'close-peek': closePeek(); break;
+    case 'peek-full': if (state.peek?.page) navigate(state.peek.page); else { toast('Records open as full pages too (not in this prototype)'); } break;
+    case 'peek-record': openPeek({ rec }); break;
+    case 'db-layout': { const db = databases[dbId]; if (db.layout === t.dataset.layout) break; db.layout = t.dataset.layout; rerenderDb(dbId); break; }
+    case 'db-filter': databases[dbId].filter = !databases[dbId].filter; rerenderDb(dbId); break;
+    case 'db-sort': databases[dbId].sort = !databases[dbId].sort; rerenderDb(dbId); break;
+    case 'db-group': databases[dbId].group = !databases[dbId].group; rerenderDb(dbId); break;
+    case 'db-new': { const db = databases[dbId]; const r = R('n' + Math.random().toString(36).slice(2, 6), 'Untitled task', '📄', 'todo', [], '2026-12-31'); db.records.push(r); rerenderDb(dbId, r.id); markEditing(); setTimeout(() => openPeek({ rec: r.id }), 260); break; }
+    case 'cycle-status': { e.stopPropagation(); const f = findRecord(rec); const order = Object.keys(STATUS); f.r.status = order[(order.indexOf(f.r.status) + 1) % order.length]; f.r.done = f.r.status === 'done'; rerenderDb(f.dbId); if (state.peek?.rec === rec) openPeek({ rec }); markEditing(); break; }
+    case 'toggle-done': { e.stopPropagation(); const f = findRecord(rec); f.r.done = !f.r.done; if (f.r.done) f.r.status = 'done'; else if (f.r.status === 'done') f.r.status = 'doing'; rerenderDb(f.dbId); if (state.peek?.rec === rec) openPeek({ rec }); markEditing(); break; }
+    case 'soon': toast(`${t.dataset.what}: Board, Gallery and Calendar come later`); break;
+  }
+});
+
+document.addEventListener('input', e => {
+  if (e.target.matches?.('.editor-text, .page-title')) {
+    const inPeek = e.target.closest('#peek');
+    markEditing(inPeek ? $('#peek-status') : null);
+    if (e.target.matches('.page-title')) {
+      const id = e.target.dataset.titleOf, text = e.target.textContent;
+      const p = byId(id); const rec = !p && findRecord(id);
+      if (p) { p.title = text; const n = document.querySelector(`[data-node="${id}"] > .node-row .node-title`); if (n) n.textContent = text || 'Untitled'; if (id === state.current) $('#crumbs .crumb:last-of-type').lastChild.textContent = text || 'Untitled'; renderTabs(); }
+      if (rec) { rec.r.title = text; document.querySelectorAll(`[data-rec-row="${id}"] .cell-title span:nth-child(2)`).forEach(s => s.textContent = text); }
+    }
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.target.matches?.('.page-title') && e.key === 'Enter') { e.preventDefault(); e.target.closest('.page').querySelector('.editor-text')?.focus(); }
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'p')) { e.preventDefault(); openSearch(); }
+  if ((e.ctrlKey || e.metaKey) && e.key === '\\') { e.preventDefault(); $('[data-action="toggle-sidebar"]').click(); }
+  if (e.key === 'Escape') { if (openMenuEl) closeMenu(); else if (scrimEl) closeDialog(); else if (state.peek) closePeek(); }
+  // Tabs. The app uses Ctrl; a browser keeps Ctrl+T/W/Tab for itself, so the prototype also accepts Alt.
+  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (scrimEl) return;
+  if ((mod || e.altKey) && k === 't') { e.preventDefault(); e.shiftKey ? reopenClosedTab() : openSearch('tab'); }
+  else if ((mod || e.altKey) && k === 'w') { e.preventDefault(); closeTab(activeId); }
+  else if ((mod && e.key === 'Tab') || (mod && (e.key === 'PageDown' || e.key === 'PageUp'))) { e.preventDefault(); cycleTab(e.shiftKey || e.key === 'PageUp' ? -1 : 1); }
+  else if ((mod || e.altKey) && /^[1-9]$/.test(e.key)) { const t = e.key === '9' ? tabs.at(-1) : tabs[+e.key - 1]; if (t) { e.preventDefault(); switchTab(t.id); } }
+  else if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); goHistory(e.key === 'ArrowLeft' ? -1 : 1); }
+});
+/* Middle-click a page link or record: open it in a background tab. Mouse back/forward buttons walk the tab's history. */
+document.addEventListener('mousedown', e => { if (e.button === 1 && e.target.closest('[data-action="open"], [data-action="peek-record"]')) e.preventDefault(); });
+document.addEventListener('auxclick', e => {
+  if (e.button !== 1) return;
+  const t = e.target.closest('[data-action="open"], [data-action="peek-record"]');
+  if (t) { e.preventDefault(); openTargetInNewTab(t, e.shiftKey); }
+});
+document.addEventListener('mouseup', e => { if (e.button === 3 || e.button === 4) { e.preventDefault(); goHistory(e.button === 3 ? -1 : 1); } });
+document.addEventListener('mousedown', e => { if (state.peek && !e.target.closest('#peek, [data-action], .menu, .scrim, .toast, .tabstrip')) closePeek(); });
+addEventListener('resize', positionInk);
+
+/* ===================== Theme ===================== */
+const mq = matchMedia('(prefers-color-scheme: dark)');
+let themePref = 'system';
+try { themePref = localStorage.getItem('mynote-proto-theme') || 'system'; } catch {}
+function applyTheme() {
+  const dark = themePref === 'dark' || (themePref === 'system' && mq.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeSet === themePref));
+}
+document.querySelectorAll('[data-theme-set]').forEach(b => b.addEventListener('click', () => { themePref = b.dataset.themeSet; try { localStorage.setItem('mynote-proto-theme', themePref); } catch {} applyTheme(); }));
+mq.addEventListener('change', applyTheme);
+applyTheme();
+
+/* ===================== Start ===================== */
+if (innerWidth < 760) $('#app').dataset.sidebar = 'closed';
+loadTabs();
+showView(activeTab(), { animate: false });
+</script>
+</body>
+</html>
