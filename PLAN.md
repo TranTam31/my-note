@@ -18,7 +18,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 | Phase | Name | Main result | Status |
 |---|---|---|---|
 | P1 | Bootstrap | Empty desktop app with editor, data worker, Drizzle and test harness | In progress: all tasks done locally; CI not yet run |
-| P2 | Block store core | One page edited and saved per block in the `blocks` table | Not started |
+| P2 | Block store core | One page edited and saved per block in the `blocks` table | In progress: all tasks done locally; CI not yet run (P1.11) |
 | P3 | Pages and links | Nested pages, sidebar, trash, side peek, tabs, mentions, backlinks, deep links | Not started |
 | P4 | Editing parity | Notion-like selection, menus, keyboard rules, simple tables, Notion paste | Not started |
 | P5 | Databases | Database block, Table and List views, records as pages | Not started |
@@ -105,7 +105,7 @@ Commands, all exit 0:
 - `rekey` **works in WAL mode**: encrypt a plain WAL database, change the key, decrypt again. No switch to DELETE mode is needed.
 - `schema.ts` with `meta` generates `migrations/0000_meta.sql`. The migrator applies it at worker start and again as a no-op.
 - A hand-written migration with a multi-statement trigger and an FTS5 table (fixture `tests/integration/fixtures/trigger-migrations`) is applied intact.
-- Not measured yet: the encryption overhead on the P2 benchmarks (P2.14).
+- The encryption overhead was measured in P2.14: none measurable on the benchmarked operations (P2 Evidence).
 
 Other decisions taken in P1:
 - Fonts: the renderer uses system fonts (Segoe UI Variable / Segoe UI), not BlockNote's bundled Inter, whose subset has no Vietnamese glyphs. Nothing is fetched.
@@ -125,26 +125,26 @@ Goal: one page loads from and saves to the `blocks` table one block at a time, d
 ### Tasks
 
 **Model (`packages/model`)**
-- [ ] **P2.1 Inline content and block types.** `Inline` type (§6.3); `BlockTypeDefinition` registry interface (§7.2); definitions for paragraph, headings 1–3, bulleted/numbered/check list items, toggle list item, toggle heading, simple table, and the `workspace` root. Each has zod schemas, `contentProps`, `text()`, `links()`, `markdown()`, `canContain`, `loadChildrenWithParent`, `version`. Page props include `aiExcluded` (§6.3). Toggle list items and toggle headings carry an `open` UI-state prop that is saved but never bumps `updated_at` (§6.8).
-- [ ] **P2.2 Codecs.** Editor block ⇄ row for every built-in type. Round-trip tests: rich text with all styles and links, nested children, simple table with row/column/cell IDs, widths and header flags.
-- [ ] **P2.3 Ordering.** Wrapper over `fractional-indexing`: key between neighbors, N keys for bulk insert, sibling reconciliation (keep a key if it still sorts between neighbors, otherwise generate). Tests: insert at start/middle/end, many inserts at one spot, bulk paste, ties broken by ID.
+- [x] **P2.1 Inline content and block types.** `Inline` type (§6.3); `BlockTypeDefinition` registry interface (§7.2); definitions for paragraph, headings 1–3, bulleted/numbered/check list items, toggle list item, toggle heading, simple table, and the `workspace` root. Each has zod schemas, `contentProps`, `text()`, `links()`, `markdown()`, `canContain`, `loadChildrenWithParent`, `version`. Page props include `aiExcluded` (§6.3). Toggle list items and toggle headings carry an `open` UI-state prop that is saved but never bumps `updated_at` (§6.8).
+- [x] **P2.2 Codecs.** Editor block ⇄ row for every built-in type. Round-trip tests: rich text with all styles and links, nested children, simple table with row/column/cell IDs, widths and header flags.
+- [x] **P2.3 Ordering.** Wrapper over `fractional-indexing`: key between neighbors, N keys for bulk insert, sibling reconciliation (keep a key if it still sorts between neighbors, otherwise generate). Tests: insert at start/middle/end, many inserts at one spot, bulk paste, ties broken by ID.
 
 **Store (`packages/store`)**
-- [ ] **P2.4 Schema and migrations.** `blocks`, `block_links`, `applied_batches`, `meta` in `schema.ts` (§6.10); generated migration; custom migration for `blocks_fts` and its triggers (used in P7, created now so the schema is final). Workspace initialization creates the root block and a starter page.
-- [ ] **P2.5 Load tree.** `loadTree(rootId)`: recursive query (§8.1) returning the live descendants of any root block, stopping below page and database blocks; tree builder sorted by `sort_key` then `id`. Tests load a page and a non-page root.
-- [ ] **P2.6 Apply changes.** `ApplyChangesRequest` carries the editor's `rootId` (§8.3). One `BEGIN IMMEDIATE` transaction per batch (§8.4): idempotency through `applied_batches`; changes ordered parents-first by the worker, whatever order the renderer sent (§8.4), with foreign keys still checked per statement as a safety net; registry validation (type, schemas, containment); parents exist; no cycles; insert/update with `created_at` / `updated_at` rules (§6.8); soft delete and undelete on re-insert; `block_links` rebuilt for changed blocks only; `text` and `search_text` written by the codec.
-- [ ] **P2.7 Workspace check.** A `checkWorkspace()` function verifying the invariants (§6.11) and reporting problems; also run at the end of every integration test.
+- [x] **P2.4 Schema and migrations.** `blocks`, `block_links`, `applied_batches`, `meta` in `schema.ts` (§6.10); generated migration; custom migration for `blocks_fts` and its triggers (used in P7, created now so the schema is final). Workspace initialization creates the root block and a starter page.
+- [x] **P2.5 Load tree.** `loadTree(rootId)`: recursive query (§8.1) returning the live descendants of any root block, stopping below page and database blocks; tree builder sorted by `sort_key` then `id`. Tests load a page and a non-page root.
+- [x] **P2.6 Apply changes.** `ApplyChangesRequest` carries the editor's `rootId` (§8.3). One `BEGIN IMMEDIATE` transaction per batch (§8.4): idempotency through `applied_batches`; changes ordered parents-first by the worker, whatever order the renderer sent (§8.4), with foreign keys still checked per statement as a safety net; registry validation (type, schemas, containment); parents exist; no cycles; insert/update with `created_at` / `updated_at` rules (§6.8); soft delete and undelete on re-insert; `block_links` rebuilt for changed blocks only; `text` and `search_text` written by the codec.
+- [x] **P2.7 Workspace check.** A `checkWorkspace()` function verifying the invariants (§6.11) and reporting problems; also run at the end of every integration test.
 
 **Renderer (`apps/desktop`)**
-- [ ] **P2.8 Load into the editor.** Open the starter page: rows → BlockNote blocks via codecs; keep the `id → sort_key` map.
-- [ ] **P2.9 Change capture.** `onChange` + `getChanges()` → dirty set and deleted set (§8.2); ignore changes MyNote applies itself.
-- [ ] **P2.10 Save queue.** Flush 300 ms after the last change and at least every 2 s while typing; flush on navigation and before the window closes (the close waits for the acknowledgement). Build the batch (§8.3) with sibling key reconciliation. Status in the UI: Saving…, Saved (only after acknowledgement), Not saved · Retry.
-- [ ] **P2.11 Failure and recovery.** Keep the dirty set on failure and retry with backoff. On a permanent failure, write the page tree to a recovery file; on the next start, offer to restore it.
+- [x] **P2.8 Load into the editor.** Open the starter page: rows → BlockNote blocks via codecs; keep the `id → sort_key` map.
+- [x] **P2.9 Change capture.** `onChange` + `getChanges()` → dirty set and deleted set (§8.2); ignore changes MyNote applies itself.
+- [x] **P2.10 Save queue.** Flush 300 ms after the last change and at least every 2 s while typing; flush on navigation and before the window closes (the close waits for the acknowledgement). Build the batch (§8.3) with sibling key reconciliation. Status in the UI: Saving…, Saved (only after acknowledgement), Not saved · Retry.
+- [x] **P2.11 Failure and recovery.** Keep the dirty set on failure and retry with backoff. On a permanent failure, write the page tree to a recovery file; on the next start, offer to restore it.
 
 **Quality**
-- [ ] **P2.12 Integration tests.** Idempotent resend; a batch listing new children before their new parent (paste, and Tab under a new block) saves intact; resend with different content refused; invalid props/content refused; containment refused; cycle refused; soft delete then re-insert restores the same ID; `updated_at` unchanged by moves and UI-state props; links rebuilt per block; an acknowledged batch survives killing the worker.
-- [ ] **P2.13 E2E tests.** Type, reload, content is back; A01 and A02 (§3.6) through save and reload (IDs as specified in §3.1); close right after typing loses nothing; force-kill after **Saved** loses nothing; recovery prompt after a forced save failure.
-- [ ] **P2.14 Benchmarks and Drizzle gate.** Synthetic fixtures (one 2,000-block page, one 10,000-block page). Measure with Drizzle and with raw prepared statements: apply one changed block, load the 2,000-block page, list 1,000 page rows. Apply the §5.2 rule and record the decision.
+- [x] **P2.12 Integration tests.** Idempotent resend; a batch listing new children before their new parent (paste, and Tab under a new block) saves intact; resend with different content refused; invalid props/content refused; containment refused; cycle refused; soft delete then re-insert restores the same ID; `updated_at` unchanged by moves and UI-state props; links rebuilt per block; an acknowledged batch survives killing the worker.
+- [x] **P2.13 E2E tests.** Type, reload, content is back; A01 and A02 (§3.6) through save and reload (IDs as specified in §3.1); close right after typing loses nothing; force-kill after **Saved** loses nothing; recovery prompt after a forced save failure.
+- [x] **P2.14 Benchmarks and Drizzle gate.** Synthetic fixtures (one 2,000-block page, one 10,000-block page). Measure with Drizzle and with raw prepared statements: apply one changed block, load the 2,000-block page, list 1,000 page rows. Apply the §5.2 rule and record the decision.
 
 ### Done when
 
@@ -155,7 +155,45 @@ Goal: one page loads from and saves to the `blocks` table one block at a time, d
 
 ### Evidence
 
-_(not started)_
+**2026-12-07, local run** (Windows 11, Intel Core i5-1240P, 8 GB RAM; Node 22.16 for tooling, Electron 45.6.1).
+
+Commands, all exit 0:
+- `pnpm check` (lint with boundary rules, Prettier, license check, `tsc -b`).
+- `pnpm test:unit`: 7 files, 55 tests. Codec round trips for every built-in type (rich text with every style and links, toggles with `open` kept out of the editor props, headings vs toggle headings, a simple table with widths, header flags, cell props and stable row/column/cell IDs); ordering (start/middle/end, 500 inserts at one spot, 1,000 keys for a paste, moves, swaps, ties, 5,000 out-of-order siblings); batch building (split B1, indent B8, deletes, undo re-insert, UI state); the change tracker; the save queue on a fake clock (300 ms debounce, 2 s cap, Saved only after the acknowledgement, resend with the same batch ID, permanent failure → recovery file → removed after a later save, flush before close).
+- `pnpm test:integration`: 4 files, 41 tests. P2.12: idempotent resend; children listed before their new parent (paste, Tab under a new block); resend with different content refused; invalid props/content/type refused with nothing written; containment refused (inside a table, a page in a paragraph, retyping a block that has children into a table, upserting a page); cycles refused (in the store and within one batch); changes outside the editor's root refused; soft delete then re-insert restores the same ID and `created_at`; `updated_at` unchanged by moves, reordering and `open`, bumped by content and `checked`; links rebuilt for the changed block only; FTS indexes folded Vietnamese text (`duong den` finds `Đường đến`); applied batches pruned after 7 days; an acknowledged batch survives a crash (database and WAL copied while the connection is still open, then reopened). One changed block writes exactly one `blocks` row (counted with temporary triggers), and a batch that also lists unchanged blocks writes no more. `checkWorkspace()` runs at the end of every block-store test and reports nothing; a separate test corrupts a workspace and gets every problem kind back.
+- `pnpm test:e2e`: 14 tests, stable over 3 consecutive runs. P2.13: type, reload, content back with the same IDs; A01 (split keeps the first ID and gives the second a new one, merge keeps the first, undo restores the second block's original ID, redo merges again, saved state matches after reload); A02 (Shift+Enter keeps one block, and after reload it still holds both lines); nesting and a toggle's open state survive a restart (with BlockNote's own localStorage copy cleared, so the state comes from the store); formatted text, a heading and a simple table survive a reload; closing right after typing loses nothing; ending the whole process tree after **Saved** loses nothing; with saves forced to fail, the status shows **Not saved · Retry**, a recovery file is written, the next start offers it, **Restore** saves it and removes the file.
+- `pnpm test:e2e:packaged`: the packaged app opens the workspace with the new migrations from `resources/migrations`.
+
+**P2.14 benchmarks** (`pnpm bench`, Node 22.16; synthetic page of 2,000 blocks, one of 10,000, 1,001 pages; medians / p95 in ms):
+
+| Operation | Drizzle | Raw prepared statements | Drizzle ÷ raw | Budget |
+|---|---|---|---|---|
+| Apply one changed block, plain | 3.28 / 4.68 | 2.59 / 3.69 | 1.27× | 5 |
+| Apply one changed block, encrypted | 1.28 / 3.19 | 0.56 / 1.03 | 2.28× | 5 |
+| Load 2,000-block page (query), plain | 7.35 / 12.20 | 6.44 / 8.92 | 1.14× | – |
+| Load 2,000-block page (query), encrypted | 6.81 / 12.69 | 6.62 / 8.15 | 1.03× | – |
+| Load 2,000-block page + tree build, plain / encrypted | 7.63 / 7.22 | – | – | 50 |
+| Load 10,000-block page + tree build, plain / encrypted | 42.04 / 44.36 | – | – | – |
+| List 1,001 page rows, plain | 1.80 / 2.83 | 0.92 / 1.66 | 1.97× | 20 |
+| List 1,001 page rows, encrypted | 1.12 / 1.84 | 0.93 / 1.58 | 1.21× | 20 |
+
+Applying a block is dominated by the `fsync` of `synchronous = FULL`, which is why the plain and encrypted rows differ more between runs than between modes. Encryption adds no measurable cost on these operations.
+
+**Drizzle gate: Drizzle stays on every path.** No operation misses its budget, so the §5.2 rule (switch only when Drizzle is more than 1.5× slower *and* misses the budget) switches nothing.
+
+**Typing on the 10,000-block page** (`pnpm bench:e2e`, the built Electron app, two runs): key press to next frame median 35–37 ms, p95 64–65 ms, max 70 ms; no long task while typing for six seconds with several saves. MyNote's own share is small: change capture 0.1 ms per key (max 0.9 ms), building a batch 2.2–2.7 ms per save (max 6.5 ms). The rest is the editor rendering a 10,000-block document. Passes the §12.2 reading of "no visible delay" (p95 under 100 ms, no task of 200 ms).
+
+Other decisions taken in P2 (recorded in ARCHITECTURE.md, changelog 2026-12-07):
+- The worker refuses changes outside the editor's root, and writes nothing for an upsert identical to the stored row.
+- Simple table IDs are carried over by position until P4.
+- Toggle open state: BlockNote keeps it in localStorage; the renderer copies the stored `open` prop there before loading and reads it back when saving. A click on the toggle button marks the block dirty.
+- Closing the window or quitting waits (up to 20 s) for the renderer to save or write its recovery file. Playwright's close goes through `app.quit()`, so the same path is tested.
+
+Open:
+- Opening the 10,000-block page takes about 2.7 s from launch to every block rendered, all of it BlockNote rendering. No P2 budget covers it; the 2,000-block first paint (≤ 300 ms) and cold start (≤ 2 s) budgets are checked in P10, together with the virtualized-rendering question in §3.7.
+- Shift+Tab on a top-level block moves the focus out of the editor (the browser's default). Keyboard rules belong to P4.
+- Recovery files are plain JSON; with the password lock (P9) they must be encrypted.
+- Benchmarks of the store ran under Node 22, not inside Electron (same SQLite binary). CI has not run (P1.11).
 
 ---
 

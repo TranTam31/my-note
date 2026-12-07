@@ -322,6 +322,8 @@ The goal is a schema file that is easy to read, without giving up speed or SQLit
 
 **Performance gate (phase P2 in PLAN.md):** benchmark three operations with Drizzle and with raw prepared statements on the same data, unencrypted and encrypted: apply one block update, load a 2,000-block page, list 1,000 pages. If Drizzle is slower than raw by more than 1.5× *and* the result misses the budget in section 12.2, that path switches to raw SQL; the schema file stays.
 
+**Gate result (P2.14, 2026-12-07):** Drizzle stays on every path. On the user's machine Drizzle was at most 2.3× slower than raw prepared statements (applying one block on an encrypted workspace: 1.3 ms vs 0.6 ms), but every operation met its budget with a wide margin, so the rule does not switch any path to raw SQL. Measurements are in PLAN.md (P2 Evidence).
+
 **To confirm at bootstrap (P1.6):** `better-sqlite3-multiple-ciphers` loads in the Electron build (prebuild or rebuild); FTS5 is compiled in; WAL, `VACUUM INTO` and the online backup work on an encrypted database; `key`/`rekey` turn encryption on, change it and turn it off, including whether `rekey` works in WAL mode (if not, turning the lock on or off leaves WAL for the rekey and returns to it afterwards); the encryption overhead on the P2 benchmarks; exact Drizzle and drizzle-kit versions and running migrations at app start with this driver. If the encrypting driver is a blocker, stop and revisit 4.3 before P2: the lock is not shipped as a screen without encryption.
 
 ---
@@ -380,12 +382,14 @@ Rich text is an array of inline items:
 ```ts
 type Inline =
   | { type: 'text'; text: string; styles: TextStyles }               // bold, italic, underline, strike, code, color
-  | { type: 'link'; href: string; content: Inline[] }
+  | { type: 'link'; href: string; content: TextInline[] }             // styled text only: a mention inside a link has no meaning
   | { type: 'mention'; targetId: string }                             // page or block; label resolved at render time
   | { type: 'webMention'; url: string; title: string; author?: string; provider?: string; thumbnailAssetId?: string };
 ```
 
 Mentions store only the target ID; the label is looked up when rendering, so renames show up everywhere and a deleted target can be shown struck through.
+
+Only values that differ from the defaults are stored: no `false` styles, no `default` colors, no left alignment. BlockNote keeps a toggle's open/closed state outside the document (in its own per-browser store), so the renderer writes the stored `open` prop into that store before loading a page and adds it back to `props` when saving.
 
 `aiExcluded` on a page hides the page and everything under it from AI tools and from any index built for them (section 14.4). It is part of the schema from the start so that pages holding secrets are marked before any AI feature exists.
 
@@ -596,9 +600,11 @@ export interface BlockTypeDefinition<P, C> {
   text(block: { props: P; content: C | null }): string;      // for search, labels
   links(block: { props: P; content: C | null }): string[];   // mention targets
   markdown(block: { props: P; content: C | null }, children: string): string;  // Markdown export and AI reading
-  canContain: 'blocks' | 'pages-and-blocks' | 'records' | 'none';
+  canContain: 'blocks' | 'pages-and-blocks' | 'pages' | 'records' | 'none';  // 'pages': the workspace root
   loadChildrenWithParent: boolean;     // false for page and database: their children load separately
   isPage?: boolean;                    // page-like: has its own body, appears in sidebar/trash
+  placementOnly?: boolean;             // saved from a hosting editor as placement only (8.3)
+  editor?: EditorCodec<P, C>;          // codec: editor block ⇄ props/content, when edited in BlockNote
 }
 
 export const blockTypes = defineRegistry([
@@ -608,7 +614,9 @@ export const blockTypes = defineRegistry([
 ]);
 ```
 
-Rules enforced by the worker on every write: the type exists; props and content validate; the parent's `canContain` allows the child (pages only where `pages-and-blocks` or `records`).
+Rules enforced by the worker on every write: the type exists; props and content validate; the parent's `canContain` allows the child (pages only where `pages-and-blocks`, `pages` or `records`).
+
+BlockNote keeps no IDs inside a simple table, so the table codec carries row, column and cell IDs over from the block's last saved grid by position; new positions get new IDs. Inserting a column in the middle therefore shifts the IDs after it, until table editing (P4) tracks columns and rows explicitly.
 
 ### 7.3 Editor half: BlockNote custom blocks
 
@@ -714,7 +722,7 @@ The batch goes to the worker as one request:
 
 ```ts
 type BlockChange =
-  | { op: 'upsert'; id: string; type: string; parentId: string; sortKey: string; content?: unknown; props?: unknown }
+  | { op: 'upsert'; id: string; type: string; parentId: string; sortKey: string; content: unknown; props: unknown }
   | { op: 'place'; id: string; parentId: string; sortKey: string }        // pages embedded in another page
   | { op: 'delete'; id: string };
 
@@ -727,12 +735,12 @@ In one `BEGIN IMMEDIATE` transaction:
 
 1. **Idempotency:** a `batchId` already applied returns the stored result (a resent batch after a lost acknowledgement does nothing twice).
 2. **Order** the changes parents-first. The renderer's dirty set has no order, so the worker sorts `upsert` and `place` changes topologically by `parentId` (a parent that is new in the batch comes before its children; deletes go last). Foreign keys stay checked per statement, so an ordering bug fails loudly instead of leaving orphan rows. Bulk loads (import, opening an archive) follow the same rule for now; deferring foreign-key checks there (`PRAGMA defer_foreign_keys`) is an option if sorting proves awkward.
-3. **Validate** every change against the registry: type, schemas, containment; parents exist (in the database or in the batch); moves create no cycle.
-4. **Write**: insert or update rows; set `created_at` on insert, `updated_at` when content changed (6.8); a re-inserted deleted ID clears `deleted_at`; deletes set `deleted_at`.
+3. **Validate** every change against the registry: type, schemas, containment; parents exist and are live (in the database or earlier in the batch); moves create no cycle. Every change stays inside the editor's root: an existing block must currently sit under `rootId`, and so must its new parent. Pages and the workspace root are never upserted from an editor (pages send `place` only), and a block whose type changes must still be allowed to hold its live children.
+4. **Write**: insert or update rows; set `created_at` on insert, `updated_at` when content changed (6.8); a re-inserted deleted ID clears `deleted_at`; deletes set `deleted_at`. An upsert identical to the stored row writes nothing, so a batch that lists unchanged blocks still writes only the changed rows.
 5. **Index** only the changed rows: `block_links` for blocks whose content changed; FTS via triggers.
 6. Commit with `synchronous = FULL`, then acknowledge. The UI shows **Saved** only after the acknowledgement.
 
-On failure the batch is rolled back, the dirty set is kept, the status shows **Not saved · Retry**, and the queue retries with backoff. If the worker is unreachable or the error is permanent, the renderer writes the page tree to a recovery file; on the next start MyNote offers to restore it.
+On failure the batch is rolled back, the dirty set is kept, the status shows **Not saved · Retry**, and the queue resends the same batch (same `batchId`) with backoff (0.5, 1, 2, 4 s). A permanent error (`invalid-change`, `batch-conflict`, `invalid-request`, `not-found`) or running out of retries puts the batch's blocks back into the dirty set and writes the editor's document to a recovery file; the next edit or **Retry** tries again, and a later successful save removes the file. Before the window closes, the queue tries once and writes the recovery file if that fails. Recovery files are written by the main process (so they work when the worker does not) to `<profile>/recovery/<pageId>.json`; on the next start MyNote offers **Restore** (the document is loaded into the editor and saved like any edit) or **Discard**. With the password lock on (4.3), recovery files must be encrypted too (P9).
 
 ### 8.5 Changes from outside the editor
 
@@ -858,7 +866,7 @@ A ZIP with `manifest.json` (format, version, counts, SHA-256 of every file), `bl
 | Sidebar with 1,000 pages | ≤ 20 ms |
 | Search over 100,000 blocks | ≤ 50 ms |
 | Database view over 1,000 records (filter + sort + first 50) | ≤ 30 ms |
-| Typing latency | No visible delay with a 10,000-block page open |
+| Typing latency | No visible delay with a 10,000-block page open: 95% of key presses reach the next frame within 100 ms and no task blocks the page for 200 ms or more |
 | Cold start to editable page | ≤ 2 s |
 
 Synthetic fixtures: 100 pages / 10,000 blocks, one 10,000-block page, one 1,000-record database.
@@ -978,6 +986,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-11-30: Stated the open-source vision and quality bar (goal 8). Editors are rooted at any block (`blocks.loadTree(rootId)`, `ApplyChangesRequest.rootId`), with the one-editor rule per subtree. Only one process writes a workspace; others may read it read-only. `packages/store` has no Electron imports and exposes a read API. Registry entries gain `markdown()`. Pages gain `aiExcluded`. Added future work for the Journal (§14.3), AI access (§14.4) and user-defined blocks (§14.5), and open questions 6–10.
 - 2026-11-30: Added the optional password lock with on-disk encryption, a wrapped data key, a recovery key and automatic locking (§4.3, §2.1). The SQLite driver changes from `node:sqlite` (no encryption) to `better-sqlite3-multiple-ciphers` with Drizzle's better-sqlite3 driver (§5.1, §5.2). One workspace per person instead of user accounts.
 - 2026-12-07: Toggle open/closed state is stored per block as the `open` UI-state prop (§6.3, §15.2). P1.6 also checks `rekey` in WAL mode (§5.2). The worker orders each change batch parents-first and keeps foreign keys checked per statement (§8.4).
+- 2026-12-07: P2 block store: registry gains `pages` containment (the workspace root), `placementOnly` and the editor codec (§7.2); link content is styled text only, and only non-default values are stored (§6.3); table IDs are carried over by position until P4 (§7.2); the worker refuses changes outside the editor's root and writes nothing for unchanged blocks (§8.4); save retries, permanent failures and recovery files are specified (§8.4); the Drizzle gate keeps Drizzle on every path (§5.2); "no visible typing delay" is given a measurable meaning (§12.2).
 - 2026-12-07: P1.6 spike results: `rekey` works in WAL mode; the online backup API refuses an encrypted source, so backups use `VACUUM INTO` (§11.4); Drizzle versions settled (§15.4). The renderer uses system fonts, since BlockNote's bundled Inter has no Vietnamese glyphs.
 
 ---

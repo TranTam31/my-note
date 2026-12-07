@@ -35,14 +35,17 @@ Node 24 (`.nvmrc`; 22.16+ works) and pnpm (version pinned in `package.json`).
 | `pnpm test:unit` / `pnpm test:integration` | Vitest projects. Integration tests use temporary folders. |
 | `pnpm test:e2e` | Builds, then Playwright drives the built app with hidden windows. |
 | `pnpm test:e2e:packaged` | Packages, then checks the packaged runtime. Shows a window briefly. |
-| `pnpm db:generate` | Generate a SQL migration from `packages/store/src/schema.ts`. |
+| `pnpm db:generate` | Generate a SQL migration from `packages/store/src/schema.ts`. Hand-written SQL (FTS5, triggers): `pnpm --filter @mynote/store exec drizzle-kit generate --custom --name <name>`. |
+| `pnpm bench` | Store benchmarks (Drizzle vs raw SQL, plain and encrypted); writes `.tmp/bench-store.md`. Not in CI. |
+| `pnpm bench:e2e` | Builds, then measures typing on a 10,000-block page in the app; writes `.tmp/bench-typing.md`. Not in CI. |
 
 A change is done when `pnpm check` and all three test layers pass. CI runs the same on `windows-latest`.
 
 ## Where data lives
 
 - App profile: Electron's user data folder, `%APPDATA%\MyNote` (from `productName`; the same in development and packaged). `--user-data-dir=<absolute path>` overrides it.
-- Workspace: `<profile>/workspace/` (`mynote.sqlite`, `mynote.lock`), or `workspaceDir` in `<profile>/settings.json`.
+- Workspace: `<profile>/workspace/` (`mynote.sqlite`, `mynote.lock`), or `workspaceDir` in `<profile>/settings.json`. A new workspace has a root block and one starter page.
+- Recovery files (a page's document after a save failed for good): `<profile>/recovery/<pageId>.json`, written by the main process.
 - Tests: integration tests use `os.tmpdir()/mynote-test-*`; E2E tests launch with a temporary `--user-data-dir` (`mynote-e2e-*`) and delete it afterwards. `.tmp/` in the repository is ignored and free for scratch workspaces.
 
 ## Rules
@@ -62,4 +65,8 @@ A change is done when `pnpm check` and all three test layers pass. CI runs the s
 - **Fonts.** BlockNote's bundled Inter covers Latin only; the app uses system fonts (Segoe UI), which cover Vietnamese.
 - **Types.** BlockNote's types do not compile with `exactOptionalPropertyTypes`, so it is off in `apps/desktop/tsconfig.web.json` only. typescript-eslint supports TypeScript < 6.1, so TypeScript stays on 6.0.
 - **Migrations path.** In development the main process finds migrations relative to its built file (`out/main`), not `app.getAppPath()`, which changes with how Electron is launched. Packaged builds read them from `resources/migrations`.
-- **Hidden windows** (`MYNOTE_HIDDEN_WINDOW=1`) are ignored in packaged builds by design.
+- **Hidden windows** (`MYNOTE_HIDDEN_WINDOW=1`) are ignored in packaged builds by design. So is `MYNOTE_E2E_FAIL_SAVES=1`, which makes every save fail to exercise retries and recovery files.
+- **Where block code lives.** Block types, codecs, ordering and the batch builder are in `packages/model` (pure; unit-tested). The store validates every write with the same registry. The renderer's change tracker and save queue (`src/renderer/editor/`) take plain functions instead of BlockNote, so they are unit-tested too.
+- **Closing waits for saves.** The main process asks the renderer to flush (`FLUSH_CHANNEL`) on window close and on `before-quit` (Playwright's `close()` calls `app.quit()`), and only then shuts the worker down.
+- **BlockNote facts.** Toggle open/closed state lives in localStorage (`toggle-<id>`), not in the block; the renderer syncs it with the stored `open` prop. Tables carry no IDs; the codec keeps them by position. Edits less than 500 ms apart merge into one undo step (tests wait between steps). Shift+Tab on a top-level block moves focus out of the editor. The DOM nests a toggle's content inside a frame (`.bn-toggle-slot`), so tests find a block's text with a descendant selector.
+- **Store writes** go through `applyChanges` only: one immediate transaction, parents-first ordering, registry validation, and the editor root as the scope of every change. Tests in `tests/integration` open workspaces with `openTestWorkspace()`, which runs `checkWorkspace()` when the test ends.

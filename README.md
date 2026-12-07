@@ -4,4 +4,4 @@ An offline, Windows-first desktop note app that replaces Notion for one person: 
 
 It is built to release quality, to be published as open source.
 
-The app is at the start of its build: phase P1 (bootstrap) is in place, and how to run, build and test it is in [CLAUDE.md](CLAUDE.md). The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the order of work and progress are in [PLAN.md](PLAN.md).
+The app is early in its build: one page loads from and saves to the local database block by block (phases P1 and P2). How to run, build and test it is in [CLAUDE.md](CLAUDE.md). The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the order of work and progress are in [PLAN.md](PLAN.md).
