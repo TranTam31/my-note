@@ -4,13 +4,24 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
 import { dirname, join } from 'node:path';
-import { blockTypes, buildTree, foldForSearch } from '@mynote/model';
 import {
+  addProperty,
+  blockTypes,
+  buildTree,
+  foldForSearch,
+  updateView,
+  type DatabaseProps,
+} from '@mynote/model';
+import {
+  addRecord,
   applyChanges,
   canonicalJson,
+  createDatabase,
   listChildPages,
   loadTree,
   openWorkspace,
+  queryDatabase,
+  updateDatabase,
   type Workspace,
 } from '@mynote/store';
 import { describe, expect, it } from 'vitest';
@@ -240,6 +251,36 @@ describe.each([
       }, 100);
       row(`${label}: list 1,001 page rows`, list, listRaw, 20);
       expect(listChildPages(ws.db, ws.rootId)).toHaveLength(1_001);
+
+      // A 1,000-record database: filter on Status and text, sort by a number, first 50 (§6.7).
+      const { database } = createDatabase(ws.db, { parentId: page2k, layout: 'table' });
+      const created = database.props as DatabaseProps;
+      const withPoints = addProperty(created, 'number', 'Points');
+      const status = created.properties[1]!;
+      const [todo, doing] = status.options!;
+      const view = updateView(withPoints.db, created.views[0]!.id, {
+        filters: [
+          { id: 'f1', propertyId: status.id, operator: 'isNot', value: doing!.id },
+          { id: 'f2', propertyId: created.properties[0]!.id, operator: 'contains', value: 'viec' },
+        ],
+        sorts: [{ propertyId: withPoints.propertyId, direction: 'desc' }],
+      });
+      updateDatabase(ws.db, { id: database.id, properties: view.properties, views: view.views });
+      for (let i = 0; i < 1_000; i += 1) {
+        addRecord(ws.db, {
+          databaseId: database.id,
+          title: `${i % 3 === 0 ? 'Việc' : 'Task'} ${i}`,
+          values: {
+            [status.id]: (i % 2 === 0 ? todo : doing)!.id,
+            [withPoints.propertyId]: (i * 7919) % 1000,
+          },
+        });
+      }
+      const query = measure(() => queryDatabase(ws.db, { id: database.id, limit: 50 }), 100);
+      row(`${label}: 1,000-record view (filter + sort + first 50)`, query, null, 30);
+      const answer = queryDatabase(ws.db, { id: database.id, limit: 50 });
+      expect(answer.total).toBe(167);
+      expect(answer.records).toHaveLength(50);
       writeReport();
     } finally {
       fixture.cleanup();

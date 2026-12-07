@@ -1,9 +1,19 @@
 // Contract between the renderer, the preload bridge, the main process and the data worker.
 // Types only: the renderer imports this file, so it must not pull in Node or zod code.
-import type { ApplyChangesRequest, ApplyChangesResult, BlockRow } from '@mynote/model';
+import type {
+  ApplyChangesRequest,
+  ApplyChangesResult,
+  BlockRow,
+  DatabaseProps,
+  RecordValues,
+  ViewLayout,
+} from '@mynote/model';
 import type {
   Backlink,
   BlockLocation,
+  DatabaseDetails,
+  DatabaseQueryResult,
+  RecordDetails,
   PageListEntry,
   PagePath,
   PageSummary,
@@ -17,6 +27,9 @@ import type {
 export type {
   Backlink,
   BlockLocation,
+  DatabaseDetails,
+  DatabaseQueryResult,
+  RecordDetails,
   PageListEntry,
   PagePath,
   PageSummary,
@@ -145,6 +158,42 @@ export interface Operations {
     result: { page: BlockRow; change: TreeChange };
   };
   'pages.path': { payload: { id: string }; result: PagePath };
+  /** `/table view`, `/list view`: a database with one view of that layout (§6.7). */
+  'databases.create': {
+    payload: { id?: string; parentId: string; position?: Position; layout: ViewLayout };
+    result: { database: BlockRow; change: TreeChange };
+  };
+  /** Title, schema or views; the whole lists are sent and checked together. */
+  'databases.update': {
+    payload: {
+      id: string;
+      title?: string;
+      properties?: DatabaseProps['properties'];
+      views?: DatabaseProps['views'];
+    };
+    result: DatabaseDetails;
+  };
+  'databases.query': {
+    payload: { id: string; viewId?: string; offset?: number; limit?: number };
+    result: DatabaseQueryResult;
+  };
+  'records.add': {
+    payload: {
+      databaseId: string;
+      id?: string;
+      position?: Position;
+      title?: string;
+      values?: Record<string, unknown>;
+    };
+    result: { record: BlockRow };
+  };
+  /** Sets values by property ID; null clears one. */
+  'records.update': {
+    payload: { id: string; values: Record<string, unknown> };
+    result: { id: string; values: RecordValues };
+  };
+  /** The record's database and values, or null when the page is not a record. */
+  'records.get': { payload: { id: string }; result: RecordDetails | null };
   'pages.backlinks': { payload: { id: string }; result: Backlink[] };
   'trash.list': { payload: Record<string, never>; result: TrashEntry[] };
   'trash.purge': { payload: { ids?: string[] }; result: { purged: number } };
@@ -185,6 +234,12 @@ export const OPERATION_NAMES = [
   'pages.duplicate',
   'pages.path',
   'pages.backlinks',
+  'databases.create',
+  'databases.update',
+  'databases.query',
+  'records.add',
+  'records.update',
+  'records.get',
   'trash.list',
   'trash.purge',
   'recovery.save',

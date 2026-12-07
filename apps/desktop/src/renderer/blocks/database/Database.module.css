@@ -1,0 +1,554 @@
+.database {
+  width: 100%;
+  margin: 4px 0;
+  font-size: 14px;
+  user-select: text;
+}
+
+.title {
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 600;
+  outline: none;
+}
+
+.title::placeholder {
+  color: var(--text-3);
+}
+
+/* View tabs and toolbar */
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-items: center;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab,
+.tabAdd,
+.toolButton,
+.textButton,
+.iconButton,
+.menuItem,
+.rowMenuButton,
+.openButton,
+.newRow,
+.loadMore,
+.thButton,
+.optionsButton,
+.optionRow,
+.listTitle,
+.propertyName {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tab {
+  padding: 4px 8px;
+  border-radius: 4px;
+  color: var(--text-2);
+}
+
+.tab[aria-selected='true'] {
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--text);
+  font-weight: 500;
+}
+
+.tab:hover,
+.tabAdd:hover,
+.toolButton:hover,
+.textButton:hover,
+.iconButton:hover:not(:disabled),
+.menuItem:hover,
+.rowMenuButton:hover,
+.openButton:hover,
+.newRow:hover,
+.loadMore:hover,
+.thButton:hover,
+.optionsButton:hover,
+.optionRow:hover,
+.listTitle:hover,
+.propertyName:hover {
+  background: var(--hover);
+}
+
+.tabAdd {
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  color: var(--text-2);
+}
+
+.tabInput {
+  width: 140px;
+  padding: 3px 6px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+}
+
+.tabsFill {
+  flex: 1;
+}
+
+.toolbar {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.toolButton {
+  padding: 4px 8px;
+  border-radius: 4px;
+  color: var(--text-2);
+}
+
+.toolActive {
+  color: var(--accent);
+}
+
+.newButton {
+  margin-left: 6px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* Table */
+
+.tableScroll {
+  overflow-x: auto;
+}
+
+.table {
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.th {
+  position: relative;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+  font-weight: 400;
+  text-align: left;
+}
+
+.thButton {
+  width: 100%;
+  padding: 6px 8px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resizer {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  z-index: 1;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  user-select: none;
+  touch-action: none;
+}
+
+.resizer:hover,
+.resizing {
+  background: var(--accent);
+}
+
+.td {
+  min-height: 34px;
+  padding: 0 4px;
+  overflow: hidden;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.row:hover {
+  background: var(--hover);
+}
+
+.titleCell {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.cellInput,
+.input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 4px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.cellInput {
+  font-weight: 500;
+}
+
+.cellInput:focus,
+.input:focus {
+  border-color: var(--accent);
+  background: var(--bg);
+  outline: none;
+}
+
+.input {
+  border-color: var(--border);
+}
+
+.td .input {
+  border-color: transparent;
+}
+
+.checkbox {
+  margin: 8px 4px;
+}
+
+.rowMenuButton,
+.openButton {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--text-2);
+  font-size: 12px;
+  visibility: hidden;
+}
+
+.row:hover .rowMenuButton,
+.row:hover .openButton,
+.listRow:hover .rowMenuButton,
+.rowMenuButton:focus-visible,
+.openButton:focus-visible {
+  visibility: visible;
+}
+
+.openButton {
+  border: 1px solid var(--border);
+}
+
+.groupRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 10px 4px 4px;
+}
+
+tr.groupRow {
+  display: table-row;
+}
+
+tr.groupRow td {
+  padding: 12px 4px 4px;
+}
+
+.groupLabel {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 500;
+}
+
+.groupCount {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.newRow {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 4px;
+  color: var(--text-2);
+  text-align: left;
+}
+
+.loadMore {
+  margin-top: 4px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  color: var(--text-2);
+}
+
+/* List */
+
+.listRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.listTitle {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  max-width: 60%;
+  padding: 4px 6px;
+  overflow: hidden;
+  border-radius: 4px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.listValues {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  color: var(--text-2);
+}
+
+/* Values */
+
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chip {
+  padding: 0 6px;
+  border-radius: 3px;
+  background: rgba(127, 127, 127, 0.16);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.chip[data-color='gray'] {
+  background: rgba(120, 119, 116, 0.2);
+}
+.chip[data-color='brown'] {
+  background: rgba(140, 46, 0, 0.18);
+}
+.chip[data-color='red'] {
+  background: rgba(224, 62, 62, 0.2);
+}
+.chip[data-color='orange'] {
+  background: rgba(217, 115, 13, 0.2);
+}
+.chip[data-color='yellow'] {
+  background: rgba(223, 171, 1, 0.24);
+}
+.chip[data-color='green'] {
+  background: rgba(15, 123, 108, 0.2);
+}
+.chip[data-color='blue'] {
+  background: rgba(11, 110, 153, 0.2);
+}
+.chip[data-color='purple'] {
+  background: rgba(105, 64, 165, 0.2);
+}
+.chip[data-color='pink'] {
+  background: rgba(173, 26, 114, 0.2);
+}
+
+.valueText {
+  white-space: pre-wrap;
+}
+
+.optionsButton {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px;
+  border-radius: 3px;
+  text-align: left;
+}
+
+.empty {
+  color: var(--text-3);
+}
+
+/* Popovers and menus */
+
+.popover {
+  position: fixed;
+  z-index: 70;
+  max-height: 70vh;
+  padding: 8px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.menuBody {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.menuActions {
+  display: flex;
+  flex-direction: column;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.menuItem {
+  padding: 6px 8px;
+  border-radius: 4px;
+  text-align: left;
+}
+
+.danger {
+  color: var(--danger);
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 8px;
+  align-items: center;
+  color: var(--text-2);
+}
+
+.select {
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+}
+
+.ruleRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 26px;
+  gap: 6px;
+  align-items: center;
+}
+
+.hint {
+  padding: 4px 2px;
+  color: var(--text-2);
+}
+
+.textButton {
+  align-self: flex-start;
+  padding: 4px 6px;
+  border-radius: 4px;
+  color: var(--text-2);
+}
+
+.iconButton {
+  min-width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  color: var(--text-2);
+}
+
+.iconButton:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.sectionLabel {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.optionsEditor {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.optionEditRow {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.optionList {
+  display: flex;
+  flex-direction: column;
+  margin-top: 6px;
+}
+
+.optionRow {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 6px;
+  border-radius: 4px;
+  text-align: left;
+}
+
+.propertyRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.propertyName {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  padding: 4px 6px;
+  border-radius: 4px;
+  text-align: left;
+}
+
+.propertyType {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.typeGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+/* The record's properties above its body (side peek or full page) */
+
+.recordProperties {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: 2px 8px;
+  margin: 4px 0 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.recordLabel {
+  padding: 6px 0;
+  color: var(--text-2);
+}

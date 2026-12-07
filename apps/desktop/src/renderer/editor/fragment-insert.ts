@@ -47,7 +47,8 @@ function strip(
 ): FragmentBlock[] {
   const out: FragmentBlock[] = [];
   blocks.forEach((block, index) => {
-    if (blockTypes.get(block.type)?.isPage) {
+    // Pages and databases travel by ID: copied or moved in the worker, never inserted as blocks.
+    if (blockTypes.get(block.type)?.placementOnly) {
       pages.push({
         sourceId: sources.get(block.id) ?? block.id,
         parentId,

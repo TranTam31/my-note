@@ -44,6 +44,7 @@ import { ChangeTracker, type EditorChange } from './change-tracker';
 import { encodePayload, MYNOTE_BLOCKS_MIME } from './clipboard';
 import { registerFlush } from './flush-registry';
 import { insertFragment, type InsertAnchor, type InsertContext } from './fragment-insert';
+import { inIsland } from './islands';
 import { BlockActionItem, MenuItem, MyTableHandleMenu, TurnIntoMenu, useMenuBlock } from './menus';
 import {
   applyChangeEverywhere,
@@ -117,6 +118,11 @@ function subtreeIds(block: EditorBlock): string[] {
   return out;
 }
 
+/** Pages and databases: saved as placement only, copied and moved by ID in the worker. */
+function travelsById(type: string): boolean {
+  return blockTypes.get(type)?.placementOnly === true;
+}
+
 function subtreeBlocks(block: EditorBlock): EditorBlock[] {
   const out: EditorBlock[] = [];
   const stack = [block];
@@ -154,6 +160,7 @@ export interface Reveal {
 /** Commands the editor's menus use; they need the save pipeline, which lives in an effect. */
 interface Commands {
   createSubpage(): Promise<void>;
+  createDatabase(layout: 'table' | 'list'): Promise<void>;
   linkToPage(): Promise<void>;
   turnIntoPage(blockId: string): Promise<void>;
   turnInto(blockId: string, target: TurnIntoTarget): void;
@@ -253,10 +260,11 @@ export function PageEditor({
     });
     queueRef.current = queue;
 
-    // Pages this editor knows: loaded, patched in, or deleted here (undo brings them back). A page
-    // block with any other ID came from a paste of BlockNote's HTML or a duplicate ID and has no
-    // page behind it, so it is taken out again (its page is pasted through MyNote's own format).
-    const knownPages = new Set(rows.filter((r) => r.type === 'page').map((r) => r.id));
+    // Pages and databases this editor knows: loaded, patched in, or deleted here (undo brings them
+    // back). A page or database block with any other ID came from a paste of BlockNote's HTML or a
+    // duplicate ID and has nothing behind it, so it is taken out again (pages and databases are
+    // pasted through MyNote's own format).
+    const knownPages = new Set(rows.filter((r) => travelsById(r.type)).map((r) => r.id));
     let cutting = false;
 
     const unsubscribe = editor.onChange((_editor, { getChanges }) =>
@@ -272,7 +280,7 @@ export function PageEditor({
               tracker.markDirty(parent.id);
             }
             for (const block of subtreeBlocks(change.block)) {
-              if (block.type === 'page' && !knownPages.has(block.id)) strays.push(block.id);
+              if (travelsById(block.type) && !knownPages.has(block.id)) strays.push(block.id);
             }
           }
           // Deleting a page block puts the page in the trash (§7.4); a cut moves it instead.
@@ -313,7 +321,7 @@ export function PageEditor({
 
     /** Puts store rows into the editor, outside undo history and the dirty set (§8.5). */
     const applyChange = async (change: TreeChange): Promise<void> => {
-      for (const row of change.rows) if (row.type === 'page') knownPages.add(row.id);
+      for (const row of change.rows) if (travelsById(row.type)) knownPages.add(row.id);
       const view = () => documentViewFromBlocks(pageId, getDocument());
       const ops = planPatch({
         rootId: pageId,
@@ -465,8 +473,8 @@ export function PageEditor({
         .map((id) => editor.getBlock(id) as unknown as EditorBlock | undefined)
         .filter((b): b is EditorBlock => !!b);
       if (blocks.length === 0) return;
-      // One page on its own: a copy right after it, titled "Title (n)" (§7.4).
-      if (blocks.length === 1 && blocks[0]!.type === 'page') {
+      // One page or database on its own: a copy right after it, titled "Title (n)" (§7.4).
+      if (blocks.length === 1 && travelsById(blocks[0]!.type)) {
         try {
           await queue.flush();
           const { page, change } = await call('pages.duplicate', { id: blocks[0]!.id });
@@ -501,11 +509,12 @@ export function PageEditor({
     });
     const unsubscribeSelection = selection.subscribe(() => setSelected(selection.ids()));
 
-    // A text selection that holds pages is copied as blocks too: a page travels by ID only.
+    // A text selection that holds pages or databases is copied as blocks too: they travel by ID.
     const onTextClipboard = (event: ClipboardEvent) => {
       if (selection.active || !event.clipboardData || !editor.isFocused()) return;
+      if (inIsland(event.target)) return;
       const spanned = (editor.getSelection()?.blocks ?? []) as unknown as EditorBlock[];
-      if (!spanned.some((b) => subtreeBlocks(b).some((inner) => inner.type === 'page'))) return;
+      if (!spanned.some((b) => subtreeBlocks(b).some((inner) => travelsById(inner.type)))) return;
       event.preventDefault();
       event.stopPropagation();
       const ids = spanned.map((b) => b.id);
@@ -596,6 +605,33 @@ export function PageEditor({
             editor.removeBlocks([current.id]);
           }
           nav.openPage(page.id, 'replace');
+        } catch (error) {
+          notify({ message: errorMessage(error), tone: 'error' });
+        }
+      },
+      async createDatabase(layout) {
+        const current = editor.getTextCursorPosition().block as unknown as EditorBlock;
+        if (!tracker.savedKeys.has(current.id)) tracker.markDirty(current.id);
+        if (!(await queue.flush())) {
+          notify({
+            message: 'The page could not be saved, so no database was created.',
+            tone: 'error',
+          });
+          return;
+        }
+        const parentId = editor.getParentBlock(current.id)?.id ?? pageId;
+        try {
+          const { change } = await call('databases.create', {
+            id: newId(),
+            parentId,
+            position: { after: current.id },
+            layout,
+          });
+          await applyChange(change);
+          bumpRevision();
+          if (isEmptyParagraph(current) && editor.getBlock(current.id)) {
+            editor.removeBlocks([current.id]);
+          }
         } catch (error) {
           notify({ message: errorMessage(error), tone: 'error' });
         }
@@ -742,6 +778,22 @@ export function PageEditor({
         group: 'Pages',
         icon: <span aria-hidden="true">↗</span>,
         onItemClick: () => void commands()?.linkToPage(),
+      },
+      {
+        title: 'Table view',
+        subtext: 'A database of pages shown as a table (not a simple table)',
+        aliases: ['table view', 'database', 'db', 'inline database'],
+        group: 'Database',
+        icon: <span aria-hidden="true">▦</span>,
+        onItemClick: () => void commands()?.createDatabase('table'),
+      },
+      {
+        title: 'List view',
+        subtext: 'A database of pages shown as a list',
+        aliases: ['list view', 'database', 'db'],
+        group: 'Database',
+        icon: <span aria-hidden="true">☰</span>,
+        onItemClick: () => void commands()?.createDatabase('list'),
       },
       {
         title: migration ? 'Turn migration paste off' : 'Turn migration paste on',

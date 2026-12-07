@@ -4,6 +4,7 @@
 import type { BlockRow } from '@mynote/model';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Backlink, PagePath, RecoveryEntry } from '../../shared/bridge';
+import { RecordProperties } from '../blocks/database/RecordProperties';
 import { PageEditor, type Reveal } from '../editor/PageEditor';
 import { call, errorMessage } from './bridge';
 import { IconPicker } from './IconPicker';
@@ -142,6 +143,7 @@ export function PageView(props: PageViewProps) {
           <>
             <Breadcrumb pageId={pageId} />
             <PageHeader pageId={pageId} title={load.title} icon={load.icon} />
+            <RecordProperties pageId={pageId} />
             <PageEditor
               key={`${pageId}:${load.generation}`}
               pageId={pageId}
@@ -196,9 +198,17 @@ function Breadcrumb({ pageId }: { pageId: string }) {
     <div className={styles.breadcrumb} data-testid="breadcrumb">
       {path.ancestors.map((page) => (
         <span key={page.id} className={styles.crumb}>
-          <button type="button" onClick={(event) => nav.openPage(page.id, howFromEvent(event))}>
+          <button
+            type="button"
+            onClick={(event) =>
+              // A database opens its page at the database.
+              page.database
+                ? nav.openBlock(page.id, howFromEvent(event))
+                : nav.openPage(page.id, howFromEvent(event))
+            }
+          >
             {page.icon ? `${page.icon} ` : ''}
-            {page.title || 'Untitled'}
+            {page.title || (page.database ? 'Untitled database' : 'Untitled')}
           </button>
           <span aria-hidden="true">/</span>
         </span>

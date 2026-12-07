@@ -3,13 +3,10 @@
 // sidebar, mentions, breadcrumbs and backlinks need.
 import { randomUUID } from 'node:crypto';
 import {
-  allowsChild,
   blockTypes,
   compareSiblings,
   duplicateTitle,
-  keyBetween,
   remapMentions,
-  type AnyBlockTypeDefinition,
   type BlockRow,
   type Registry,
 } from '@mynote/model';
@@ -17,32 +14,35 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { derivedText } from './blocks';
 import { StoreError } from './errors';
 import { blockLinks, blocks } from './schema';
+import {
+  ancestors,
+  checkNewParent,
+  CHUNK,
+  definitionOf,
+  getRow,
+  immediate,
+  invalid,
+  isReachable,
+  keyAt,
+  liveChildren,
+  MAX_DEPTH,
+  parseProps,
+  requireLive,
+  rowColumns,
+  toBlockRow,
+  writeLinks,
+  type Db,
+  type OperationOptions,
+  type Position,
+  type Row,
+  type TreeChange,
+} from './tree';
 import type { WorkspaceDb } from './workspace';
+
+export type { OperationOptions, Position, TreeChange } from './tree';
 
 /** Soft-deleted ordinary blocks are purged after this long (§6.6; settled in P3). */
 export const DELETED_BLOCK_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
-/** Deepest nesting walked; deeper trees are refused as corrupt. */
-const MAX_DEPTH = 10_000;
-/** SQLite bound-parameter lists are split into chunks of this size. */
-const CHUNK = 500;
-
-type Tx = Parameters<Parameters<WorkspaceDb['transaction']>[0]>[0];
-type Db = WorkspaceDb | Tx;
-
-/**
- * What an operation changed, for open editors (§8.5): `rows` now sit where they say (live);
- * `removed` are no longer live. Editors apply both as patches outside their undo history.
- */
-export interface TreeChange {
-  rows: BlockRow[];
-  removed: string[];
-}
-
-/** Where a block goes among its new siblings: right before or after one of them, or at the end. */
-export interface Position {
-  before?: string | undefined;
-  after?: string | undefined;
-}
 
 export interface PageSummary {
   id: string;
@@ -55,41 +55,6 @@ export interface SidebarPage extends PageSummary {
   hasChildren: boolean;
 }
 
-interface Row {
-  id: string;
-  type: string;
-  parentId: string | null;
-  sortKey: string;
-  content: unknown;
-  props: unknown;
-  deletedAt: number | null;
-}
-
-const rowColumns = {
-  id: blocks.id,
-  type: blocks.type,
-  parentId: blocks.parentId,
-  sortKey: blocks.sortKey,
-  content: blocks.content,
-  props: blocks.props,
-  deletedAt: blocks.deletedAt,
-};
-
-function getRow(db: Db, id: string): Row | undefined {
-  return db.select(rowColumns).from(blocks).where(eq(blocks.id, id)).get();
-}
-
-function toBlockRow(row: Row): BlockRow {
-  return {
-    id: row.id,
-    type: row.type,
-    parentId: row.parentId,
-    sortKey: row.sortKey,
-    content: row.content,
-    props: row.props,
-  };
-}
-
 function pageProps(props: unknown): { title: string; icon?: string } {
   return props as { title: string; icon?: string };
 }
@@ -97,123 +62,6 @@ function pageProps(props: unknown): { title: string; icon?: string } {
 function summary(id: string, props: unknown): PageSummary {
   const p = pageProps(props);
   return { id, title: p.title, ...(p.icon ? { icon: p.icon } : {}) };
-}
-
-function invalid(message: string): StoreError {
-  return new StoreError('invalid-change', message);
-}
-
-function definitionOf(registry: Registry, type: string): AnyBlockTypeDefinition {
-  const definition = registry.get(type);
-  if (!definition) throw invalid(`Unknown block type ${type}.`);
-  return definition;
-}
-
-/** A block's ancestors from its parent up to the workspace root, nearest first. */
-function ancestors(db: Db, id: string): Row[] {
-  const out: Row[] = [];
-  let current = getRow(db, id)?.parentId ?? null;
-  while (current !== null) {
-    if (out.length > MAX_DEPTH) throw invalid('The block tree is too deep.');
-    const row = getRow(db, current);
-    if (!row) break;
-    out.push(row);
-    current = row.parentId;
-  }
-  return out;
-}
-
-/** Live, with every ancestor live. */
-function isReachable(db: Db, row: Row): boolean {
-  return row.deletedAt === null && ancestors(db, row.id).every((a) => a.deletedAt === null);
-}
-
-function requireLive(db: Db, id: string, what = 'block'): Row {
-  const row = getRow(db, id);
-  if (!row || !isReachable(db, row)) {
-    throw new StoreError('not-found', `This ${what} does not exist or is in the trash.`);
-  }
-  return row;
-}
-
-/** Live children of a parent in sibling order, without `excludeId`. */
-function liveChildren(db: Db, parentId: string, excludeId?: string): Row[] {
-  return db
-    .select(rowColumns)
-    .from(blocks)
-    .where(and(eq(blocks.parentId, parentId), isNull(blocks.deletedAt)))
-    .all()
-    .filter((row) => row.id !== excludeId)
-    .sort(compareSiblings);
-}
-
-/** A key that puts a block at `position` among the live children of `parentId`. */
-function keyAt(db: Db, parentId: string, position: Position, movingId?: string): string {
-  const siblings = liveChildren(db, parentId, movingId);
-  if (position.before !== undefined && position.after !== undefined) {
-    throw invalid('A position names either the block before or the block after, not both.');
-  }
-  const anchorId = position.before ?? position.after;
-  if (anchorId === undefined) return keyBetween(siblings.at(-1)?.sortKey ?? null, null);
-  const index = siblings.findIndex((s) => s.id === anchorId);
-  if (index < 0) throw invalid('The block to place next to is not in that place.');
-  const anchor = siblings[index]!.sortKey;
-  // Siblings may share a key (ties are broken by ID, §6.2): step over equal keys.
-  if (position.after !== undefined) {
-    const next = siblings.slice(index + 1).find((s) => s.sortKey > anchor);
-    return keyBetween(anchor, next?.sortKey ?? null);
-  }
-  const previous = siblings
-    .slice(0, index)
-    .reverse()
-    .find((s) => s.sortKey < anchor);
-  return keyBetween(previous?.sortKey ?? null, anchor);
-}
-
-/** The new parent exists, is live, may hold the type, and is not the block or inside it. */
-function checkNewParent(
-  db: Db,
-  registry: Registry,
-  definition: AnyBlockTypeDefinition,
-  parentId: string,
-  movingId?: string,
-): Row {
-  const parent = requireLive(db, parentId, 'place');
-  const parentDefinition = definitionOf(registry, parent.type);
-  if (!allowsChild(parentDefinition, definition)) {
-    throw invalid(`A ${definition.type} cannot go inside a ${parentDefinition.type}.`);
-  }
-  if (movingId !== undefined) {
-    if (parentId === movingId || ancestors(db, parentId).some((a) => a.id === movingId)) {
-      throw invalid('A page or block cannot be moved inside itself.');
-    }
-  }
-  return parent;
-}
-
-function writeLinks(
-  db: Db,
-  id: string,
-  definition: AnyBlockTypeDefinition,
-  props: unknown,
-  content: unknown,
-): void {
-  db.delete(blockLinks).where(eq(blockLinks.sourceId, id)).run();
-  const targets = definition.links({ props, content });
-  if (targets.length > 0) {
-    db.insert(blockLinks)
-      .values(targets.map((targetId) => ({ sourceId: id, targetId })))
-      .run();
-  }
-}
-
-export interface OperationOptions {
-  now?: number;
-  registry?: Registry;
-}
-
-function immediate<T>(db: WorkspaceDb, fn: (tx: Tx) => T): T {
-  return db.transaction(fn, { behavior: 'immediate' });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -336,7 +184,9 @@ export function moveBlock(
     if (!row) throw new StoreError('not-found', 'This page was deleted for good.');
     if (row.parentId === null) throw invalid('The workspace root cannot be moved.');
     const definition = definitionOf(registry, row.type);
-    if (input.revive && !definition.isPage) throw invalid('Only pages come back with a move.');
+    if (input.revive && !definition.placementOnly) {
+      throw invalid('Only pages and databases come back with a move.');
+    }
     checkNewParent(tx, registry, definition, input.parentId, input.id);
     const sortKey = input.sortKey ?? keyAt(tx, input.parentId, input.position ?? {}, input.id);
     tx.update(blocks)
@@ -395,9 +245,9 @@ export interface DuplicateInput {
 }
 
 /**
- * Copies a page and its live subtree with new IDs, right after the original, titled
- * `Title (n)`, or at a given place with the same title. Mentions inside the copy that point into
- * the copy are remapped (§8.7).
+ * Copies a page (or a database with its records) and its live subtree with new IDs, right after
+ * the original, titled `Title (n)`, or at a given place with the same title. Mentions inside the
+ * copy that point into the copy are remapped (§8.7).
  */
 export function duplicatePage(
   db: WorkspaceDb,
@@ -409,8 +259,8 @@ export function duplicatePage(
   return immediate(db, (tx) => {
     const original = requireLive(tx, input.id, 'page');
     const definition = definitionOf(registry, original.type);
-    if (!definition.isPage || original.parentId === null) {
-      throw invalid('Only pages can be duplicated here.');
+    if (!definition.placementOnly || original.parentId === null) {
+      throw invalid('Only pages and databases can be duplicated here.');
     }
     const elsewhere = input.parentId !== undefined;
     const parentId = input.parentId ?? original.parentId;
@@ -419,7 +269,7 @@ export function duplicatePage(
     const subtree = liveSubtree(tx, input.id);
     const ids = new Map(subtree.map((row) => [row.id, randomUUID()]));
     const siblingTitles = liveChildren(tx, original.parentId)
-      .filter((s) => definitionOf(registry, s.type).isPage)
+      .filter((s) => s.type === original.type)
       .map((s) => pageProps(s.props).title);
     let page: BlockRow | null = null;
     for (const row of subtree) {
@@ -698,12 +548,6 @@ export function turnIntoPage(
   });
 }
 
-function parseProps(definition: AnyBlockTypeDefinition, value: unknown): unknown {
-  const parsed = definition.props.safeParse(value);
-  if (!parsed.success) throw invalid(`Invalid ${definition.type} properties.`);
-  return parsed.data;
-}
-
 // ---------------------------------------------------------------------------------------------
 // Reads
 
@@ -833,8 +677,11 @@ export function resolveTargets(
 
 export interface PagePath {
   state: TargetState;
-  /** Pages above it, from the top (the workspace root is not listed). */
-  ancestors: PageSummary[];
+  /**
+   * Pages above it, from the top (the workspace root is not listed). A record's database is listed
+   * too, marked `database`: it opens its page at the database.
+   */
+  ancestors: (PageSummary & { database?: true })[];
 }
 
 /** The breadcrumb of a page. */
@@ -846,9 +693,12 @@ export function pagePath(db: Db, id: string, registry: Registry = blockTypes): P
   return {
     state: live ? 'live' : 'trash',
     ancestors: chain
-      .filter((a) => registry.get(a.type)?.isPage)
+      .filter((a) => registry.get(a.type)?.isPage || a.type === 'database')
       .reverse()
-      .map((a) => summary(a.id, a.props)),
+      .map((a) => ({
+        ...summary(a.id, a.props),
+        ...(a.type === 'database' ? { database: true as const } : {}),
+      })),
   };
 }
 

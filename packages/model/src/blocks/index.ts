@@ -1,4 +1,5 @@
 import { defineRegistry } from '../registry';
+import { database } from './database';
 import { fallback } from './fallback';
 import { page, workspace } from './page';
 import { table } from './table';
@@ -14,6 +15,7 @@ import {
 
 export { page, workspace } from './page';
 export type { PageProps } from './page';
+export { database } from './database';
 export { fallback } from './fallback';
 export type { FallbackProps } from './fallback';
 export { table, encodeTable, decodeTable, matchSequence, tableGridSchema } from './table';
@@ -32,6 +34,7 @@ export const blockTypes = defineRegistry([
   toggleListItem,
   table,
   fallback,
+  database,
   page,
   workspace,
 ]);

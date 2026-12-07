@@ -2,10 +2,13 @@
 // SQLite calls are synchronous, so they run here and never block the main process.
 import { parentPort, workerData } from 'node:worker_threads';
 import {
+  addRecord,
   applyChanges,
+  createDatabase,
   createPage,
   databaseInfo,
   duplicatePage,
+  getRecord,
   listAllPages,
   listBacklinks,
   listChildPages,
@@ -17,12 +20,15 @@ import {
   pagePath,
   purgeBlocks,
   purgeExpired,
+  queryDatabase,
   resolveTargets,
   restoreBlock,
   StoreError,
   trashBlock,
   turnIntoPage,
+  updateDatabase,
   updatePage,
+  updateRecord,
   type Workspace,
 } from '@mynote/store';
 import type {
@@ -92,6 +98,12 @@ const handlers: { [K in WorkerOperationName]: Handler<K> } = {
     return { page, change };
   },
   'pages.path': (ws, { id }) => pagePath(ws.db, id),
+  'databases.create': (ws, input) => createDatabase(ws.db, input),
+  'databases.update': (ws, input) => updateDatabase(ws.db, input),
+  'databases.query': (ws, input) => queryDatabase(ws.db, input),
+  'records.add': (ws, input) => addRecord(ws.db, input),
+  'records.update': (ws, input) => updateRecord(ws.db, input),
+  'records.get': (ws, input) => getRecord(ws.db, input),
   'pages.backlinks': (ws, { id }) => listBacklinks(ws.db, id),
   'trash.list': (ws) => listTrash(ws.db),
   'trash.purge': (ws, input) => purgeBlocks(ws.db, input),

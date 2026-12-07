@@ -1,6 +1,7 @@
 // Page and workspace root (§6.3, §6.5). A page is an editor's root, and a link block (placement
 // only) inside the editor of the block that holds it.
 import { z } from 'zod';
+import { recordValuesSchema, type RecordValues } from '../database/schema';
 import type { BlockTypeDefinition } from '../registry';
 
 export interface PageProps {
@@ -8,6 +9,8 @@ export interface PageProps {
   icon?: string;
   /** Hides the page and everything under it from AI tools and their indexes (§6.3, §14.4). */
   aiExcluded?: true;
+  /** A database record's values, by property ID (§6.7). Checked against the schema on write. */
+  values?: RecordValues;
 }
 
 export const page: BlockTypeDefinition<PageProps, null> = {
@@ -18,10 +21,11 @@ export const page: BlockTypeDefinition<PageProps, null> = {
       title: z.string().max(10_000),
       icon: z.string().min(1).max(64).optional(),
       aiExcluded: z.literal(true).optional(),
+      values: recordValuesSchema.optional(),
     })
     .strict() as z.ZodType<PageProps>,
   content: null,
-  contentProps: ['title', 'icon'],
+  contentProps: ['title', 'icon', 'values'],
   text: ({ props }) => props.title,
   links: () => [],
   markdown: ({ props }, children) => {

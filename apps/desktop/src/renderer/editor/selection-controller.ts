@@ -17,6 +17,7 @@ import {
 } from './block-selection';
 import { deleteBlocks, indentBlocks, moveBlocks, outdentBlocks } from './block-commands';
 import { isToggle, type MyNoteEditor } from './schema';
+import { inIsland } from './islands';
 
 export interface SelectionHandlers {
   copy(ids: string[], data: DataTransfer, cut: boolean): void;
@@ -119,7 +120,7 @@ export class BlockSelectionController {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
-    if (event.isComposing || event.keyCode === 229) return;
+    if (event.isComposing || event.keyCode === 229 || inIsland(event.target)) return;
     const mod = event.ctrlKey || event.metaKey;
     if (!this.active) {
       // Escape selects the block, unless a menu (slash, mentions) is open and wants it.
@@ -231,7 +232,7 @@ export class BlockSelectionController {
   }
 
   private onClipboard(event: ClipboardEvent, cut: boolean): void {
-    if (!this.active || !event.clipboardData) return;
+    if (!this.active || !event.clipboardData || inIsland(event.target)) return;
     event.preventDefault();
     event.stopPropagation();
     const ids = this.ids();
@@ -244,7 +245,7 @@ export class BlockSelectionController {
   }
 
   private onPaste(event: ClipboardEvent): void {
-    if (!this.active) return;
+    if (!this.active || inIsland(event.target)) return;
     event.preventDefault();
     event.stopPropagation();
     this.handlers.paste(event, this.ids());

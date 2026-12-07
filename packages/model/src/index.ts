@@ -9,4 +9,5 @@ export * from './changes';
 export * from './batch';
 export * from './links';
 export * from './fragment';
+export * from './database/index';
 export { newId } from './uuid';

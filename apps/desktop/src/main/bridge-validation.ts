@@ -9,6 +9,20 @@ const position = z
   .strict()
   .refine((p) => p.before === undefined || p.after === undefined, 'before or after, not both');
 const title = z.string().max(10_000);
+/** Property, option and view IDs; the worker checks the rest against the registry. */
+const key = z.string().min(1).max(64);
+const recordValues = z
+  .record(
+    key,
+    z.union([
+      z.string().max(100_000),
+      z.number().finite(),
+      z.boolean(),
+      z.array(key).max(500),
+      z.null(),
+    ]),
+  )
+  .refine((v) => Object.keys(v).length <= 200, 'too many values');
 const icon = z.string().min(1).max(64);
 
 /** Largest recovery document accepted, as JSON (a 10,000-block page is a few megabytes). */
@@ -88,6 +102,41 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
     .object({ id, parentId: id.optional(), position: position.optional() })
     .strict(),
   'pages.path': z.object({ id }).strict(),
+  'databases.create': z
+    .object({
+      id: id.optional(),
+      parentId: id,
+      position: position.optional(),
+      layout: z.enum(['table', 'list']),
+    })
+    .strict(),
+  'databases.update': z
+    .object({
+      id,
+      title: title.optional(),
+      properties: z.array(z.unknown()).max(200).optional(),
+      views: z.array(z.unknown()).max(50).optional(),
+    })
+    .strict(),
+  'databases.query': z
+    .object({
+      id,
+      viewId: key.optional(),
+      offset: z.number().int().nonnegative().max(1e9).optional(),
+      limit: z.number().int().min(1).max(10_000).optional(),
+    })
+    .strict(),
+  'records.add': z
+    .object({
+      databaseId: id,
+      id: id.optional(),
+      position: position.optional(),
+      title: title.optional(),
+      values: recordValues.optional(),
+    })
+    .strict(),
+  'records.update': z.object({ id, values: recordValues }).strict(),
+  'records.get': z.object({ id }).strict(),
   'pages.backlinks': z.object({ id }).strict(),
   'trash.list': empty,
   'trash.purge': z.object({ ids: z.array(id).max(10_000).optional() }).strict(),

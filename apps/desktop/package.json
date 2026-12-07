@@ -26,6 +26,7 @@
     "@mynote/import": "workspace:*",
     "@mynote/model": "workspace:*",
     "@mynote/store": "workspace:*",
+    "@tanstack/react-table": "8.21.3",
     "@types/node": "24.19.4",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
