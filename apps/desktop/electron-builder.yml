@@ -1,0 +1,36 @@
+appId: org.mynote.desktop
+productName: MyNote
+copyright: Copyright © MyNote contributors
+
+directories:
+  output: release
+  buildResources: build
+
+# electron-vite bundles everything except the native SQLite driver, the only runtime dependency.
+files:
+  - out/**
+  - package.json
+  # Ship only the driver's prebuild for the target, not its C sources or other platforms.
+  - '!node_modules/better-sqlite3-multiple-ciphers/{deps,src,binding.gyp}/**'
+  - '!node_modules/better-sqlite3-multiple-ciphers/binding.gyp'
+  - '!node_modules/better-sqlite3-multiple-ciphers/prebuilds/**'
+  - node_modules/better-sqlite3-multiple-ciphers/prebuilds/win32-${arch}.node
+asarUnpack:
+  - '**/*.node'
+extraResources:
+  - from: ../../packages/store/migrations
+    to: migrations
+
+# The driver ships Node-API prebuilds that load in Electron as they are; nothing is rebuilt.
+npmRebuild: false
+buildDependenciesFromSource: false
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true

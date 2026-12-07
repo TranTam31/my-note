@@ -1,0 +1,17 @@
+node_modules/
+out/
+dist/
+release/
+*.tsbuildinfo
+coverage/
+test-results/
+playwright-report/
+blob-report/
+# Workspaces created by tests and local development runs
+.tmp/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.env
+.env.*
+.claude/

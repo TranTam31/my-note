@@ -1,0 +1,40 @@
+{
+  "name": "@mynote/desktop",
+  "productName": "MyNote",
+  "version": "0.0.0",
+  "private": true,
+  "description": "MyNote desktop app",
+  "author": "MyNote contributors",
+  "type": "module",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "dev:web": "vite --config vite.web.config.ts",
+    "build": "electron-vite build",
+    "package:win": "electron-vite build && electron-builder --win --config electron-builder.yml",
+    "package:dir": "electron-vite build && electron-builder --win --dir --config electron-builder.yml"
+  },
+  "dependencies": {
+    "better-sqlite3-multiple-ciphers": "13.2.0"
+  },
+  "devDependencies": {
+    "@blocknote/core": "0.57.0",
+    "@blocknote/mantine": "0.57.0",
+    "@blocknote/react": "0.57.0",
+    "@mantine/core": "9.9.0",
+    "@mantine/hooks": "9.9.0",
+    "@mynote/model": "workspace:*",
+    "@mynote/store": "workspace:*",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "8.4.1",
+    "zod": "4.6.7"
+  }
+}

@@ -1,0 +1,10 @@
+pnpm-lock.yaml
+out/
+dist/
+release/
+coverage/
+test-results/
+playwright-report/
+packages/store/migrations/meta/
+design/
+*.md

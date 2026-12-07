@@ -1,0 +1,47 @@
+/* System fonts only: nothing is fetched, and Segoe UI covers Vietnamese (BlockNote's bundled
+   Inter subset does not). */
+:root {
+  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --bg: #ffffff;
+  --bg-subtle: #f7f7f5;
+  --text: #37352f;
+  --text-2: #6b6a66;
+  --border: rgba(55, 53, 47, 0.1);
+  --danger: #d44c47;
+  --success: #448361;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #191919;
+    --bg-subtle: #202020;
+    --text: #e6e6e4;
+    --text-2: #9b9a97;
+    --border: rgba(255, 255, 255, 0.09);
+    color-scheme: dark;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+.bn-container,
+.bn-editor {
+  --bn-font-family: var(--font);
+}

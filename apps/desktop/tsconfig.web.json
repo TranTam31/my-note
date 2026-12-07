@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist/types-web",
+    "tsBuildInfoFile": "dist/tsconfig.web.tsbuildinfo",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    // BlockNote's types do not compile under exactOptionalPropertyTypes; renderer only.
+    "exactOptionalPropertyTypes": false,
+    "types": ["vite/client"]
+  },
+  "include": ["src/renderer", "src/shared"],
+  "references": [{ "path": "../../packages/store" }, { "path": "../../packages/model" }]
+}

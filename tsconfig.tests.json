@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist/types-tests",
+    "tsBuildInfoFile": "dist/tsconfig.tests.tsbuildinfo",
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"]
+  },
+  "include": ["tests", "vitest.config.ts", "playwright.config.ts", "scripts/**/*.ts"],
+  "references": [
+    { "path": "packages/store" },
+    { "path": "packages/model" },
+    { "path": "apps/desktop/tsconfig.node.json" }
+  ]
+}

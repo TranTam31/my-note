@@ -1,0 +1,12 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Install scripts that may run. esbuild installs its platform build. Electron's script stays off: it
+# downloads its binary the first time its path is requested, so nothing runs at install time.
+# better-sqlite3-multiple-ciphers ships Node-API prebuilds, so its node-gyp fallback stays off.
+allowBuilds:
+  esbuild: true
+  electron: false
+  better-sqlite3-multiple-ciphers: false
+  electron-winstaller: false
