@@ -21,8 +21,8 @@ The order of work, what "done" means for each phase, and progress. The design it
 | P2 | Block store core | One page edited and saved per block in the `blocks` table | In progress: all tasks done locally; CI not yet run (P1.11) |
 | P3 | Pages and links | Nested pages, sidebar, trash, side peek, tabs, mentions, backlinks, deep links | In progress: all tasks done locally; CI not yet run (P1.11) |
 | P4 | Editing parity | Notion-like selection, menus, keyboard rules, simple tables, Notion paste | In progress: P4.1–P4.6 done locally; P4.7 needs real Notion samples; manual A14 and A17 open; CI not yet run |
-| P5 | Databases | Database block, Table and List views, records as pages | In progress: all tasks done locally; the clipboard E2E tests need a rerun (system clipboard broken on this machine); CI not yet run |
-| P6 | Media | Local images and files, link previews, bookmarks, embeds | Not started |
+| P5 | Databases | Database block, Table and List views, records as pages | In progress: all tasks done locally; CI not yet run |
+| P6 | Media | Local images and files, link previews, bookmarks, embeds | In progress: all tasks done locally; previews against the real web and Play in a visible window are manual checks; CI not yet run |
 | P7 | Search | Full-text search with Vietnamese rules | Not started |
 | P8 | Import, export, backup | Notion/Markdown/CSV import, native archive, backup and restore | Not started |
 | P9 | Password lock | Optional encryption on disk, password screen, change password, recovery key, automatic lock | Not started |
@@ -374,7 +374,7 @@ Decisions taken in P5 are in ARCHITECTURE.md (§5.1, §6.7, §7.4, §8.7; change
 
 Open:
 
-- **Clipboard E2E rerun**, as above.
+- ~~**Clipboard E2E rerun**~~: done 2026-12-08 with the P6 run. All 39 E2E tests passed, the 6 clipboard tests included, once the Windows clipboard worked again.
 - **Not built yet:** dragging records to reorder them or to move them between groups, and Notion-style keyboard moves between cells. Records keep their manual order; cells are edited by clicking.
 - **Visible-window pass.** The database UI has only been driven through hidden windows. Layout, dark-mode colors and popovers near the window edge belong in the P10 manual pass.
 - **Linked views** (one database shown on several pages) stay Next tier (§6.7).
@@ -388,11 +388,11 @@ Goal: local images and files, explicit link previews (§10).
 
 ### Tasks
 
-- [ ] **P6.1 Asset store** (hashing, staging, type sniffing, size limit, startup cleanup) and `mynote-asset://` protocol.
-- [ ] **P6.2 Image and file blocks**: paste, drop, `/image`, `/file`; Save a copy…, Show in folder.
-- [ ] **P6.3 Link menu**: Dismiss, Mention, Bookmark, Embed; nothing fetched before a choice.
-- [ ] **P6.4 Preview fetcher** with the network guards in §10; preview images stored as assets.
-- [ ] **P6.5 Bookmark, embed and web mention**; player window without the app bridge.
+- [x] **P6.1 Asset store** (hashing, staging, type sniffing, size limit, startup cleanup) and `mynote-asset://` protocol.
+- [x] **P6.2 Image and file blocks**: paste, drop, `/image`, `/file`; Save a copy…, Show in folder.
+- [x] **P6.3 Link menu**: Dismiss, Mention, Bookmark, Embed; nothing fetched before a choice.
+- [x] **P6.4 Preview fetcher** with the network guards in §10; preview images stored as assets.
+- [x] **P6.5 Bookmark, embed and web mention**; player window without the app bridge.
 
 ### Done when
 
@@ -401,7 +401,74 @@ Goal: local images and files, explicit link previews (§10).
 
 ### Evidence
 
-_(not started)_
+**2026-12-08, local run.** Same machine as P2–P5: Windows 11, Intel Core i5-1240P, 8 GB RAM, Node 22.16 for tooling, Electron 45.6.1. No new dependency: the fetcher uses Node's `http`, `https`, `dns`, `net` and `zlib`.
+
+These exited 0:
+
+- **`pnpm check`**: lint, Prettier, license check and `tsc -b`.
+- **`pnpm test:unit`**: 17 files, 150 tests. New:
+  - `tests/unit/model/media.test.ts` (11):
+    - Media types come from the bytes. PNG, JPEG, GIF, WebP, AVIF and BMP are images; PDF, ZIP, MP4, SVG and text are not.
+    - Web addresses: http and https with a host only, no user name.
+    - YouTube IDs from watch, short, Shorts and embed links, and the privacy-enhanced player URL.
+    - Image, file, bookmark and embed props round-trip through the editor with unset values left out, and their schemas refuse bad IDs, `javascript:` links and non-YouTube embeds.
+    - Search text and Markdown for media blocks, the asset references of a block, and web mentions round-trip through the editor format.
+  - `tests/unit/desktop/media.test.ts` (12):
+    - Refused addresses: loopback, private, link-local (the cloud metadata address), CGNAT, multicast, documentation and broadcast. In IPv6: `::1`, unique local, link-local, NAT64, 6to4, and IPv4-mapped forms both dotted and in hex.
+    - Page heads: Open Graph first, relative images resolved, entities decoded, `javascript:` images dropped.
+    - Asset URLs name an ID and nothing else. Non-images are served as `nosniff` bytes in a sandbox.
+    - The URL policy allows `mynote-asset://asset/…` and no web address.
+    - Payloads: bytes only from paste and drop; web addresses only for previews, the player and links; the main-only worker operations refused.
+- **`pnpm test:integration`**: 8 files, 96 tests. New:
+  - `tests/integration/store/assets.test.ts` (8):
+    - A file is stored under its hash with its sniffed type, and nothing is left in staging.
+    - **Duplicate bytes are stored once**: one row and one file.
+    - A file over the limit is refused and leaves nothing behind.
+    - A missing or damaged file is rewritten when the same bytes come again.
+    - A 3 MB chosen file is streamed in, verified, and matched to an identical earlier copy. Folders, missing files and files over the limit are refused.
+    - **What an interrupted write left in staging is removed at open.**
+    - Missing files are reported.
+    - Image, bookmark and web mention blocks save as one row each and pass the check. An image whose asset is unknown is reported as `missing-asset`.
+  - `tests/integration/previews/fetcher.test.ts` (12), against a local HTTP server with DNS answers supplied by the test:
+    - **Private and loopback answers are refused before any request**: the server saw 0 requests. A mixed answer (one public address, one private) is refused too.
+    - IP literals, `localhost`, `.local` names and `file:` are refused with no request.
+    - **Every redirect is checked again**: one that leads to a private address is refused after only the first request. A redirect to `file:` is refused.
+    - The connected address is checked: a connection the rule does not allow is closed.
+    - **At most 3 redirects** (3 arrive, 4 are refused). **A page is read up to the size limit** and still gives its title. **The time limit** applies to a server that never answers and to one whose body never ends.
+    - The preview image is stored only when its bytes are an image within the limit.
+    - A gzip page is decoded. The request carries no cookie and no referrer.
+    - With no title, the preview falls back to the host name. YouTube is read through oEmbed with its thumbnail stored. Only YouTube embeds, and a failing page is reported.
+- **`pnpm test:e2e`: all 39 tests passed**, including the 6 clipboard tests left open in P5. The 4 new tests in `tests/e2e/media.spec.ts` also passed 3 times in a row (`--repeat-each=3`, 12 of 12):
+  - **A pasted screenshot** becomes an image that loads from the asset protocol. Pasting the same bytes again adds a block but no file. Two files in one paste are undone in one step. Text that comes with a picture of itself pastes as text. After a restart the images load and no request was blocked.
+  - **`/image` and `/file`** take the file from the system dialog (mocked):
+    - An image and its caption, edited in its panel.
+    - A PDF as a file block with name and size.
+    - **Save a copy…** writes identical bytes, and **Show in folder** names the stored file.
+    - A cancelled dialog adds nothing.
+  - **Dropped files** go right after the block under the pointer.
+  - **A10**, with previews pointed at a local stand-in for the web:
+    - Pasting a link opens the menu (no Embed for a non-YouTube link). Typing closes it, keeps the link, and fetches nothing.
+    - **Mention** turns a YouTube link into a web mention with its title and thumbnail. **Embed** turns a line into an embed with title, author and provider. **Bookmark** gives title, description, site and image.
+    - **↻** fetches again. A failed preview keeps the link and says why.
+    - **Play** opens the privacy-enhanced player in an in-memory session with no preload.
+    - **After a restart without the stand-in web**, the mention, embed and bookmark show their stored titles and images. The stand-in got no further request and the app blocked none.
+- **`pnpm test:e2e:packaged`**: passes, now also storing an image through the bridge and decoding it from `mynote-asset://` in the packaged runtime.
+
+Decisions taken in P6 are in ARCHITECTURE.md (§4.1, §6.9, §6.11, §7.4, §8.7, §10; changelog 2026-12-08).
+
+Open:
+
+- **Real web, by hand (P10 manual pass).** Previews have only been fetched from the local stand-in. Still to check by hand:
+  - A real YouTube link and a few real sites (Vietnamese news sites included, for character sets).
+  - **Play** in a visible window: whether YouTube accepts the player with its own origin as referrer.
+- **Visible-window pass.** Media blocks were driven through hidden windows and checked in one screenshot. Large images, dark mode and the link menu near the window edge belong in the P10 manual pass.
+- **Not built yet:**
+  - A drop indicator for files (they go after the block under the pointer).
+  - Resizing images.
+  - Removing assets no block refers to, planned with the trash purge (§6.9).
+  - Notion media in a paste stays a placeholder with `missing-asset`: the clipboard has only its address (§3.5). Attachments arrive with the P8 import.
+- **Encrypted assets** come with the password lock (P9.4).
+- **CI** has not run (P1.11).
 
 ---
 

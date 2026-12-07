@@ -245,7 +245,7 @@ Real Windows clipboard between apps; Telex/VNI composition; dragging several blo
 ```
 
 - SQLite calls are synchronous, so they run in a **worker thread**, never on the main process event loop and never in the renderer.
-- The renderer has `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. It sees only a narrow preload API: `call(op, payload)` for a fixed list of named operations (e.g. `blocks.applyChanges`, `blocks.loadTree`, `search.query`), refused in the preload when the name is not on the list, with every payload validated in the main process before it reaches the worker. The main process answers a few operations itself: recovery files, `ui-state.json`, the clipboard for **Copy link to block**, and deep-link readiness.
+- The renderer has `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. It sees only a narrow preload API: `call(op, payload)` for a fixed list of named operations (e.g. `blocks.applyChanges`, `blocks.loadTree`, `search.query`), refused in the preload when the name is not on the list, with every payload validated in the main process before it reaches the worker. The main process answers a few operations itself: recovery files, `ui-state.json`, the clipboard for **Copy link to block**, deep-link readiness, file dialogs (`/image`, `/file`, **Save a copy…**), **Show in folder**, link previews, the video player and opening web links. A few worker operations are only for the main process (the asset protocol's lookup, importing a chosen file, storing a preview image): they are not on the preload's list and have no payload schema, so the renderer cannot reach them.
 - The app has no application menu, so menu accelerators (Ctrl+W closes the window, Ctrl+R reloads) cannot take keys the tab strip uses (§9.2).
 - External navigation, new windows, permissions and remote requests are blocked. The development server origin is allowed only in unpackaged builds.
 - One process **writes** a workspace at a time: the app holds the single-instance lock and a lock file in the workspace folder. Other processes (scripts, the future read-only MCP server in section 14.4) may open the database **read-only**; WAL gives them a consistent snapshot while the app writes. They never write, migrate or checkpoint.
@@ -501,10 +501,11 @@ Decided in P5 (2026-12-07):
 - A result opens the page scrolled to the block, which is briefly highlighted.
 
 **`assets`** (`id`, `sha256`, `path`, `media_type`, `size`, `created_at`, `source`)
-- Files live in `assets/<first two hash chars>/<sha256>` inside the workspace folder. Writes are staged, verified by size and hash, then moved into place; identical bytes are stored once.
-- The media type comes from the file's first bytes, never from its name. Files over 100 MB are refused.
-- Served only through `mynote-asset://asset/<assetId>`; the ID is looked up, so a URL can never name a path. Non-images are served as `application/octet-stream` with `nosniff` and a restrictive CSP. MyNote never opens or runs a stored file itself.
-- On open, leftovers in the staging folder are removed and missing files are reported.
+- Files live in `assets/<first two hash chars>/<sha256>` inside the workspace folder. Writes go to `assets/.staging`, are verified by size and hash, then moved into place; identical bytes are stored once. Storing bytes that are already known rewrites the file only if it is missing or damaged. The worker does the writing (synchronously, like every store call); chosen files are streamed in, never loaded whole.
+- The media type comes from the file's first bytes, never from its name. Images are PNG, JPEG, GIF, WebP, BMP and AVIF; SVG is kept as a file, since it can carry scripts. Files over 100 MB are refused. `source` records how a file arrived: `paste`, `drop`, `file`, `preview`.
+- Served only through `mynote-asset://asset/<assetId>`, a privileged scheme registered before the app is ready and handled on the app's session only. The ID is looked up, so a URL can never name a path. Images are served as their type; anything else as `application/octet-stream` with `nosniff` and `default-src 'none'; sandbox`. MyNote never opens or runs a stored file itself; file blocks offer **Save a copy…** and **Show in folder**.
+- On open, leftovers in the staging folder are removed and missing files are reported (a notice says how many).
+- The store does not refuse a block whose asset is unknown (a block pasted from another workspace); the workspace check reports it and the block shows the file as missing. Assets no block refers to are kept: undo can bring the block back. Removing them is left to a later cleanup with the trash purge.
 - With the password lock on, files are encrypted and named by a keyed hash (4.3).
 
 **`import_runs`** and **`import_origins`** (`import_run_id`, `source_system`, `source_id`, `local_id`)
@@ -610,7 +611,7 @@ END;
 3. A `page` block's parent type allows pages (registry rule).
 4. `content` and `props` pass their type's schema.
 5. `block_links`, `blocks_fts` and `text`/`search_text` match what the codec derives from each row (rebuildable).
-6. Every `assetId` referenced by a live block exists in `assets` and on disk, or is reported.
+6. Every asset a block refers to (`assetId`, `thumbnailAssetId`, web mention thumbnails) exists in `assets`, or is reported by the check; missing files on disk are reported when the workspace opens.
 7. An acknowledged write is durable (WAL, `synchronous = FULL`).
 
 ---
@@ -701,12 +702,12 @@ Note the page block carries **no props in the editor**: the title is read from t
 |---|---|---|
 | `page` | none | Shows icon and title; click opens, Shift+click opens in side peek. `/page` creates a subpage at the caret and opens it. Deleting it trashes the page (with a Restore notice); undo restores. Cut and paste moves the page (same ID); copy and paste copies it. Duplicate copies the page and its subtree with new IDs ("Title (1)"). **Turn into → Page** makes a block a page with the same ID; its text becomes the title and its children become the body. |
 | `database` | none | Renders the Table or List view for its records (section 6.7) with view tabs, toolbar (filter, sort, group, properties) and property cell editors. Records are **not** BlockNote children; the view queries them from the store. `/table view` and `/list view` insert one. Not selectable in BlockNote (`meta.selectable: false`), so ProseMirror leaves events inside the view alone; the view is marked as an input island (`data-mynote-island`), so block selection and MyNote's clipboard handlers ignore its inputs and menus. |
-| `bookmark` | none | URL card with stored title, description, provider and snapshot image; ↻ refetches on demand. |
-| `embed` | none | YouTube only: stored thumbnail and title; **Play** opens the player in an isolated window with no app bridge. |
-| `image`, `file` | none | Stored as assets (`assetId`); files offer **Save a copy…** and **Show in folder**. Replace BlockNote's URL-based defaults. |
+| `bookmark` | none | URL card with stored title, description, provider and snapshot image; ↻ refetches on demand. Props `{ url, title?, description?, provider?, thumbnailAssetId? }`. |
+| `embed` | none | YouTube only: stored thumbnail, title and author; **Play** opens the player in an isolated window with no app bridge. Props `{ url, title?, provider?, author?, thumbnailAssetId? }`; the URL must be a YouTube video. |
+| `image`, `file` | none | Stored as assets: props `{ assetId, name?, caption? }`. Images show the asset and a caption, edited in a panel outside the editor (no inputs inside a selectable block); files show name and size and offer **Save a copy…** and **Show in folder**. They replace BlockNote's URL-based defaults. In the editor, unset props are empty strings. |
 | `fallback` | none | Read-only box for unsupported imported types, showing the source type and readable text; keeps source data. Props `{ sourceSystem, sourceType, text, source? }`: the source record, sanitized, at most 256 KiB as JSON. Inside the editor the record is a JSON string, since BlockNote props are primitives. May hold ordinary blocks (preserved children). |
 | `mention` (inline) | — | Link to a page or block by ID; current title or text; struck through when in trash or missing. |
-| `webMention` (inline) | — | Stored link preview (title, provider, thumbnail). |
+| `webMention` (inline) | — | Stored link preview (title, provider, thumbnail); opens the link in the default browser. |
 
 Built-in BlockNote blocks used as they are (with their model half defined): paragraph, headings, bulleted/numbered/check list items, toggle list items and toggle headings, simple table.
 
@@ -810,6 +811,7 @@ Undo and redo stay inside BlockNote (ProseMirror history). An undo produces ordi
 | Set record value | 1 |
 | Change database schema or view | 1 (the database block; record values are read under the new schema, not rewritten) |
 | Duplicate database | 1 per copied block (the database, its records and their bodies), as for a page |
+| Store an asset (paste, drop, `/image`, `/file`, preview image) | 1 asset row, or none when the same bytes are already stored; the block is saved from the editor as 1 row |
 | Paste N blocks | N (new IDs; links inside the paste remapped), saved from the editor. Each page in the paste adds 1 row per copied block for a copy, or 1 for a cut (the page moves with its ID). |
 
 ---
@@ -859,11 +861,13 @@ interface TabSession { tabs: Tab[]; activeTabId: string; peekWidth: number }
 
 ## 10. Media and web previews
 
-- Paste a screenshot or files, drop files, or `/image` / `/file`: stored as assets and inserted as blocks in one undo step.
-- Pasting a lone link inserts it as a link and offers **Dismiss**, **Mention**, **Bookmark**, and **Embed** for YouTube. Nothing is fetched until one is chosen; typing closes the menu.
-- The fetch runs in the main process with only the URL: no cookies, no referrer, no note content. It refuses IP literals and DNS answers on loopback, private, link-local, CGNAT, multicast and other reserved ranges (including IPv4-mapped forms), re-checks the connected address on each redirect (at most 3), reads at most 1 MB within 8 s; YouTube uses oEmbed. The preview image (≤ 5 MB, accepted only if its bytes are an image) is stored as an asset.
-- A failed preview keeps the URL and shows a notice; nothing remote is ever loaded to display a stored preview.
-- **Play** on an embed opens YouTube's privacy-enhanced player in a separate window with an in-memory session, no preload (no app bridge), only the fullscreen permission, and other links sent to the default browser.
+- Paste a screenshot or files, drop files, or `/image` / `/file`: stored as assets and inserted as blocks in one undo step. Images (by their bytes, §6.9) become image blocks, everything else file blocks. A paste that carries text next to a picture of it (Word, browsers) pastes the text. `/image` and `/file` open the system file dialog in the main process, which hands the path to the worker; pasted and dropped files travel as bytes over the bridge (≤ 100 MB).
+- Pasting a lone link inserts it as a link and offers **Dismiss**, **Mention**, **Bookmark**, and **Embed** for YouTube. Nothing is fetched until one is chosen; typing closes the menu. Over selected text, the link goes on that text and no menu opens; in a table cell the link stays a link. Mention replaces the link with a web mention; Bookmark and Embed replace the line when the link was all it held, or go right after it.
+- The fetch runs in the main process with only the URL: no cookies, no referrer, no note content. It refuses IP literals, single-label and `.local` names, and DNS answers on loopback, private, link-local, CGNAT, multicast, documentation and other reserved ranges. Every answer must be public, not just the first. IPv4-mapped, NAT64, 6to4 and Teredo IPv6 forms are refused whatever they embed. The connected socket's address is checked again, and every redirect (at most 3) goes through the same checks. A page is read up to 1 MB (its head is enough); one deadline of 8 s covers redirects and the body. YouTube uses oEmbed. The preview image (≤ 5 MB, accepted only if its bytes are an image) is stored as an asset; a preview whose image fails keeps the rest.
+- A failed preview keeps the URL and shows a notice; nothing remote is ever loaded to display a stored preview. **↻** on a bookmark or embed fetches again, on request only.
+- **Play** on an embed opens YouTube's privacy-enhanced player in a separate window with an in-memory session, no preload (no app bridge), only the fullscreen permission, and other links sent to the default browser. YouTube refuses to play without a referrer, so the player sends its own origin (`https://www.youtube-nocookie.com/`), never anything of the app's.
+- Clicking a bookmark, an embed's title or a web mention opens the link in the default browser (http and https only).
+- Test builds only (ignored when packaged): `MYNOTE_E2E_FAKE_WEB` points previews at a local server that receives the original URL in its path. The address checks still run on the original URL. Player windows opened from hidden test windows refuse every request.
 
 ---
 
@@ -1063,6 +1067,13 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
   - The database block is not selectable in BlockNote and is an input island (§7.4).
   - TanStack Table v8 (§5.1).
 - 2026-12-07: P1.6 spike results: `rekey` works in WAL mode; the online backup API refuses an encrypted source, so backups use `VACUUM INTO` (§11.4); Drizzle versions settled (§15.4). The renderer uses system fonts, since BlockNote's bundled Inter has no Vietnamese glyphs.
+- 2026-12-08: P6 media:
+  - Asset writes, deduplication and repair, the media types shown as images (SVG is a file), `source` values, and the rule that unknown or unreferenced assets are reported or kept, not refused or deleted (§6.9, §6.11).
+  - The asset protocol is a privileged scheme on the app's session only, allowed by the URL policy and the page's `img-src` (§6.9).
+  - Main-only worker operations (§4.1).
+  - The link menu's placement rules; the preview fetcher's guards in detail (every DNS answer public, connected address checked, embedded IPv4 forms refused); YouTube's player gets its own origin as referrer (§10).
+  - Media block props and caption editing outside the editor (§7.4).
+  - Test builds can point previews at a local server and keep player windows offline (§10).
 
 ---
 
