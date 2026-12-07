@@ -22,6 +22,13 @@
       "when": 1796622559246,
       "tag": "0002_blocks_fts",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796663765342,
+      "tag": "0003_assets",
+      "breakpoints": true
     }
   ]
 }

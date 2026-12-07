@@ -5,10 +5,12 @@ import type {
   ApplyChangesResult,
   BlockRow,
   DatabaseProps,
+  LinkPreview,
   RecordValues,
   ViewLayout,
 } from '@mynote/model';
 import type {
+  AssetInfo,
   Backlink,
   BlockLocation,
   DatabaseDetails,
@@ -25,6 +27,7 @@ import type {
 } from '@mynote/store';
 
 export type {
+  AssetInfo,
   Backlink,
   BlockLocation,
   DatabaseDetails,
@@ -73,6 +76,8 @@ export interface WorkspaceInfo {
   rootId: string;
   /** Top-level pages in sidebar order. */
   pages: SidebarPage[];
+  /** Stored assets whose file was missing when the workspace opened (§6.9). */
+  missingAssets: number;
 }
 
 export interface LoadedTree {
@@ -195,6 +200,28 @@ export interface Operations {
   /** The record's database and values, or null when the page is not a record. */
   'records.get': { payload: { id: string }; result: RecordDetails | null };
   'pages.backlinks': { payload: { id: string }; result: Backlink[] };
+  /** Stores pasted or dropped bytes as an asset (§6.9); identical bytes are stored once. */
+  'assets.add': { payload: { bytes: Uint8Array; source: 'paste' | 'drop' }; result: AssetInfo };
+  /** Size and media type of stored assets (unknown IDs are left out). */
+  'assets.describe': { payload: { ids: string[] }; result: AssetInfo[] };
+  /** `/image`, `/file`: a file chosen in the system dialog, stored as an asset; null when cancelled. */
+  'assets.choose': {
+    payload: { kind: 'image' | 'file' };
+    result: { asset: AssetInfo; name: string } | null;
+  };
+  /** Save a copy…: writes the asset to a place chosen in the system dialog. */
+  'assets.saveCopy': { payload: { id: string; name?: string }; result: { saved: boolean } };
+  /** Show in folder: the asset's file in the system file manager. */
+  'assets.showInFolder': { payload: { id: string }; result: null };
+  /** Fetches a link preview after the user chose Mention, Bookmark or Embed (§10). */
+  'previews.fetch': {
+    payload: { url: string; kind: 'mention' | 'bookmark' | 'embed' };
+    result: LinkPreview;
+  };
+  /** Play: YouTube's privacy-enhanced player in an isolated window (§10). */
+  'player.open': { payload: { url: string }; result: null };
+  /** Opens a web link in the default browser. */
+  'links.open': { payload: { url: string }; result: null };
   'trash.list': { payload: Record<string, never>; result: TrashEntry[] };
   'trash.purge': { payload: { ids?: string[] }; result: { purged: number } };
   'recovery.save': { payload: RecoveryEntry; result: null };
@@ -234,6 +261,14 @@ export const OPERATION_NAMES = [
   'pages.duplicate',
   'pages.path',
   'pages.backlinks',
+  'assets.add',
+  'assets.describe',
+  'assets.choose',
+  'assets.saveCopy',
+  'assets.showInFolder',
+  'previews.fetch',
+  'player.open',
+  'links.open',
   'databases.create',
   'databases.update',
   'databases.query',
@@ -265,9 +300,30 @@ export const MAIN_OPERATIONS = [
   'clipboard.copyBlockLink',
   'deepLinks.ready',
   'dev.saveClipboardSample',
+  'assets.choose',
+  'assets.saveCopy',
+  'assets.showInFolder',
+  'previews.fetch',
+  'player.open',
+  'links.open',
 ] as const;
 export type MainOperationName = (typeof MAIN_OPERATIONS)[number];
 export type WorkerOperationName = Exclude<OperationName, MainOperationName>;
+
+/**
+ * Worker operations only the main process calls (the asset protocol, the file dialog, previews).
+ * They are not in the preload's allow-list and have no payload schema, so the renderer cannot
+ * reach them.
+ */
+export interface InternalOperations {
+  'assets.import': { payload: { path: string; source: 'file' }; result: AssetInfo };
+  'assets.store': { payload: { bytes: Uint8Array; source: 'preview' }; result: AssetInfo };
+  'assets.locate': {
+    payload: { id: string };
+    result: { path: string; mediaType: string; size: number } | null;
+  };
+}
+export type InternalOperationName = keyof InternalOperations;
 
 export type Payload<K extends OperationName> = Operations[K]['payload'];
 export type Result<K extends OperationName> = Operations[K]['result'];
@@ -286,7 +342,13 @@ export interface MyNoteBridge {
 
 /** Messages between the main process and the data worker (structured clone). */
 export type WorkerRequest =
-  { kind: 'request'; id: number; op: WorkerOperationName; payload: unknown } | { kind: 'shutdown' };
+  | {
+      kind: 'request';
+      id: number;
+      op: WorkerOperationName | InternalOperationName;
+      payload: unknown;
+    }
+  | { kind: 'shutdown' };
 
 export type WorkerMessage =
   | { kind: 'response'; id: number; result: BridgeResult<unknown> }

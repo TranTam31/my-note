@@ -3,6 +3,12 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import {
   addRecord,
+  assetFilePath,
+  describeAssets,
+  getAsset,
+  importAssetFile,
+  missingAssetFiles,
+  storeAssetBytes,
   applyChanges,
   createDatabase,
   createPage,
@@ -32,6 +38,8 @@ import {
   type Workspace,
 } from '@mynote/store';
 import type {
+  InternalOperationName,
+  InternalOperations,
   BridgeError,
   BridgeResult,
   Operations,
@@ -68,6 +76,16 @@ if (workspace) {
     console.error('[worker] purging old deleted blocks failed', error);
   }
 }
+// Asset files missing from the folder are reported once, at open (§6.9).
+let missingAssets = 0;
+if (workspace) {
+  try {
+    missingAssets = missingAssetFiles(workspace).length;
+    if (missingAssets > 0) console.warn(`[worker] ${missingAssets} asset files are missing`);
+  } catch (error) {
+    console.error('[worker] checking asset files failed', error);
+  }
+}
 
 type Handler<K extends WorkerOperationName> = (
   ws: Workspace,
@@ -80,6 +98,7 @@ const handlers: { [K in WorkerOperationName]: Handler<K> } = {
     workspaceId: ws.workspaceId,
     rootId: ws.rootId,
     pages: listChildPages(ws.db, ws.rootId),
+    missingAssets,
   }),
   'blocks.loadTree': (ws, { rootId }) => loadTree(ws.db, rootId),
   'blocks.applyChanges': (ws, request) => applyChanges(ws.db, request),
@@ -107,13 +126,42 @@ const handlers: { [K in WorkerOperationName]: Handler<K> } = {
   'pages.backlinks': (ws, { id }) => listBacklinks(ws.db, id),
   'trash.list': (ws) => listTrash(ws.db),
   'trash.purge': (ws, input) => purgeBlocks(ws.db, input),
+  'assets.add': (ws, input) => storeAssetBytes(ws, input),
+  'assets.describe': (ws, { ids }) => describeAssets(ws.db, ids),
 };
 
-function handle(op: WorkerOperationName, payload: unknown): BridgeResult<unknown> {
+type InternalHandler<K extends InternalOperationName> = (
+  ws: Workspace,
+  payload: InternalOperations[K]['payload'],
+) => InternalOperations[K]['result'];
+
+/** Operations the main process calls for itself (asset protocol, file dialog, previews). */
+const internalHandlers: { [K in InternalOperationName]: InternalHandler<K> } = {
+  'assets.import': (ws, input) => importAssetFile(ws, input),
+  'assets.store': (ws, input) => storeAssetBytes(ws, input),
+  'assets.locate': (ws, { id }) => {
+    const asset = getAsset(ws.db, id);
+    if (!asset) return null;
+    return {
+      path: assetFilePath(ws.dir, asset.sha256),
+      mediaType: asset.mediaType,
+      size: asset.size,
+    };
+  },
+};
+
+function handle(
+  op: WorkerOperationName | InternalOperationName,
+  payload: unknown,
+): BridgeResult<unknown> {
   if (!workspace) {
     return { ok: false, error: openError ?? { code: 'internal', message: 'No workspace.' } };
   }
-  const handler = handlers[op] as Handler<WorkerOperationName> | undefined;
+  const handler = (
+    Object.hasOwn(internalHandlers, op)
+      ? internalHandlers[op as InternalOperationName]
+      : handlers[op as WorkerOperationName]
+  ) as Handler<WorkerOperationName> | undefined;
   if (!handler) {
     return { ok: false, error: { code: 'invalid-request', message: `Unknown operation ${op}.` } };
   }

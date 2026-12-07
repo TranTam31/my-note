@@ -21,4 +21,8 @@ export type StoreErrorCode =
   /** A batch ID was resent with different changes. */
   | 'batch-conflict'
   /** A requested block does not exist or is deleted. */
-  | 'not-found';
+  | 'not-found'
+  /** A file over the asset size limit (§6.9). */
+  | 'asset-too-large'
+  /** An unexpected failure; the cause is logged, not shown. */
+  | 'internal';

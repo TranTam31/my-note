@@ -39,12 +39,15 @@ import { notify } from '../app/notices';
 import { restorePage } from '../app/page-actions';
 import { pickPage } from '../app/picker';
 import { bumpRevision, getWorkspace } from '../app/workspace';
+import { filesToStore, mediaBlock, storeFiles } from '../blocks/media/assets';
+import { LinkMenu, type PastedLink } from '../blocks/media/link-menu';
 import { turnInto, type TurnIntoTarget } from './block-commands';
 import { ChangeTracker, type EditorChange } from './change-tracker';
 import { encodePayload, MYNOTE_BLOCKS_MIME } from './clipboard';
 import { registerFlush } from './flush-registry';
 import { insertFragment, type InsertAnchor, type InsertContext } from './fragment-insert';
 import { inIsland } from './islands';
+import { insertMediaBlocks } from './media-insert';
 import { BlockActionItem, MenuItem, MyTableHandleMenu, TurnIntoMenu, useMenuBlock } from './menus';
 import {
   applyChangeEverywhere,
@@ -161,6 +164,7 @@ export interface Reveal {
 interface Commands {
   createSubpage(): Promise<void>;
   createDatabase(layout: 'table' | 'list'): Promise<void>;
+  addAsset(kind: 'image' | 'file'): Promise<void>;
   linkToPage(): Promise<void>;
   turnIntoPage(blockId: string): Promise<void>;
   turnInto(blockId: string, target: TurnIntoTarget): void;
@@ -221,6 +225,7 @@ export function PageEditor({
   const queueRef = useRef<SaveQueue | null>(null);
   const commandsRef = useRef<Commands | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
+  const [pastedLink, setPastedLink] = useState<PastedLink | null>(null);
   const onReadyRef = useRef(onReady);
   useEffect(() => {
     onReadyRef.current = onReady;
@@ -464,6 +469,17 @@ export function PageEditor({
         onInserted: (ids) => {
           if (anchor) selection.selectIds(ids.filter((id) => editor.getBlock(id)));
         },
+        onLinkPasted: (blockId, url) => {
+          // Under the caret, once the link is in the document.
+          window.requestAnimationFrame(() => {
+            const range = window.getSelection()?.rangeCount
+              ? window.getSelection()!.getRangeAt(0)
+              : null;
+            const rect = range?.getBoundingClientRect();
+            if (!rect) return;
+            setPastedLink({ blockId, url, at: { x: rect.left, y: rect.bottom + 6 } });
+          });
+        },
       });
     };
     pasteRef.current = paste;
@@ -566,6 +582,41 @@ export function PageEditor({
     const onDragEnd = () => {
       dragging = false;
     };
+    // Files dropped from outside are stored as assets and inserted after the block under the
+    // pointer (§10), in one undo step.
+    const onFileDragOver = (event: DragEvent) => {
+      if (dragging || inIsland(event.target)) return;
+      if (!event.dataTransfer?.types.includes('Files')) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+    };
+    const onFileDrop = (event: DragEvent) => {
+      if (dragging || inIsland(event.target)) return;
+      const files = filesToStore(event.dataTransfer);
+      if (files.length === 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const under = document
+        .elementFromPoint(event.clientX, event.clientY)
+        ?.closest<HTMLElement>('.bn-block-outer[data-id]');
+      const id = under && container.contains(under) ? under.dataset.id : undefined;
+      const block = id ? (editor.getBlock(id) as unknown as EditorBlock | undefined) : undefined;
+      const last = editor.document.at(-1) as unknown as EditorBlock | undefined;
+      const target = block ?? last;
+      if (!target) return;
+      const anchor: InsertAnchor = isEmptyParagraph(target)
+        ? { replace: target.id }
+        : { after: target.id };
+      void storeFiles(files, 'drop').then((stored) =>
+        insertMediaBlocks(
+          editor,
+          stored.map((s) => mediaBlock(s)),
+          anchor,
+        ),
+      );
+    };
+    container.addEventListener('dragover', onFileDragOver, { capture: true });
+    container.addEventListener('drop', onFileDrop, { capture: true });
     container.addEventListener('dragstart', onDragStart, { capture: true });
     window.addEventListener('dragover', onDragOver);
     window.addEventListener('dragend', onDragEnd);
@@ -635,6 +686,22 @@ export function PageEditor({
         } catch (error) {
           notify({ message: errorMessage(error), tone: 'error' });
         }
+      },
+      async addAsset(kind) {
+        const anchor = caretAnchor();
+        const result = await request('assets.choose', { kind });
+        if (!result.ok) {
+          notify({ message: result.error.message, tone: 'error' });
+          return;
+        }
+        if (!result.value) return;
+        const block = mediaBlock(result.value, kind);
+        if (kind === 'image' && block.type === 'file') {
+          notify({
+            message: 'That file is not an image the app can show; it was added as a file.',
+          });
+        }
+        insertMediaBlocks(editor, [block], anchor);
       },
       async linkToPage() {
         const current = editor.getTextCursorPosition().block;
@@ -729,6 +796,8 @@ export function PageEditor({
       container.removeEventListener('copy', onTextClipboard, { capture: true });
       container.removeEventListener('cut', onTextClipboard, { capture: true });
       container.removeEventListener('dragstart', onDragStart, { capture: true });
+      container.removeEventListener('dragover', onFileDragOver, { capture: true });
+      container.removeEventListener('drop', onFileDrop, { capture: true });
       window.removeEventListener('dragover', onDragOver);
       window.removeEventListener('dragend', onDragEnd);
       window.removeEventListener('drop', onDragEnd);
@@ -778,6 +847,22 @@ export function PageEditor({
         group: 'Pages',
         icon: <span aria-hidden="true">↗</span>,
         onItemClick: () => void commands()?.linkToPage(),
+      },
+      {
+        title: 'Image',
+        subtext: 'Add an image file; it is stored in the workspace',
+        aliases: ['image', 'picture', 'photo', 'img'],
+        group: 'Media',
+        icon: <span aria-hidden="true">🖼</span>,
+        onItemClick: () => void commands()?.addAsset('image'),
+      },
+      {
+        title: 'File',
+        subtext: 'Add any file; it is stored in the workspace',
+        aliases: ['file', 'attachment', 'upload'],
+        group: 'Media',
+        icon: <span aria-hidden="true">📎</span>,
+        onItemClick: () => void commands()?.addAsset('file'),
       },
       {
         title: 'Table view',
@@ -916,6 +1001,9 @@ export function PageEditor({
         <SideMenuController sideMenu={sideMenu} />
         <TableHandlesController tableHandle={tableHandle} />
       </BlockNoteView>
+      {pastedLink && (
+        <LinkMenu link={pastedLink} editor={editor} onClose={() => setPastedLink(null)} />
+      )}
     </div>
   );
 }

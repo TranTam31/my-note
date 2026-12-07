@@ -15,7 +15,10 @@ export interface UrlPolicyOptions {
 export interface UrlPolicy {
   /** A page of the app itself: the built renderer, or the dev server in unpackaged runs. */
   isAppUrl(url: string): boolean;
-  /** A request the renderer may make: app URLs plus in-memory `data:`/`blob:` and devtools. */
+  /**
+   * A request the renderer may make: app URLs, stored assets (`mynote-asset://asset/…`, looked up
+   * by ID), in-memory `data:`/`blob:` and devtools.
+   */
   isAllowedRequest(url: string): boolean;
 }
 
@@ -48,6 +51,7 @@ export function createUrlPolicy(options: UrlPolicyOptions): UrlPolicy {
       raw.startsWith('devtools://') ||
       raw.startsWith('data:') ||
       raw.startsWith('blob:') ||
+      raw.startsWith('mynote-asset://asset/') ||
       isAppUrl(raw),
   };
 }

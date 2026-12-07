@@ -50,6 +50,20 @@ export function encodeInline(content: unknown): Inline[] {
           type: 'mention',
           targetId: String((node.props as { targetId: unknown }).targetId),
         };
+      case 'webMention': {
+        // Editor props are strings with '' for "not set".
+        const props = (node.props ?? {}) as Record<string, unknown>;
+        const optional = (key: string) =>
+          typeof props[key] === 'string' && props[key] !== '' ? { [key]: props[key] } : {};
+        return {
+          type: 'webMention',
+          url: String(props.url ?? ''),
+          title: String(props.title ?? ''),
+          ...optional('author'),
+          ...optional('provider'),
+          ...optional('thumbnailAssetId'),
+        } as Inline;
+      }
       default:
         throw new UnsupportedContentError(`Unsupported inline content ${String(node.type)}.`);
     }
@@ -71,7 +85,16 @@ export function decodeInline(content: readonly Inline[]): unknown[] {
       case 'mention':
         return { type: 'mention', props: { targetId: item.targetId } };
       case 'webMention':
-        return { type: 'webMention', props: { ...item } };
+        return {
+          type: 'webMention',
+          props: {
+            url: item.url,
+            title: item.title,
+            author: item.author ?? '',
+            provider: item.provider ?? '',
+            thumbnailAssetId: item.thumbnailAssetId ?? '',
+          },
+        };
     }
   });
 }

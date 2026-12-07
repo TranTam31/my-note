@@ -1,4 +1,4 @@
-import { applyChangesRequestSchema } from '@mynote/model';
+import { applyChangesRequestSchema, MAX_ASSET_BYTES, parseWebUrl } from '@mynote/model';
 import { z } from 'zod';
 import type { BridgeResult, OperationName } from '../shared/bridge';
 
@@ -27,6 +27,15 @@ const icon = z.string().min(1).max(64);
 
 /** Largest recovery document accepted, as JSON (a 10,000-block page is a few megabytes). */
 export const MAX_RECOVERY_BYTES = 64 * 1024 * 1024;
+
+const bytes = z
+  .instanceof(Uint8Array)
+  .refine((value) => value.byteLength > 0 && value.byteLength <= MAX_ASSET_BYTES, 'size');
+const webUrl = z
+  .string()
+  .max(8_192)
+  .refine((value) => parseWebUrl(value) !== null, 'not a web address');
+const fileName = z.string().min(1).max(1_000);
 
 const MAX_HISTORY = 50;
 const MAX_TABS = 100;
@@ -138,6 +147,16 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'records.update': z.object({ id, values: recordValues }).strict(),
   'records.get': z.object({ id }).strict(),
   'pages.backlinks': z.object({ id }).strict(),
+  'assets.add': z.object({ bytes, source: z.enum(['paste', 'drop']) }).strict(),
+  'assets.describe': z.object({ ids: z.array(id).max(1_000) }).strict(),
+  'assets.choose': z.object({ kind: z.enum(['image', 'file']) }).strict(),
+  'assets.saveCopy': z.object({ id, name: fileName.optional() }).strict(),
+  'assets.showInFolder': z.object({ id }).strict(),
+  'previews.fetch': z
+    .object({ url: webUrl, kind: z.enum(['mention', 'bookmark', 'embed']) })
+    .strict(),
+  'player.open': z.object({ url: webUrl }).strict(),
+  'links.open': z.object({ url: webUrl }).strict(),
   'trash.list': empty,
   'trash.purge': z.object({ ids: z.array(id).max(10_000).optional() }).strict(),
   'recovery.save': z

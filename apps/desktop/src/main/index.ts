@@ -4,16 +4,19 @@ import { DEEP_LINK_CHANNEL, type PingResult } from '../shared/bridge';
 import { DeepLinkRouter } from './deep-links';
 import { requestFlush } from './flush';
 import { ClipboardSampleStore } from './clipboard-samples';
+import { installAssetProtocol, openedPlayers, registerAssetScheme } from './media';
+import { isPublicAddress } from './previews';
 import { registerBridge } from './ipc';
 import { applyUserDataOverride, migrationsFolder, readSettings, workspaceDir } from './paths';
 import { RecoveryStore } from './recovery';
 import { blockedRequests, installSecurity } from './security';
 import { UiStateStore } from './ui-state';
 import { createUrlPolicy } from './url-policy';
-import { createMainWindow } from './window';
+import { createMainWindow, hiddenWindowsRequested } from './window';
 import { WorkerHost } from './worker-host';
 
 applyUserDataOverride();
+registerAssetScheme();
 
 const here = import.meta.dirname;
 const rendererDir = join(here, '../renderer');
@@ -21,7 +24,13 @@ const devServerUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_
 const policy = createUrlPolicy({ rendererDir, devServerUrl, packaged: app.isPackaged });
 
 // Exposed for end-to-end tests, which read it through Playwright's main-process evaluate.
-(globalThis as { __mynote?: unknown }).__mynote = { blockedRequests };
+(globalThis as { __mynote?: unknown }).__mynote = { blockedRequests, openedPlayers };
+
+/**
+ * Development and test builds only: link previews go to this local stand-in for the web (an
+ * `http://127.0.0.1:<port>` origin), which receives the original URL in its path.
+ */
+const fakeWeb = app.isPackaged ? undefined : process.env.MYNOTE_E2E_FAKE_WEB;
 
 let mainWindow: BrowserWindow | null = null;
 let host: WorkerHost | null = null;
@@ -100,6 +109,7 @@ if (!app.requestSingleInstanceLock()) {
 
 function start(): void {
   installSecurity(policy);
+  installAssetProtocol(() => host);
   // No application menu: its accelerators (Ctrl+W closes the window, Ctrl+R reloads) would take
   // the keys the tab strip uses (§9.2).
   Menu.setApplicationMenu(null);
@@ -120,6 +130,15 @@ function start(): void {
       ? null
       : new ClipboardSampleStore(join(app.getPath('userData'), 'clipboard-samples')),
     failSaves: !app.isPackaged && process.env.MYNOTE_E2E_FAIL_SAVES === '1',
+    window: () => mainWindow,
+    previews: fakeWeb
+      ? {
+          rewrite: (url) => new URL(`/${encodeURIComponent(url.href)}`, fakeWeb),
+          resolve: () => Promise.resolve([{ address: '127.0.0.1', family: 4 }]),
+          allowAddress: (address) => isPublicAddress(address) || address === '127.0.0.1',
+        }
+      : {},
+    offlinePlayer: hiddenWindowsRequested(),
   });
   const window = createMainWindow({
     preload: join(here, '../preload/index.cjs'),

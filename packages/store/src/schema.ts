@@ -72,3 +72,18 @@ export const meta = sqliteTable('meta', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
 });
+
+/**
+ * Files stored in the workspace folder, one per distinct content (§6.9). `path` is relative to
+ * the workspace's `assets` folder; the media type comes from the file's first bytes.
+ */
+export const assets = sqliteTable('assets', {
+  id: text('id').primaryKey(),
+  sha256: text('sha256').notNull().unique(),
+  path: text('path').notNull(),
+  mediaType: text('media_type').notNull(),
+  size: integer('size').notNull(),
+  /** How it arrived: `paste`, `drop`, `file`, `preview` (§6.9). */
+  source: text('source'),
+  createdAt: integer('created_at').notNull(),
+});

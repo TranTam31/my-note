@@ -51,8 +51,18 @@ async function boot(): Promise<Boot> {
   if (!bridge) return { state: 'no-bridge' };
   const info = await request('workspace.info', {});
   if (!info.ok) return { state: 'failed', error: info.error };
-  const { workspaceId, rootId } = info.value;
+  const { workspaceId, rootId, missingAssets } = info.value;
   setWorkspace({ workspaceId, rootId });
+  // Files deleted or moved out of the workspace folder by hand (§6.9).
+  if (missingAssets > 0) {
+    notify(
+      {
+        message: `${missingAssets} stored file${missingAssets === 1 ? ' is' : 's are'} missing from the workspace folder; ${missingAssets === 1 ? 'it shows' : 'they show'} as missing.`,
+        tone: 'error',
+      },
+      15_000,
+    );
+  }
   const [saved, recoveries] = await Promise.all([
     call('uiState.load', { workspaceId }).catch(() => null),
     call('recovery.list', {}).catch(() => [] as RecoveryEntry[]),

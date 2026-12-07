@@ -22,6 +22,8 @@ export function installSecurity(policy: UrlPolicy): void {
   });
 
   app.on('web-contents-created', (_event, contents: WebContents) => {
+    // Player windows run in their own in-memory session with their own rules (media.ts).
+    if (contents.session !== ses) return;
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     contents.on('will-navigate', (event, url) => {
       if (!policy.isAppUrl(url)) event.preventDefault();

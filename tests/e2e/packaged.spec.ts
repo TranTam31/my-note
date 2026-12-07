@@ -33,6 +33,36 @@ test('the packaged app opens an encrypted-capable workspace through the worker',
       },
     });
     expect(existsSync(join(launched.userDataDir, 'workspace', 'mynote.sqlite'))).toBe(true);
+
+    // The asset protocol serves a stored image to the renderer (P6.1).
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    const width = await launched.page.evaluate(
+      async (bytes) => {
+        const bridge = (
+          window as unknown as {
+            mynote: {
+              call(
+                op: 'assets.add',
+                payload: object,
+              ): Promise<{ ok: boolean; value: { id: string } }>;
+            };
+          }
+        ).mynote;
+        const stored = await bridge.call('assets.add', {
+          bytes: new Uint8Array(bytes),
+          source: 'paste',
+        });
+        const image = new Image();
+        image.src = `mynote-asset://asset/${stored.value.id}`;
+        await image.decode();
+        return image.naturalWidth;
+      },
+      [...png],
+    );
+    expect(width).toBe(1);
   } finally {
     await launched.close();
   }

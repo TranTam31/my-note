@@ -11,6 +11,7 @@ export {
 } from './blocks';
 export * from './pages';
 export * from './databases';
+export * from './assets';
 export { checkWorkspace, type WorkspaceProblem } from './check';
 export { StoreError, type StoreErrorCode } from './errors';
 export { acquireWriterLock, LOCK_FILE, type WriterLock } from './lock';

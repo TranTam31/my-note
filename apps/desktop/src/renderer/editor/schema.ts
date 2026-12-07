@@ -1,5 +1,6 @@
 // The editor's block types: only those MyNote can store (ARCHITECTURE.md §7.3, §7.4).
-// Image, file, video, audio, code and quote blocks arrive with their model halves.
+// Video, audio, code and quote blocks arrive with their model halves. Image and file are MyNote's
+// own (stored assets, §6.9), not BlockNote's URL-based ones.
 import {
   BlockNoteSchema,
   createHeadingBlockSpec,
@@ -8,6 +9,13 @@ import {
 } from '@blocknote/core';
 import { databaseBlockSpec } from '../blocks/database/DatabaseBlock';
 import { fallbackBlockSpec } from '../blocks/fallback/FallbackBlock';
+import {
+  bookmarkBlockSpec,
+  embedBlockSpec,
+  fileBlockSpec,
+  imageBlockSpec,
+} from '../blocks/media/MediaBlocks';
+import { webMentionSpec } from '../blocks/media/WebMention';
 import { mentionSpec } from '../blocks/mention/Mention';
 import { pageBlockSpec } from '../blocks/page/PageBlock';
 
@@ -23,10 +31,15 @@ export const schema = BlockNoteSchema.create({
     page: pageBlockSpec(),
     database: databaseBlockSpec(),
     fallback: fallbackBlockSpec(),
+    image: imageBlockSpec(),
+    file: fileBlockSpec(),
+    bookmark: bookmarkBlockSpec(),
+    embed: embedBlockSpec(),
   },
   inlineContentSpecs: {
     ...defaultInlineContentSpecs,
     mention: mentionSpec,
+    webMention: webMentionSpec,
   },
 });
 

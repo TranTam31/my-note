@@ -1,0 +1,187 @@
+// Media in the main process (ARCHITECTURE.md §6.9, §10): the asset protocol, the file dialogs,
+// Save a copy… and Show in folder, the isolated YouTube player and opening web links.
+import { randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { access, copyFile } from 'node:fs/promises';
+import { basename } from 'node:path';
+import { Readable } from 'node:stream';
+import { parseWebUrl, youTubePlayerUrl, youTubeVideoId } from '@mynote/model';
+import { BrowserWindow, dialog, protocol, session, shell } from 'electron';
+import type { AssetInfo, BridgeResult } from '../shared/bridge';
+import { ASSET_SCHEME, assetHeaders, assetIdFromUrl } from './asset-urls';
+import type { WorkerHost } from './worker-host';
+
+/** Must run before the app is ready: the scheme behaves like https for images and fetches. */
+export function registerAssetScheme(): void {
+  protocol.registerSchemesAsPrivileged([
+    { scheme: ASSET_SCHEME, privileges: { standard: true, secure: true, stream: true } },
+  ]);
+}
+
+/**
+ * Serves `mynote-asset://asset/<id>` to the app's own session. The ID is looked up in the
+ * workspace, so a URL can never name a path (§6.9).
+ */
+export function installAssetProtocol(host: () => WorkerHost | null): void {
+  session.defaultSession.protocol.handle(ASSET_SCHEME, async (request) => {
+    const id = assetIdFromUrl(request.url);
+    const worker = host();
+    if (!id || !worker || request.method !== 'GET') return new Response(null, { status: 404 });
+    const located = await worker.requestInternal('assets.locate', { id });
+    if (!located.ok || !located.value) return new Response(null, { status: 404 });
+    const { path, mediaType, size } = located.value;
+    try {
+      // A file deleted by hand fails here, not halfway through the response.
+      await access(path);
+      const stream = Readable.toWeb(createReadStream(path)) as ReadableStream<Uint8Array>;
+      return new Response(stream, { status: 200, headers: assetHeaders(mediaType, size) });
+    } catch {
+      return new Response(null, { status: 404 });
+    }
+  });
+}
+
+function fail(code: string, message: string): BridgeResult<never> {
+  return { ok: false, error: { code, message } };
+}
+
+const IMAGE_FILTER = {
+  name: 'Images',
+  extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif'],
+};
+
+/** `/image`, `/file`: a file chosen in the system dialog, copied into the asset store. */
+export async function chooseAsset(
+  worker: WorkerHost,
+  window: BrowserWindow | null,
+  kind: 'image' | 'file',
+): Promise<BridgeResult<{ asset: AssetInfo; name: string } | null>> {
+  const options: Electron.OpenDialogOptions = {
+    title: kind === 'image' ? 'Add an image' : 'Add a file',
+    properties: ['openFile'],
+    filters: kind === 'image' ? [IMAGE_FILTER, { name: 'All files', extensions: ['*'] }] : [],
+  };
+  const picked = window
+    ? await dialog.showOpenDialog(window, options)
+    : await dialog.showOpenDialog(options);
+  const path = picked.filePaths[0];
+  if (picked.canceled || !path) return { ok: true, value: null };
+  const stored = await worker.requestInternal('assets.import', { path, source: 'file' });
+  if (!stored.ok) return stored;
+  return { ok: true, value: { asset: stored.value, name: basename(path) } };
+}
+
+/** Characters Windows refuses in file names (and control characters). */
+const safeName = (name: string) =>
+  [...name]
+    .map((c) => (c.charCodeAt(0) < 32 || '<>:"/\\|?*'.includes(c) ? '_' : c))
+    .join('')
+    .slice(0, 200);
+
+export async function saveAssetCopy(
+  worker: WorkerHost,
+  window: BrowserWindow | null,
+  input: { id: string; name?: string | undefined },
+): Promise<BridgeResult<{ saved: boolean }>> {
+  const located = await worker.requestInternal('assets.locate', { id: input.id });
+  if (!located.ok) return located;
+  if (!located.value) return fail('not-found', 'The file is not in this workspace.');
+  const options: Electron.SaveDialogOptions = {
+    title: 'Save a copy',
+    defaultPath: safeName(input.name ?? 'file'),
+  };
+  const chosen = window
+    ? await dialog.showSaveDialog(window, options)
+    : await dialog.showSaveDialog(options);
+  if (chosen.canceled || !chosen.filePath) return { ok: true, value: { saved: false } };
+  try {
+    await copyFile(located.value.path, chosen.filePath);
+  } catch {
+    return fail('internal', 'The copy could not be written there.');
+  }
+  return { ok: true, value: { saved: true } };
+}
+
+export async function showAssetInFolder(
+  worker: WorkerHost,
+  id: string,
+): Promise<BridgeResult<null>> {
+  const located = await worker.requestInternal('assets.locate', { id });
+  if (!located.ok) return located;
+  if (!located.value) return fail('not-found', 'The file is not in this workspace.');
+  shell.showItemInFolder(located.value.path);
+  return { ok: true, value: null };
+}
+
+/** Opens a web link in the default browser (http and https only). */
+export async function openWebLink(raw: string): Promise<BridgeResult<null>> {
+  const url = parseWebUrl(raw);
+  if (!url) return fail('invalid-request', 'Only web addresses can be opened.');
+  await shell.openExternal(url.href);
+  return { ok: true, value: null };
+}
+
+/** Player windows opened since start, for end-to-end tests. */
+export const openedPlayers: { url: string; partition: string; persistent: boolean }[] = [];
+
+/**
+ * Play (§10): YouTube's privacy-enhanced player in its own window, with an in-memory session, no
+ * preload (no app bridge), only the fullscreen permission, and other links sent to the browser.
+ * `offline` (test builds) refuses every request of that window instead of reaching YouTube.
+ */
+export function openPlayer(raw: string, options: { offline: boolean }): BridgeResult<null> {
+  const videoId = youTubeVideoId(raw);
+  if (!videoId) return fail('invalid-request', 'Only YouTube videos can be played.');
+  const playerUrl = youTubePlayerUrl(videoId);
+  const playerOrigin = new URL(playerUrl).origin;
+  // No "persist:" prefix: the session lives in memory and is gone with the window.
+  const partition = `player-${randomUUID()}`;
+  const playerSession = session.fromPartition(partition, { cache: false });
+  playerSession.setPermissionRequestHandler((_contents, permission, callback) =>
+    callback(permission === 'fullscreen'),
+  );
+  playerSession.setPermissionCheckHandler((_contents, permission) => permission === 'fullscreen');
+  if (options.offline) {
+    playerSession.webRequest.onBeforeRequest((_details, callback) => callback({ cancel: true }));
+  }
+  const window = new BrowserWindow({
+    width: 960,
+    height: 580,
+    title: 'Video',
+    autoHideMenuBar: true,
+    show: !options.offline,
+    webPreferences: {
+      partition,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webviewTag: false,
+      spellcheck: false,
+    },
+  });
+  window.setMenu(null);
+  const external = (url: string) => {
+    if (parseWebUrl(url)) void shell.openExternal(url);
+  };
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    external(url);
+    return { action: 'deny' };
+  });
+  window.webContents.on('will-navigate', (event, url) => {
+    let origin: string;
+    try {
+      origin = new URL(url).origin;
+    } catch {
+      origin = '';
+    }
+    if (origin === playerOrigin) return;
+    event.preventDefault();
+    external(url);
+  });
+  openedPlayers.push({ url: playerUrl, partition, persistent: playerSession.isPersistent() });
+  // YouTube refuses to play without a referrer; send its own origin, never anything of the app.
+  void window.loadURL(playerUrl, { httpReferrer: `${playerOrigin}/` }).catch(() => {
+    // Offline or refused: the window shows the error page.
+  });
+  return { ok: true, value: null };
+}

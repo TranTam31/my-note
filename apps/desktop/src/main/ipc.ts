@@ -1,5 +1,5 @@
 import { formatBlockLink } from '@mynote/model';
-import { clipboard, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { clipboard, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import {
   BRIDGE_CHANNEL,
   MAIN_OPERATIONS,
@@ -12,6 +12,8 @@ import {
 import { validateRequest } from './bridge-validation';
 import type { ClipboardSampleStore } from './clipboard-samples';
 import type { DeepLinkRouter } from './deep-links';
+import { chooseAsset, openPlayer, openWebLink, saveAssetCopy, showAssetInFolder } from './media';
+import { fetchPreview, PreviewError, type PreviewDeps } from './previews';
 import type { RecoveryStore } from './recovery';
 import type { UiStateStore } from './ui-state';
 import type { UrlPolicy } from './url-policy';
@@ -29,6 +31,12 @@ export interface BridgeOptions {
   clipboardSamples: ClipboardSampleStore | null;
   /** Development and test builds only: refuse every save, to exercise the failure path. */
   failSaves?: boolean;
+  /** The window dialogs belong to. */
+  window(): BrowserWindow | null;
+  /** Network rules for link previews; tests swap the web for a local stand-in. */
+  previews: Omit<PreviewDeps, 'storeImage'>;
+  /** Test builds: player windows make no requests. */
+  offlinePlayer: boolean;
 }
 
 const isMainOperation = (op: OperationName): op is MainOperationName =>
@@ -105,6 +113,50 @@ async function handleMain(
       case 'deepLinks.ready':
         options.deepLinks.markReady();
         return { ok: true, value: null };
+      case 'assets.choose':
+        return await chooseAsset(
+          options.host,
+          options.window(),
+          (payload as Payload<'assets.choose'>).kind,
+        );
+      case 'assets.saveCopy':
+        return await saveAssetCopy(
+          options.host,
+          options.window(),
+          payload as Payload<'assets.saveCopy'>,
+        );
+      case 'assets.showInFolder':
+        return await showAssetInFolder(
+          options.host,
+          (payload as Payload<'assets.showInFolder'>).id,
+        );
+      case 'previews.fetch': {
+        const { url, kind } = payload as Payload<'previews.fetch'>;
+        try {
+          const value = await fetchPreview(url, kind, {
+            ...options.previews,
+            storeImage: async (bytes) => {
+              const stored = await options.host.requestInternal('assets.store', {
+                bytes,
+                source: 'preview',
+              });
+              return stored.ok ? stored.value.id : undefined;
+            },
+          });
+          return { ok: true, value };
+        } catch (error) {
+          if (error instanceof PreviewError) {
+            return { ok: false, error: { code: error.code, message: error.message } };
+          }
+          throw error;
+        }
+      }
+      case 'player.open':
+        return openPlayer((payload as Payload<'player.open'>).url, {
+          offline: options.offlinePlayer,
+        });
+      case 'links.open':
+        return await openWebLink((payload as Payload<'links.open'>).url);
       case 'dev.saveClipboardSample': {
         if (!options.clipboardSamples) {
           return {
@@ -120,7 +172,7 @@ async function handleMain(
     console.error(`[main] ${op} failed`, error);
     return {
       ok: false,
-      error: { code: 'internal', message: 'A file in the app profile could not be written.' },
+      error: { code: 'internal', message: 'The operation failed; details are in the log.' },
     };
   }
 }

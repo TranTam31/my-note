@@ -1,6 +1,6 @@
-// What a paste does (ARCHITECTURE.md §3.5, §11.1; PLAN.md P4.5–P4.7). In order: MyNote's own
-// block format, Notion's formats, a cell range into a table, a `mynote://` link, then BlockNote's
-// sanitized HTML or plain text. Ordinary pastes give new IDs; migration paste derives stable IDs
+// What a paste does (ARCHITECTURE.md §3.5, §10, §11.1; PLAN.md P4.5–P4.7, P6.2, P6.3). In order: a
+// cell range into a table, MyNote's own block format, Notion's formats, files (stored as assets), a
+// `mynote://` link, a lone web link (with the link menu), then BlockNote's sanitized HTML or text. Ordinary pastes give new IDs; migration paste derives stable IDs
 // from the source so blocks pasted separately reconnect.
 import {
   NOTION_FORMATS,
@@ -14,6 +14,7 @@ import {
   fragmentBlocks,
   migrationId,
   newId,
+  parseWebUrl,
   parseBlockLink,
   preparePaste,
   validateFragment,
@@ -24,6 +25,7 @@ import {
 import { useSyncExternalStore } from 'react';
 import { request } from '../app/bridge';
 import { notify } from '../app/notices';
+import { filesToStore, mediaBlock, storeFiles } from '../blocks/media/assets';
 import { reportPaste, type PasteReportItem } from '../app/PasteReport';
 import { clipboardFormats, MYNOTE_BLOCKS_MIME, readPayload, takeCut } from './clipboard';
 import {
@@ -32,6 +34,7 @@ import {
   type InsertContext,
   type PageMode,
 } from './fragment-insert';
+import { insertMediaBlocks } from './media-insert';
 import {
   isGrid,
   parseHtmlTable,
@@ -82,6 +85,8 @@ export interface PasteTarget extends InsertContext {
   tableCell: { tableId: string; row: number; column: number } | null;
   /** Called with the top-level blocks that were inserted. */
   onInserted?(ids: string[]): void;
+  /** A lone web link was pasted as a link into this block: offer the link menu (§10). */
+  onLinkPasted?(blockId: string, url: string): void;
 }
 
 /** Mention targets in a fragment's content. */
@@ -278,14 +283,41 @@ export function handlePaste(event: ClipboardEvent, target: PasteTarget): boolean
     return false;
   }
 
+  // Screenshots and files: stored as assets, then inserted as image and file blocks (§10).
+  const files = target.tableCell ? [] : filesToStore(event.clipboardData);
+  if (files.length > 0) {
+    run(async () => {
+      const stored = await storeFiles(files, 'paste');
+      const ids = insertMediaBlocks(
+        target.editor,
+        stored.map((s) => mediaBlock(s)),
+        target.anchor,
+      );
+      target.onInserted?.(ids);
+    });
+    return true;
+  }
+
+  const plain = formats['text/plain']?.trim() ?? '';
   // A `mynote://` link to this workspace pasted on its own becomes a mention (§9.1).
-  const link = parseBlockLink(formats['text/plain']?.trim());
+  const link = parseBlockLink(plain);
   if (link && link.workspaceId === target.workspaceId) {
     target.editor.insertInlineContent([
       { type: 'mention', props: { targetId: link.blockId } },
       ' ',
     ] as never);
     return true;
+  }
+
+  // A lone web link is pasted as a link; the menu then offers what else it can become (§10).
+  // Over selected text, BlockNote's default makes that text the link.
+  if (parseWebUrl(plain) && !target.editor.getSelectedText()) {
+    const block = target.editor.getTextCursorPosition().block;
+    if (Array.isArray(block.content)) {
+      target.editor.insertInlineContent([{ type: 'link', href: plain, content: plain }] as never);
+      if (!target.tableCell) target.onLinkPasted?.(block.id, plain);
+      return true;
+    }
   }
   return false;
 }

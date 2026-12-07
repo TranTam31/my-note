@@ -1,5 +1,5 @@
 // Workspace check: verifies the invariants of ARCHITECTURE.md §6.11 and reports every problem.
-import { allowsChild, blockTypes, type Registry } from '@mynote/model';
+import { allowsChild, blockTypes, referencedAssets, type Registry } from '@mynote/model';
 import { sql } from 'drizzle-orm';
 import { canonicalJson, derivedText } from './blocks';
 import type { SqliteConnection, WorkspaceDb } from './workspace';
@@ -16,7 +16,8 @@ export interface WorkspaceProblem {
     | 'invalid-content'
     | 'derived-text'
     | 'links'
-    | 'search-index';
+    | 'search-index'
+    | 'missing-asset';
   blockId?: string;
   message: string;
 }
@@ -42,6 +43,7 @@ export function checkWorkspace(
     sql`SELECT id, type, parent_id, content, props, text, search_text FROM blocks`,
   );
   const byId = new Map(rows.map((row) => [row.id, row]));
+  const assetIds = new Set(db.all<{ id: string }>(sql`SELECT id FROM assets`).map((a) => a.id));
 
   // 1. Exactly one workspace root; every other block's parent exists.
   const roots = rows.filter((row) => row.parent_id === null);
@@ -151,6 +153,16 @@ export function checkWorkspace(
       problems.push({ kind: 'links', blockId: row.id, message: 'Stored links are out of date.' });
     }
     links.delete(row.id);
+    // 6. Every asset a block refers to exists (its file is checked at open, §6.9).
+    for (const assetId of referencedAssets(props, content)) {
+      if (!assetIds.has(assetId)) {
+        problems.push({
+          kind: 'missing-asset',
+          blockId: row.id,
+          message: `Asset ${assetId} does not exist.`,
+        });
+      }
+    }
   }
   for (const sourceId of links.keys()) {
     problems.push({

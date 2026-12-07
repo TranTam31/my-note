@@ -5,6 +5,7 @@ import Database from 'better-sqlite3-multiple-ciphers';
 import { eq } from 'drizzle-orm';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { cleanAssetStaging } from './assets';
 import { ensureWorkspaceContent } from './blocks';
 import { StoreError } from './errors';
 import { acquireWriterLock, type WriterLock } from './lock';
@@ -87,6 +88,8 @@ export function openWorkspace(options: OpenWorkspaceOptions): Workspace {
         });
       }
     }
+    // What an interrupted asset write left behind is removed (§6.9).
+    if (!readonly) cleanAssetStaging(options.dir);
     const workspaceId = readOrCreateWorkspaceId(db, readonly);
     const rootId = readonly
       ? readRootId(db)

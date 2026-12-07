@@ -1,6 +1,8 @@
 import { Worker } from 'node:worker_threads';
 import type {
   BridgeResult,
+  InternalOperationName,
+  InternalOperations,
   WorkerMessage,
   WorkerOperationName,
   WorkerRequest,
@@ -42,7 +44,18 @@ export class WorkerHost {
     });
   }
 
-  request(op: WorkerOperationName, payload: unknown): Promise<BridgeResult<unknown>> {
+  /** A worker operation only the main process uses (§4.1), with its result type. */
+  requestInternal<K extends InternalOperationName>(
+    op: K,
+    payload: InternalOperations[K]['payload'],
+  ): Promise<BridgeResult<InternalOperations[K]['result']>> {
+    return this.request(op, payload) as Promise<BridgeResult<InternalOperations[K]['result']>>;
+  }
+
+  request(
+    op: WorkerOperationName | InternalOperationName,
+    payload: unknown,
+  ): Promise<BridgeResult<unknown>> {
     if (this.exited) {
       return Promise.resolve(fail('worker-unavailable', 'The data worker is not running.'));
     }
