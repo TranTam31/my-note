@@ -1,15 +1,18 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { formatBlockLink } from '@mynote/model';
+import { clipboard, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import {
   BRIDGE_CHANNEL,
   MAIN_OPERATIONS,
   type BridgeResult,
   type MainOperationName,
   type OperationName,
-  type RecoveryEntry,
+  type Payload,
   type WorkerOperationName,
 } from '../shared/bridge';
 import { validateRequest } from './bridge-validation';
+import type { DeepLinkRouter } from './deep-links';
 import type { RecoveryStore } from './recovery';
+import type { UiStateStore } from './ui-state';
 import type { UrlPolicy } from './url-policy';
 import type { WorkerHost } from './worker-host';
 
@@ -17,6 +20,10 @@ export interface BridgeOptions {
   host: WorkerHost;
   policy: UrlPolicy;
   recovery: RecoveryStore;
+  uiState: UiStateStore;
+  deepLinks: DeepLinkRouter;
+  /** The open workspace's ID (block links name it). */
+  workspaceId(): Promise<string | null>;
   /** Development and test builds only: refuse every save, to exercise the failure path. */
   failSaves?: boolean;
 }
@@ -43,7 +50,7 @@ export function registerBridge(options: BridgeOptions): void {
       const request = validateRequest(op, payload);
       if (!request.ok) return request;
       const { op: name, payload: valid } = request.value;
-      if (isMainOperation(name)) return handleMain(options.recovery, name, valid);
+      if (isMainOperation(name)) return handleMain(options, name, valid);
       if (name === 'blocks.applyChanges' && options.failSaves) {
         return {
           ok: false,
@@ -55,27 +62,52 @@ export function registerBridge(options: BridgeOptions): void {
   );
 }
 
-function handleMain(
-  recovery: RecoveryStore,
+async function handleMain(
+  options: BridgeOptions,
   op: MainOperationName,
   payload: unknown,
-): BridgeResult<unknown> {
+): Promise<BridgeResult<unknown>> {
   try {
     switch (op) {
       case 'recovery.save':
-        recovery.save(payload as RecoveryEntry);
+        options.recovery.save(payload as Payload<'recovery.save'>);
         return { ok: true, value: null };
       case 'recovery.list':
-        return { ok: true, value: recovery.list() };
+        return { ok: true, value: options.recovery.list() };
       case 'recovery.discard':
-        recovery.discard((payload as { pageId: string }).pageId);
+        options.recovery.discard((payload as Payload<'recovery.discard'>).pageId);
+        return { ok: true, value: null };
+      case 'uiState.load':
+        return {
+          ok: true,
+          value: options.uiState.load((payload as Payload<'uiState.load'>).workspaceId),
+        };
+      case 'uiState.save': {
+        const { workspaceId, session } = payload as Payload<'uiState.save'>;
+        options.uiState.save(workspaceId, session);
+        return { ok: true, value: null };
+      }
+      case 'clipboard.copyBlockLink': {
+        const workspaceId = await options.workspaceId();
+        if (!workspaceId) {
+          return { ok: false, error: { code: 'not-found', message: 'No workspace is open.' } };
+        }
+        const link = formatBlockLink(
+          workspaceId,
+          (payload as Payload<'clipboard.copyBlockLink'>).blockId,
+        );
+        await clipboard.writeText(link);
+        return { ok: true, value: { link } };
+      }
+      case 'deepLinks.ready':
+        options.deepLinks.markReady();
         return { ok: true, value: null };
     }
   } catch (error) {
     console.error(`[main] ${op} failed`, error);
     return {
       ok: false,
-      error: { code: 'internal', message: 'The recovery file could not be written.' },
+      error: { code: 'internal', message: 'A file in the app profile could not be written.' },
     };
   }
 }

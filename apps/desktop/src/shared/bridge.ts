@@ -1,6 +1,31 @@
 // Contract between the renderer, the preload bridge, the main process and the data worker.
 // Types only: the renderer imports this file, so it must not pull in Node or zod code.
 import type { ApplyChangesRequest, ApplyChangesResult, BlockRow } from '@mynote/model';
+import type {
+  Backlink,
+  BlockLocation,
+  PageListEntry,
+  PagePath,
+  PageSummary,
+  Position,
+  ResolvedTarget,
+  SidebarPage,
+  TrashEntry,
+  TreeChange,
+} from '@mynote/store';
+
+export type {
+  Backlink,
+  BlockLocation,
+  PageListEntry,
+  PagePath,
+  PageSummary,
+  Position,
+  ResolvedTarget,
+  SidebarPage,
+  TrashEntry,
+  TreeChange,
+};
 
 /** The single IPC channel for requests. The main process routes by operation name. */
 export const BRIDGE_CHANNEL = 'mynote:request';
@@ -8,6 +33,8 @@ export const BRIDGE_CHANNEL = 'mynote:request';
 export const FLUSH_CHANNEL = 'mynote:flush';
 /** Renderer → main: the flush with this token is done (saved, or written to a recovery file). */
 export const FLUSHED_CHANNEL = 'mynote:flushed';
+/** Main → renderer: a `mynote://` link arrived (launch argument or second instance, §9.1). */
+export const DEEP_LINK_CHANNEL = 'mynote:deep-link';
 
 /** A failure the user can be told about in plain words (ARCHITECTURE.md §1 goal 8). */
 export interface BridgeError {
@@ -28,17 +55,11 @@ export interface PingResult {
   };
 }
 
-export interface PageSummary {
-  id: string;
-  title: string;
-  icon?: string;
-}
-
 export interface WorkspaceInfo {
   workspaceId: string;
   rootId: string;
   /** Top-level pages in sidebar order. */
-  pages: PageSummary[];
+  pages: SidebarPage[];
 }
 
 export interface LoadedTree {
@@ -54,39 +75,132 @@ export interface RecoveryEntry {
   blocks: unknown[];
 }
 
+/** What a tab shows (§9.2): a page, maybe a side peek, and where each was scrolled to. */
+export interface View {
+  main: string;
+  peek?: string;
+  scroll?: { main: number; peek?: number };
+}
+
+export interface Tab {
+  id: string;
+  /** Capped at 50 views each. */
+  back: View[];
+  current: View;
+  forward: View[];
+}
+
+export interface TabSession {
+  tabs: Tab[];
+  activeTabId: string;
+  peekWidth: number;
+}
+
+/** A deep link for the renderer: open this block, or tell the user it is another workspace's. */
+export type DeepLinkEvent = { kind: 'open'; blockId: string } | { kind: 'foreign' };
+
 /** Every named operation: its payload and its result. New operations are added here first. */
 export interface Operations {
   ping: { payload: Record<string, never>; result: PingResult };
   'workspace.info': { payload: Record<string, never>; result: WorkspaceInfo };
   'blocks.loadTree': { payload: { rootId: string }; result: LoadedTree };
   'blocks.applyChanges': { payload: ApplyChangesRequest; result: ApplyChangesResult };
+  'blocks.move': {
+    payload: { id: string; parentId: string; position?: Position; sortKey?: string };
+    result: { previous: BlockRow; change: TreeChange };
+  };
+  'blocks.trash': { payload: { id: string }; result: TreeChange };
+  'blocks.restore': { payload: { id: string }; result: TreeChange };
+  'blocks.turnIntoPage': { payload: { id: string; rootId: string }; result: TreeChange };
+  'blocks.resolve': { payload: { ids: string[] }; result: ResolvedTarget[] };
+  'blocks.locate': { payload: { id: string }; result: BlockLocation };
+  'pages.children': { payload: { parentId: string }; result: SidebarPage[] };
+  'pages.all': { payload: Record<string, never>; result: PageListEntry[] };
+  'pages.create': {
+    payload: { id?: string; parentId: string; position?: Position; title?: string };
+    result: { page: BlockRow; change: TreeChange };
+  };
+  'pages.update': {
+    payload: { id: string; title?: string; icon?: string | null };
+    result: PageSummary;
+  };
+  'pages.duplicate': { payload: { id: string }; result: { page: BlockRow; change: TreeChange } };
+  'pages.path': { payload: { id: string }; result: PagePath };
+  'pages.backlinks': { payload: { id: string }; result: Backlink[] };
+  'trash.list': { payload: Record<string, never>; result: TrashEntry[] };
+  'trash.purge': { payload: { ids?: string[] }; result: { purged: number } };
   'recovery.save': { payload: RecoveryEntry; result: null };
   'recovery.list': { payload: Record<string, never>; result: RecoveryEntry[] };
   'recovery.discard': { payload: { pageId: string }; result: null };
+  'uiState.load': { payload: { workspaceId: string }; result: TabSession | null };
+  'uiState.save': { payload: { workspaceId: string; session: TabSession }; result: null };
+  /** Copy link to block (§9.1): the main process writes the `mynote://` link to the clipboard. */
+  'clipboard.copyBlockLink': { payload: { blockId: string }; result: { link: string } };
+  /** The renderer can take deep links now; queued ones are delivered. */
+  'deepLinks.ready': { payload: Record<string, never>; result: null };
 }
 
 export type OperationName = keyof Operations;
 
+/** Every operation name, for the preload's allow-list. The type check below keeps it complete. */
+export const OPERATION_NAMES = [
+  'ping',
+  'workspace.info',
+  'blocks.loadTree',
+  'blocks.applyChanges',
+  'blocks.move',
+  'blocks.trash',
+  'blocks.restore',
+  'blocks.turnIntoPage',
+  'blocks.resolve',
+  'blocks.locate',
+  'pages.children',
+  'pages.all',
+  'pages.create',
+  'pages.update',
+  'pages.duplicate',
+  'pages.path',
+  'pages.backlinks',
+  'trash.list',
+  'trash.purge',
+  'recovery.save',
+  'recovery.list',
+  'recovery.discard',
+  'uiState.load',
+  'uiState.save',
+  'clipboard.copyBlockLink',
+  'deepLinks.ready',
+] as const satisfies readonly OperationName[];
+type Missing = Exclude<OperationName, (typeof OPERATION_NAMES)[number]>;
+const complete: Missing extends never ? true : Missing = true;
+void complete;
+
 /** Operations answered by the main process itself; every other operation goes to the worker. */
-export const MAIN_OPERATIONS = ['recovery.save', 'recovery.list', 'recovery.discard'] as const;
+export const MAIN_OPERATIONS = [
+  'recovery.save',
+  'recovery.list',
+  'recovery.discard',
+  'uiState.load',
+  'uiState.save',
+  'clipboard.copyBlockLink',
+  'deepLinks.ready',
+] as const;
 export type MainOperationName = (typeof MAIN_OPERATIONS)[number];
 export type WorkerOperationName = Exclude<OperationName, MainOperationName>;
 
-type Call<K extends OperationName> = (
-  ...args: Operations[K]['payload'] extends Record<string, never> ? [] : [Operations[K]['payload']]
-) => Promise<BridgeResult<Operations[K]['result']>>;
+export type Payload<K extends OperationName> = Operations[K]['payload'];
+export type Result<K extends OperationName> = Operations[K]['result'];
 
-/** What the preload exposes on `window.mynote`. */
+/**
+ * What the preload exposes on `window.mynote`: `call` for the named operations above (anything
+ * else is refused in the preload and again in the main process), and the two main → renderer events.
+ */
 export interface MyNoteBridge {
-  ping: Call<'ping'>;
-  workspaceInfo: Call<'workspace.info'>;
-  loadTree: Call<'blocks.loadTree'>;
-  applyChanges: Call<'blocks.applyChanges'>;
-  saveRecovery: Call<'recovery.save'>;
-  listRecovery: Call<'recovery.list'>;
-  discardRecovery: Call<'recovery.discard'>;
+  call<K extends OperationName>(op: K, payload: Payload<K>): Promise<BridgeResult<Result<K>>>;
   /** Registers the function the main process calls before the window closes. */
   onFlushRequest(handler: () => Promise<void>): void;
+  /** Registers the handler for deep links (§9.1). */
+  onDeepLink(handler: (event: DeepLinkEvent) => void): void;
 }
 
 /** Messages between the main process and the data worker (structured clone). */

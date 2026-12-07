@@ -1,0 +1,86 @@
+.strip {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.tab {
+  display: flex;
+  flex: 0 1 200px;
+  gap: 6px;
+  align-items: center;
+  min-width: 72px;
+  height: 32px;
+  padding: 0 4px 0 10px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  color: var(--text-2);
+  font-size: 13px;
+  cursor: default;
+  user-select: none;
+}
+
+.tab:hover {
+  background: var(--hover);
+}
+
+.active {
+  border-color: var(--border);
+  background: var(--bg);
+  color: var(--text);
+}
+
+.active:hover {
+  background: var(--bg);
+}
+
+.icon {
+  flex: none;
+}
+
+.title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.close {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--hover);
+}
+
+.newTab {
+  flex: none;
+  align-self: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.newTab:hover {
+  background: var(--hover);
+}

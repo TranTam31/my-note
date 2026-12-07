@@ -63,6 +63,20 @@ describe('ChangeTracker', () => {
     expect(tracker.take()!.request.changes).toMatchObject([{ id: id(2), sortKey: key }]);
   });
 
+  it('adopts rows the store wrote and forgets blocks a patch removed (§8.5)', () => {
+    const { tracker, state } = setup([block(1, 'a'), block(2, 'b')], [row(1, 'a0'), row(2, 'a1')]);
+    tracker.markDirty(id(2));
+    tracker.forget([id(2)]);
+    state.doc = [block(1, 'a')];
+    expect(tracker.take()).toBeNull();
+    expect(tracker.savedKeys.has(id(2))).toBe(false);
+
+    tracker.markDirty(id(3));
+    tracker.adopt({ ...row(3, 'a2'), type: 'page', props: { title: 'x' } });
+    expect(tracker.hasChanges).toBe(false);
+    expect(tracker.savedKeys.get(id(3))).toBe('a2');
+  });
+
   it('sends a delete once, and nothing for a block that never reached the store', () => {
     const { tracker, state } = setup([block(1, 'a'), block(2, 'b')], [row(1, 'a0'), row(2, 'a1')]);
     state.doc = [block(1, 'a')];

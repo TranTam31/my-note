@@ -90,8 +90,12 @@ test('quitting closes the workspace and releases its lock; reopening finds the s
   const ping = () =>
     page.evaluate(() =>
       (
-        window as unknown as { mynote: { ping(): Promise<{ value: { workspaceId: string } }> } }
-      ).mynote.ping(),
+        window as unknown as {
+          mynote: {
+            call(op: 'ping', payload: object): Promise<{ value: { workspaceId: string } }>;
+          };
+        }
+      ).mynote.call('ping', {}),
     );
   await expect(page.getByTestId('worker-status')).toHaveAttribute('data-state', 'ready');
   const { workspaceId } = (await ping()).value;
@@ -106,8 +110,12 @@ test('quitting closes the workspace and releases its lock; reopening finds the s
     await expect(reopened.page.getByTestId('worker-status')).toHaveAttribute('data-state', 'ready');
     const again = await reopened.page.evaluate(() =>
       (
-        window as unknown as { mynote: { ping(): Promise<{ value: { workspaceId: string } }> } }
-      ).mynote.ping(),
+        window as unknown as {
+          mynote: {
+            call(op: 'ping', payload: object): Promise<{ value: { workspaceId: string } }>;
+          };
+        }
+      ).mynote.call('ping', {}),
     );
     expect(again.value.workspaceId).toBe(workspaceId);
   } finally {
@@ -125,15 +133,6 @@ test('the renderer has no Node access and only named bridge operations', async (
   expect(probe).toEqual({
     require: 'undefined',
     process: 'undefined',
-    bridge: [
-      'applyChanges',
-      'discardRecovery',
-      'listRecovery',
-      'loadTree',
-      'onFlushRequest',
-      'ping',
-      'saveRecovery',
-      'workspaceInfo',
-    ],
+    bridge: ['call', 'onDeepLink', 'onFlushRequest'],
   });
 });

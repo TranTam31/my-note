@@ -9,7 +9,7 @@ import {
   type Color,
   type Inline,
 } from '../inline';
-import type { BlockTypeDefinition, EditorBlock } from '../registry';
+import type { BlockTypeDefinition, Containment, EditorBlock } from '../registry';
 import { decodeInline, encodeInline } from './inline-codec';
 
 const ALIGNMENTS = ['center', 'right', 'justify'] as const;
@@ -61,6 +61,8 @@ interface TextTypeOptions<Extra extends object> {
   markdownPrefix(props: Extra): string;
   /** Children indent under the block in Markdown (list items) or follow it (headings). */
   indentChildren: boolean;
+  /** Toggles may also hold pages (§6.5); other text blocks hold ordinary blocks. */
+  canContain?: Containment;
 }
 
 function textType<Extra extends object>(
@@ -86,7 +88,7 @@ function textType<Extra extends object>(
         .join('\n');
       return `${line}\n${indented}`;
     },
-    canContain: 'blocks',
+    canContain: options.canContain ?? 'blocks',
     loadChildrenWithParent: true,
     editor: {
       editorType: options.editorType,
@@ -151,6 +153,7 @@ export const toggleHeading = textType<{ level: Level; open?: true }>({
   decodeExtra: (props) => ({ level: props.level, isToggleable: true }),
   markdownPrefix: (props) => `${'#'.repeat(props.level)} `,
   indentChildren: false,
+  canContain: 'pages-and-blocks',
 });
 
 export const bulletListItem = textType<object>({
@@ -196,4 +199,5 @@ export const toggleListItem = textType<{ open?: true }>({
   decodeExtra: () => ({}),
   markdownPrefix: () => '- ',
   indentChildren: true,
+  canContain: 'pages-and-blocks',
 });

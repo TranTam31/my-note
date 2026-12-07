@@ -3,14 +3,13 @@ export {
   applyChanges,
   canonicalJson,
   ensureWorkspaceContent,
-  listChildPages,
   loadTree,
   orderChanges,
   STARTER_PAGE_TITLE,
   type ApplyOptions,
   type LoadedTree,
-  type PageSummary,
 } from './blocks';
+export * from './pages';
 export { checkWorkspace, type WorkspaceProblem } from './check';
 export { StoreError, type StoreErrorCode } from './errors';
 export { acquireWriterLock, LOCK_FILE, type WriterLock } from './lock';

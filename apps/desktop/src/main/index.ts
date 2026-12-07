@@ -1,10 +1,13 @@
 import { join } from 'node:path';
-import { app, dialog, type BrowserWindow } from 'electron';
+import { app, dialog, Menu, type BrowserWindow } from 'electron';
+import { DEEP_LINK_CHANNEL, type PingResult } from '../shared/bridge';
+import { DeepLinkRouter } from './deep-links';
 import { requestFlush } from './flush';
 import { registerBridge } from './ipc';
 import { applyUserDataOverride, migrationsFolder, readSettings, workspaceDir } from './paths';
 import { RecoveryStore } from './recovery';
 import { blockedRequests, installSecurity } from './security';
+import { UiStateStore } from './ui-state';
 import { createUrlPolicy } from './url-policy';
 import { createMainWindow } from './window';
 import { WorkerHost } from './worker-host';
@@ -25,6 +28,24 @@ let shutdownDone = false;
 /** The window's pending edits were saved (or written to a recovery file); it may close. */
 let windowFlushed = false;
 let flushing: Promise<void> | null = null;
+let workspaceId: Promise<string | null> | null = null;
+
+/** The open workspace's ID, asked of the worker once (deep links name a workspace, §9.1). */
+function openWorkspaceId(): Promise<string | null> {
+  if (!host) return Promise.resolve(null);
+  workspaceId ??= host
+    .request('ping', {})
+    .then((result) => (result.ok ? (result.value as PingResult).workspaceId : null));
+  return workspaceId;
+}
+
+const deepLinks = new DeepLinkRouter({
+  workspaceId: openWorkspaceId,
+  deliver: (event) => {
+    if (mainWindow && !mainWindow.isDestroyed())
+      mainWindow.webContents.send(DEEP_LINK_CHANNEL, event);
+  },
+});
 
 /** Flushes the main window once, however many close and quit events ask for it. */
 function flushWindow(): Promise<void> {
@@ -38,7 +59,10 @@ function flushWindow(): Promise<void> {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  // A second launch (for example a mynote:// link opened from another app) hands over its
+  // arguments and quits; this instance opens the link.
+  app.on('second-instance', (_event, argv) => {
+    deepLinks.handleArgv(argv);
     if (!mainWindow) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
@@ -75,6 +99,10 @@ if (!app.requestSingleInstanceLock()) {
 
 function start(): void {
   installSecurity(policy);
+  // No application menu: its accelerators (Ctrl+W closes the window, Ctrl+R reloads) would take
+  // the keys the tab strip uses (§9.2).
+  Menu.setApplicationMenu(null);
+  deepLinks.handleArgv(process.argv);
   const settings = readSettings();
   host = new WorkerHost(join(here, 'worker.js'), {
     workspaceDir: workspaceDir(settings),
@@ -84,6 +112,9 @@ function start(): void {
     host,
     policy,
     recovery: new RecoveryStore(join(app.getPath('userData'), 'recovery')),
+    uiState: new UiStateStore(join(app.getPath('userData'), 'ui-state.json')),
+    deepLinks,
+    workspaceId: openWorkspaceId,
     failSaves: !app.isPackaged && process.env.MYNOTE_E2E_FAIL_SAVES === '1',
   });
   const window = createMainWindow({
@@ -92,6 +123,19 @@ function start(): void {
     devServerUrl,
   });
   mainWindow = window;
+  if (!app.isPackaged) {
+    // Developer tools stay reachable in development without the default menu.
+    window.webContents.on('before-input-event', (_event, input) => {
+      if (
+        input.type === 'keyDown' &&
+        (input.key === 'F12' || (input.control && input.shift && input.key.toLowerCase() === 'i'))
+      ) {
+        window.webContents.toggleDevTools();
+      }
+    });
+  }
+  // A reload drops the renderer's handler: queue links until it registers again.
+  window.webContents.on('did-start-loading', () => deepLinks.markNotReady());
   // The close waits until the renderer has saved what is pending (§8.3).
   window.on('close', (event) => {
     if (windowFlushed) return;

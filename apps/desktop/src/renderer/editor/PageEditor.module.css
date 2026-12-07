@@ -20,3 +20,13 @@
   font: inherit;
   cursor: pointer;
 }
+
+.editor {
+  position: relative;
+}
+
+.highlight {
+  border-radius: 4px;
+  background: var(--highlight);
+  transition: background 0.4s;
+}

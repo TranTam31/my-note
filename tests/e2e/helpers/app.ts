@@ -4,7 +4,8 @@ import { join, resolve } from 'node:path';
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
 
 const desktopDir = resolve(import.meta.dirname, '../../../apps/desktop');
-const mainEntry = join(desktopDir, 'out/main/index.js');
+export const mainEntry = join(desktopDir, 'out/main/index.js');
+export { desktopDir };
 /** Output of `pnpm --filter @mynote/desktop package:dir`. */
 export const packagedExecutable = join(desktopDir, 'release/win-unpacked/MyNote.exe');
 
@@ -24,6 +25,8 @@ export interface LaunchOptions {
   packaged?: boolean;
   /** Extra environment variables, e.g. `MYNOTE_E2E_FAIL_SAVES`. */
   env?: Record<string, string>;
+  /** Extra command-line arguments, e.g. a `mynote://` link. */
+  args?: string[];
 }
 
 /** Launches the built app with a temporary profile and hidden windows. */
@@ -39,8 +42,16 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
 
   const app = await electron.launch(
     options.packaged
-      ? { executablePath: packagedExecutable, args: [`--user-data-dir=${userDataDir}`], env }
-      : { args: [mainEntry, `--user-data-dir=${userDataDir}`], cwd: desktopDir, env },
+      ? {
+          executablePath: packagedExecutable,
+          args: [`--user-data-dir=${userDataDir}`, ...(options.args ?? [])],
+          env,
+        }
+      : {
+          args: [mainEntry, `--user-data-dir=${userDataDir}`, ...(options.args ?? [])],
+          cwd: desktopDir,
+          env,
+        },
   );
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');

@@ -4,9 +4,52 @@ import type { BridgeResult, OperationName } from '../shared/bridge';
 
 const empty = z.object({}).strict();
 const id = z.uuid();
+const position = z
+  .object({ before: id.optional(), after: id.optional() })
+  .strict()
+  .refine((p) => p.before === undefined || p.after === undefined, 'before or after, not both');
+const title = z.string().max(10_000);
+const icon = z.string().min(1).max(64);
 
 /** Largest recovery document accepted, as JSON (a 10,000-block page is a few megabytes). */
 export const MAX_RECOVERY_BYTES = 64 * 1024 * 1024;
+
+const MAX_HISTORY = 50;
+const MAX_TABS = 100;
+const view = z
+  .object({
+    main: id,
+    peek: id.optional(),
+    scroll: z
+      .object({
+        main: z.number().nonnegative().max(1e9),
+        peek: z.number().nonnegative().max(1e9).optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+/** The tab session saved to `ui-state.json` (§9.2). */
+export const tabSessionSchema = z
+  .object({
+    tabs: z
+      .array(
+        z
+          .object({
+            id,
+            back: z.array(view).max(MAX_HISTORY),
+            current: view,
+            forward: z.array(view).max(MAX_HISTORY),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_TABS),
+    activeTabId: id,
+    peekWidth: z.number().int().min(200).max(4000),
+  })
+  .strict();
 
 /** Payload schema of every operation. The main process validates before forwarding (§4.1). */
 const payloadSchemas: { [K in OperationName]: z.ZodType } = {
@@ -14,6 +57,37 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'workspace.info': empty,
   'blocks.loadTree': z.object({ rootId: id }).strict(),
   'blocks.applyChanges': applyChangesRequestSchema,
+  'blocks.move': z
+    .object({
+      id,
+      parentId: id,
+      position: position.optional(),
+      sortKey: z.string().min(1).max(1_024).optional(),
+    })
+    .strict(),
+  'blocks.trash': z.object({ id }).strict(),
+  'blocks.restore': z.object({ id }).strict(),
+  'blocks.turnIntoPage': z.object({ id, rootId: id }).strict(),
+  'blocks.resolve': z.object({ ids: z.array(id).max(10_000) }).strict(),
+  'blocks.locate': z.object({ id }).strict(),
+  'pages.children': z.object({ parentId: id }).strict(),
+  'pages.all': empty,
+  'pages.create': z
+    .object({
+      id: id.optional(),
+      parentId: id,
+      position: position.optional(),
+      title: title.optional(),
+    })
+    .strict(),
+  'pages.update': z
+    .object({ id, title: title.optional(), icon: icon.nullable().optional() })
+    .strict(),
+  'pages.duplicate': z.object({ id }).strict(),
+  'pages.path': z.object({ id }).strict(),
+  'pages.backlinks': z.object({ id }).strict(),
+  'trash.list': empty,
+  'trash.purge': z.object({ ids: z.array(id).max(10_000).optional() }).strict(),
   'recovery.save': z
     .object({
       pageId: id,
@@ -23,6 +97,10 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
     .strict(),
   'recovery.list': empty,
   'recovery.discard': z.object({ pageId: id }).strict(),
+  'uiState.load': z.object({ workspaceId: id }).strict(),
+  'uiState.save': z.object({ workspaceId: id, session: tabSessionSchema }).strict(),
+  'clipboard.copyBlockLink': z.object({ blockId: id }).strict(),
+  'deepLinks.ready': empty,
 };
 
 export type ValidRequest = { op: OperationName; payload: unknown };

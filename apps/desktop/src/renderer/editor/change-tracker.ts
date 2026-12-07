@@ -75,6 +75,29 @@ export class ChangeTracker {
     return changes.length > 0;
   }
 
+  /** `id → sort_key` of the saved blocks, for placing store patches (§8.5). */
+  get savedKeys(): ReadonlyMap<string, string> {
+    return this.sortKeys;
+  }
+
+  /** A row the store wrote itself (a patch): it is saved as it is, nothing to send. */
+  adopt(row: BlockRow): void {
+    this.sortKeys.set(row.id, row.sortKey);
+    this.contents.set(row.id, row.content);
+    this.dirty.delete(row.id);
+    this.deleted.delete(row.id);
+  }
+
+  /** Blocks a patch took out of the editor: the store already knows, nothing to send. */
+  forget(ids: Iterable<string>): void {
+    for (const id of ids) {
+      this.sortKeys.delete(id);
+      this.contents.delete(id);
+      this.dirty.delete(id);
+      this.deleted.delete(id);
+    }
+  }
+
   /** Marks one block for saving (for state BlockNote does not report, such as a toggle opening). */
   markDirty(id: string): void {
     this.deleted.delete(id);

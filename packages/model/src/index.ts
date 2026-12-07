@@ -7,4 +7,5 @@ export * from './rows';
 export * from './ordering';
 export * from './changes';
 export * from './batch';
+export * from './links';
 export { newId } from './uuid';

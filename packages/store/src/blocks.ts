@@ -13,7 +13,7 @@ import {
   type BlockRow,
   type Registry,
 } from '@mynote/model';
-import { and, asc, eq, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import { StoreError } from './errors';
 import { appliedBatches, blockLinks, blocks, meta } from './schema';
 import type { WorkspaceDb } from './workspace';
@@ -91,26 +91,6 @@ export function ensureWorkspaceContent(db: WorkspaceDb, now = Date.now()): Works
     .run();
   db.insert(meta).values({ key: 'root_block_id', value: rootId }).run();
   return { rootId };
-}
-
-export interface PageSummary {
-  id: string;
-  title: string;
-  icon?: string;
-}
-
-/** Live pages directly under a block, in sibling order (the root's are the top-level pages). */
-export function listChildPages(db: WorkspaceDb, parentId: string): PageSummary[] {
-  return db
-    .select({ id: blocks.id, props: blocks.props })
-    .from(blocks)
-    .where(and(eq(blocks.parentId, parentId), eq(blocks.type, 'page'), isNull(blocks.deletedAt)))
-    .orderBy(asc(blocks.sortKey), asc(blocks.id))
-    .all()
-    .map(({ id, props }) => {
-      const p = props as { title: string; icon?: string };
-      return { id, title: p.title, ...(p.icon ? { icon: p.icon } : {}) };
-    });
 }
 
 export interface LoadedTree {

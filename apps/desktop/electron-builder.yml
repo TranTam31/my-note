@@ -34,3 +34,10 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
+
+# mynote:// block links (ARCHITECTURE.md §9.1). Only the installer registers the scheme; the app
+# never calls setAsDefaultProtocolClient, so development runs leave the registry alone.
+protocols:
+  - name: MyNote link
+    schemes:
+      - mynote

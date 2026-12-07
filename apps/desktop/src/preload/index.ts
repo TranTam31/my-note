@@ -3,14 +3,15 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
   BRIDGE_CHANNEL,
+  DEEP_LINK_CHANNEL,
   FLUSH_CHANNEL,
   FLUSHED_CHANNEL,
+  OPERATION_NAMES,
+  type DeepLinkEvent,
   type MyNoteBridge,
-  type OperationName,
 } from '../shared/bridge';
 
-const call = (op: OperationName, payload: unknown = {}) =>
-  ipcRenderer.invoke(BRIDGE_CHANNEL, op, payload);
+const allowed = new Set<string>(OPERATION_NAMES);
 
 let flushHandler: (() => Promise<void>) | null = null;
 ipcRenderer.on(FLUSH_CHANNEL, (_event, token: unknown) => {
@@ -25,16 +26,26 @@ ipcRenderer.on(FLUSH_CHANNEL, (_event, token: unknown) => {
   });
 });
 
+let deepLinkHandler: ((event: DeepLinkEvent) => void) | null = null;
+ipcRenderer.on(DEEP_LINK_CHANNEL, (_event, payload: DeepLinkEvent) => {
+  deepLinkHandler?.(payload);
+});
+
 const bridge: MyNoteBridge = {
-  ping: () => call('ping'),
-  workspaceInfo: () => call('workspace.info'),
-  loadTree: (payload) => call('blocks.loadTree', payload),
-  applyChanges: (payload) => call('blocks.applyChanges', payload),
-  saveRecovery: (payload) => call('recovery.save', payload),
-  listRecovery: () => call('recovery.list'),
-  discardRecovery: (payload) => call('recovery.discard', payload),
+  call: (op, payload) => {
+    if (typeof op !== 'string' || !allowed.has(op)) {
+      return Promise.resolve({
+        ok: false,
+        error: { code: 'invalid-request', message: 'Unknown operation.' },
+      });
+    }
+    return ipcRenderer.invoke(BRIDGE_CHANNEL, op, payload ?? {});
+  },
   onFlushRequest: (handler) => {
     flushHandler = handler;
+  },
+  onDeepLink: (handler) => {
+    deepLinkHandler = handler;
   },
 };
 

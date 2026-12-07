@@ -9,6 +9,15 @@
   --border: rgba(55, 53, 47, 0.1);
   --danger: #d44c47;
   --success: #448361;
+  --text-3: #a5a49f;
+  --border-strong: rgba(55, 53, 47, 0.3);
+  --hover: rgba(55, 53, 47, 0.06);
+  --sidebar-bg: #f9f9f8;
+  --accent: #2383e2;
+  --accent-soft: rgba(35, 131, 226, 0.14);
+  --highlight: rgba(255, 212, 0, 0.3);
+  --notice-bg: #2f2f2f;
+  --notice-text: #ffffff;
   color-scheme: light;
 }
 
@@ -19,6 +28,14 @@
     --text: #e6e6e4;
     --text-2: #9b9a97;
     --border: rgba(255, 255, 255, 0.09);
+    --text-3: #5a5a58;
+    --border-strong: rgba(255, 255, 255, 0.3);
+    --hover: rgba(255, 255, 255, 0.06);
+    --sidebar-bg: #202020;
+    --accent-soft: rgba(35, 131, 226, 0.25);
+    --highlight: rgba(255, 212, 0, 0.22);
+    --notice-bg: #e6e6e4;
+    --notice-text: #191919;
     color-scheme: dark;
   }
 }

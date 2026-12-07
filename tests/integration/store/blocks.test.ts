@@ -43,7 +43,7 @@ describe('workspace content', () => {
     const { ws, dir, pageId } = openTestWorkspace({ check: false });
     expect(checkWorkspace(ws.db, ws.sqlite)).toEqual([]);
     const pages = listChildPages(ws.db, ws.rootId);
-    expect(pages).toEqual([{ id: pageId, title: STARTER_PAGE_TITLE }]);
+    expect(pages).toEqual([{ id: pageId, title: STARTER_PAGE_TITLE, hasChildren: false }]);
     expect(getRow(ws, ws.rootId)).toMatchObject({ type: 'workspace', parent_id: null });
     ws.close();
 

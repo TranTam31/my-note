@@ -1,5 +1,5 @@
-// Page and workspace root (§6.3, §6.5). The page's editor half comes in P3; until then a page is
-// only ever an editor's root, never a block inside one.
+// Page and workspace root (§6.3, §6.5). A page is an editor's root, and a link block (placement
+// only) inside the editor of the block that holds it.
 import { z } from 'zod';
 import type { BlockTypeDefinition } from '../registry';
 
@@ -32,6 +32,13 @@ export const page: BlockTypeDefinition<PageProps, null> = {
   loadChildrenWithParent: false,
   isPage: true,
   placementOnly: true,
+  // Inside a hosting editor a page is a link with no props (§7.3): its title and icon come from
+  // the store, so the host can never write a stale title. Only its placement is saved.
+  editor: {
+    editorType: 'page',
+    encode: () => ({ props: { title: '' }, content: null }),
+    decode: () => ({ props: {}, content: undefined }),
+  },
 };
 
 export const workspace: BlockTypeDefinition<Record<string, never>, null> = {

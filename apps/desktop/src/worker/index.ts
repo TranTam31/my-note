@@ -3,11 +3,26 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import {
   applyChanges,
+  createPage,
   databaseInfo,
+  duplicatePage,
+  listAllPages,
+  listBacklinks,
   listChildPages,
+  listTrash,
   loadTree,
+  locateBlock,
+  moveBlock,
   openWorkspace,
+  pagePath,
+  purgeBlocks,
+  purgeExpired,
+  resolveTargets,
+  restoreBlock,
   StoreError,
+  trashBlock,
+  turnIntoPage,
+  updatePage,
   type Workspace,
 } from '@mynote/store';
 import type {
@@ -39,6 +54,14 @@ try {
 } catch (error) {
   openError = toBridgeError(error);
 }
+// Ordinary blocks deleted more than 30 days ago are purged at start (§6.6).
+if (workspace) {
+  try {
+    purgeExpired(workspace.db);
+  } catch (error) {
+    console.error('[worker] purging old deleted blocks failed', error);
+  }
+}
 
 type Handler<K extends WorkerOperationName> = (
   ws: Workspace,
@@ -54,6 +77,24 @@ const handlers: { [K in WorkerOperationName]: Handler<K> } = {
   }),
   'blocks.loadTree': (ws, { rootId }) => loadTree(ws.db, rootId),
   'blocks.applyChanges': (ws, request) => applyChanges(ws.db, request),
+  'blocks.move': (ws, input) => moveBlock(ws.db, input),
+  'blocks.trash': (ws, input) => trashBlock(ws.db, input),
+  'blocks.restore': (ws, input) => restoreBlock(ws.db, input),
+  'blocks.turnIntoPage': (ws, input) => turnIntoPage(ws.db, input),
+  'blocks.resolve': (ws, { ids }) => resolveTargets(ws.db, ids),
+  'blocks.locate': (ws, { id }) => locateBlock(ws.db, id),
+  'pages.children': (ws, { parentId }) => listChildPages(ws.db, parentId),
+  'pages.all': (ws) => listAllPages(ws.db, ws.rootId),
+  'pages.create': (ws, input) => createPage(ws.db, input),
+  'pages.update': (ws, input) => updatePage(ws.db, input),
+  'pages.duplicate': (ws, input) => {
+    const { page, change } = duplicatePage(ws.db, input);
+    return { page, change };
+  },
+  'pages.path': (ws, { id }) => pagePath(ws.db, id),
+  'pages.backlinks': (ws, { id }) => listBacklinks(ws.db, id),
+  'trash.list': (ws) => listTrash(ws.db),
+  'trash.purge': (ws, input) => purgeBlocks(ws.db, input),
 };
 
 function handle(op: WorkerOperationName, payload: unknown): BridgeResult<unknown> {

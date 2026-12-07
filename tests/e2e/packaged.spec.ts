@@ -16,8 +16,10 @@ test('the packaged app opens an encrypted-capable workspace through the worker',
     await expect(status).toHaveAttribute('data-state', 'ready');
     const info = await launched.page.evaluate(async () => {
       const result = await (
-        window as unknown as { mynote: { ping(): Promise<{ ok: boolean; value: unknown }> } }
-      ).mynote.ping();
+        window as unknown as {
+          mynote: { call(op: 'ping', payload: object): Promise<{ ok: boolean; value: unknown }> };
+        }
+      ).mynote.call('ping', {});
       return result;
     });
     expect(info).toMatchObject({
