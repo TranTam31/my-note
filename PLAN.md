@@ -21,7 +21,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 | P2 | Block store core | One page edited and saved per block in the `blocks` table | In progress: all tasks done locally; CI not yet run (P1.11) |
 | P3 | Pages and links | Nested pages, sidebar, trash, side peek, tabs, mentions, backlinks, deep links | In progress: all tasks done locally; CI not yet run (P1.11) |
 | P4 | Editing parity | Notion-like selection, menus, keyboard rules, simple tables, Notion paste | In progress: P4.1–P4.6 done locally; P4.7 needs real Notion samples; manual A14 and A17 open; CI not yet run |
-| P5 | Databases | Database block, Table and List views, records as pages | Not started |
+| P5 | Databases | Database block, Table and List views, records as pages | In progress: all tasks done locally; the clipboard E2E tests need a rerun (system clipboard broken on this machine); CI not yet run |
 | P6 | Media | Local images and files, link previews, bookmarks, embeds | Not started |
 | P7 | Search | Full-text search with Vietnamese rules | Not started |
 | P8 | Import, export, backup | Notion/Markdown/CSV import, native archive, backup and restore | Not started |
@@ -317,11 +317,11 @@ Goal: `/table view` and `/list view` with records as pages (§6.7).
 
 ### Tasks
 
-- [ ] **P5.1 Database block** (model and editor halves); records as page rows under it.
-- [ ] **P5.2 Schema editing**: properties and options with IDs; rename, change type, delete, reorder.
-- [ ] **P5.3 Views**: Table (TanStack Table) and List over the same records; view tabs; toolbar for filters, sorts, grouping and visible properties; widths saved per view.
-- [ ] **P5.4 Query** in the worker with the §6.7 semantics and paging ("Load more").
-- [ ] **P5.5 Records**: open in side peek with properties above the body; new records take group/filter values; delete moves to trash with Restore.
+- [x] **P5.1 Database block** (model and editor halves); records as page rows under it.
+- [x] **P5.2 Schema editing**: properties and options with IDs; rename, change type, delete, reorder.
+- [x] **P5.3 Views**: Table (TanStack Table) and List over the same records; view tabs; toolbar for filters, sorts, grouping and visible properties; widths saved per view.
+- [x] **P5.4 Query** in the worker with the §6.7 semantics and paging ("Load more").
+- [x] **P5.5 Records**: open in side peek with properties above the body; new records take group/filter values; delete moves to trash with Restore.
 
 ### Done when
 
@@ -331,7 +331,54 @@ Goal: `/table view` and `/list view` with records as pages (§6.7).
 
 ### Evidence
 
-_(not started)_
+**2026-12-07, local run.** Same machine as P2–P4: Windows 11, Intel Core i5-1240P, 8 GB RAM, Node 22.16 for tooling, Electron 45.6.1. One new dependency, `@tanstack/react-table` 8.21.3 (MIT), pinned exactly.
+
+These exited 0:
+
+- **`pnpm check`**: lint, Prettier, license check and `tsc -b`.
+- **`pnpm test:unit`**: 15 files, 127 tests. New in `tests/unit/model/database.test.ts` (15):
+  - The default database (Name and Status with its three groups) and the schema checks: one title property, unique IDs, operators that fit their type, grouping by groupable types only, Status options in groups.
+  - Strict writes (numbers, options, multi-select without repeats, real calendar days, an unchecked box and empty text stored as nothing) and lenient reads under another type.
+  - Queries: manual order and paging with "more"; text matching that ignores case and Vietnamese accents; all filters must match and an unfinished filter hides nothing; dates as days and numbers as numbers; empty values last in both directions and options in option order; groups in option order with every option listed and the empty group last; values read under a changed type; new records taking their group's and filters' values.
+  - Schema editing: retyping drops filters and grouping that no longer fit and keeps options for the way back; deleting a property or an option cleans the views; views added, changed and deleted, with per-view column order, visibility and width.
+- **`pnpm test:integration`**: 6 files, 76 tests. New in `tests/integration/store/databases.test.ts` (16), each followed by the workspace check:
+  - Creating a database and records is one row each; records do not load with the hosting page.
+  - Values that do not fit the schema, records outside databases, and ordinary blocks inside a database are refused.
+  - **D5**: a page inside a record inside a database inside a page, with the breadcrumb listing the database.
+  - **D3**: setting Status is one row of the record and leaves its body untouched; the record moves to the new group.
+  - Schema and view changes write only the database block; `updated_at` moves for the schema and not for views.
+  - **D2**: Table → List → Table keeps filters, sorts and grouping. **D4**: a filter hides records and writes nothing; clearing it shows them again.
+  - 120 records page as 50 + 50 + 20.
+  - **Editing a paragraph on the page that hosts a database writes one row, and the database and record rows stay exactly the same.**
+  - A hosting editor can only place the database block (an upsert is refused); delete and undo bring it back with its records.
+  - Record trash and restore; duplicating a database copies its records and their bodies; a cut database comes back with its ID; records of a database purged after 30 days are rescued into the trash.
+- **`pnpm test:e2e`, the 5 new tests in `tests/e2e/databases.spec.ts`**, passed 3 times in a row (`--repeat-each=3`, 15 of 15):
+  - **D1.** `/table` makes a simple table; `/table view` and `/list view` make databases. Typing in the database title and in a new record's title cell (Backspace included) stays in the database. After a restart both databases are back, and the records are not editor blocks.
+  - **A12.** Group by Status; changing Gamma's Status to Done moves it to the Done group, and its body in the side peek is untouched; a "Status is not Done" filter hides it while every record stays live; Table → List → Table keeps the filter and the grouping; a second view (List) shows all three records; clearing the filter brings Gamma back; a restart keeps the groups.
+  - **P5.5.** **+** in the Done group makes a Done record; changing Status in the side peek regroups it in the view; renaming in the peek renames the row; Delete puts the record in the trash and Restore brings it back with its values.
+  - **P5.2.** A Number property added, renamed, filled in (`12,5` reads as 12.5), sorted, then changed to Text with the value kept; a Select property whose option is made from the cell picker; Hide in this view; Delete property (two clicks); a column resized by dragging keeps its new width in the view.
+  - **Load more**: 63 records show 50, then all 63. Duplicate from the block handle copies the database as "Tasks (1)" with all 63 records. **D5** in the app: `/page` in a record opened in the side peek; the new page's breadcrumb lists the page, the database and the record, and the database crumb opens the page at the database.
+- **`pnpm test:e2e:packaged`**: passes.
+- **`pnpm bench`** (not in CI): 1,000 records, two filters (Status is not In progress, title contains "viec"), sorted by a number, first 50 of 167:
+
+  | Workspace | Median / p95 (ms) | Budget (ms) |
+  |---|---|---|
+  | Plain | 3.93 / 8.33 | 30 |
+  | Encrypted | 3.89 / 8.32 | 30 |
+
+Not passing on this machine, and why:
+
+- **`pnpm test:e2e` as a whole: 29 of 35 passed.** The 6 that failed are the tests that use the system clipboard (A05, A06/A07, A08, cut and paste of a page block, A13, `/page` with Copy link to block): every paste came back empty. The Windows clipboard on this machine was failing at the time for any program (`Set-Clipboard` in PowerShell: "Requested Clipboard operation did not succeed"). The same 6 fail the same way on the previous commit (73acead) built in a separate worktree, so they do not come from this change. They must be rerun once the clipboard works, or in CI.
+
+Decisions taken in P5 are in ARCHITECTURE.md (§5.1, §6.7, §7.4, §8.7; changelog 2026-12-07).
+
+Open:
+
+- **Clipboard E2E rerun**, as above.
+- **Not built yet:** dragging records to reorder them or to move them between groups, and Notion-style keyboard moves between cells. Records keep their manual order; cells are edited by clicking.
+- **Visible-window pass.** The database UI has only been driven through hidden windows. Layout, dark-mode colors and popovers near the window edge belong in the P10 manual pass.
+- **Linked views** (one database shown on several pages) stay Next tier (§6.7).
+- **CI** has not run (P1.11).
 
 ---
 

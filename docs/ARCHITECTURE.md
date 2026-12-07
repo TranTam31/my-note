@@ -324,7 +324,7 @@ A lock screen alone protects nothing: anyone who can reach the computer can copy
 | ORM | Drizzle ORM + drizzle-kit | Section 5.2. |
 | Ordering keys | `fractional-indexing` | Section 6.4. |
 | Validation | zod | Block props/content schemas, IPC payloads. |
-| Database views | TanStack Table | Columns, resizing; MyNote owns cell editors. |
+| Database views | TanStack Table v8 (`@tanstack/react-table`; MIT) | Columns and resizing in the Table layout. MyNote owns cell editors; filters, sorts, grouping and paging run in the worker (§6.7). v8 rather than the newer v9: its API is the long-stable one. |
 | Tests | Vitest, Playwright (Electron) | Section 12. |
 | Packaging | electron-builder | Registers the `mynote://` protocol at install time only. |
 
@@ -466,6 +466,19 @@ Sibling order uses string keys from the `fractional-indexing` library: `generate
   - Multi-select filters are "contains" / "does not contain"; select and status sort and group in option order.
   - An unfinished filter hides nothing.
 - New records get the values of the group and filters they were created under.
+
+Decided in P5 (2026-12-07):
+
+- **Property types**: `title` (exactly one per database; the value is the record's own `title` prop, so renaming a record is renaming a page), `text`, `number`, `select`, `multiSelect`, `status`, `date`, `checkbox`, `url`. Values in `props.values`: text and URL as strings, numbers, an option ID (select, status), a list of option IDs (multi-select), `YYYY-MM-DD`, and `true` for a checked box. Empty values are not stored.
+- **Schema changes write one row** (the database block). Record values are never rewritten: they are read under the property's current type, leniently (an option ID reads as its name under Text, a numeric string as a number under Number; anything else reads as empty). Options are kept when a property changes to a type without options, so changing back restores the values. A schema change drops the filters that no longer apply to the new type, and the grouping when the new type cannot be grouped. Deleting an option drops filters that name it.
+- **Writes are checked strictly** against the schema: unknown properties, options that do not exist, invalid days and non-finite numbers are refused.
+- **Views**: `columns` gives each view its own property order, visibility and widths; properties a view does not list show at its end. `title` and `properties` are content props (`updated_at` moves); views, filters, sorts and widths are settings. The database block's props are checked as a whole: one title property, unique IDs, columns, filters, sorts and grouping that name existing properties, operators valid for their type, grouping by select, status or checkbox only, every Status option in a group.
+- **Filter operators**: text, title and URL: contains, does not contain, is, is not, is empty, is not empty. Number: = ≠ > ≥ < ≤, empty, not empty. Select and status: is, is not, empty, not empty. Multi-select: contains, does not contain, empty, not empty. Date: is, before, after, on or before, on or after, empty, not empty. Checkbox: is.
+- **Sorting and groups**: text compares with a Vietnamese collator, case- and accent-insensitive, numbers inside text in numeric order. With no sorts, records keep their manual order (sort key, then ID). Groups follow option order with the empty group last; every option is listed even with no records, so a record can be added to an empty group; checkbox groups are Unchecked, then Checked.
+- **Paging**: one query returns the total, the group counts and the first `limit` records (50 by default, at most 10,000). **Load more** raises the limit by 50 and asks again from the start, so the view never shows a stale mix after a change.
+- **Where the code lives**: schema, values, query and schema-editing helpers are pure functions in `packages/model/src/database/`; the worker runs `queryRecords` over the live records it loads; the renderer edits the schema with the same helpers and sends the whole `properties` and `views` lists in one write.
+- **A record** opens in the side peek (or a tab) as a page, with its properties above the body. The breadcrumb lists the database between the page and the record; it opens the page at the database.
+- **The database block in the editor** is deleted, cut, copied and duplicated like a page block: placement only, moved or copied by ID in the worker (`pages.duplicate` copies the database with its records and their bodies; `blocks.move` with `revive` brings back a cut one). Deleting it is an ordinary soft delete that undo reverses; it is not listed in the trash. When it is purged after 30 days (§6.6), its records are pages under a deleted block, so they move to the page above and into the trash rather than being lost.
 - **Linked views (Next tier)** become a separate block type `database_view` with `props: { databaseId, viewId }`, so one database can be shown on many pages. The design already allows it because records hang off the database, not off the page.
 
 ### 6.8 Timestamps
@@ -687,7 +700,7 @@ Note the page block carries **no props in the editor**: the title is read from t
 | Type | Editor content | Behavior |
 |---|---|---|
 | `page` | none | Shows icon and title; click opens, Shift+click opens in side peek. `/page` creates a subpage at the caret and opens it. Deleting it trashes the page (with a Restore notice); undo restores. Cut and paste moves the page (same ID); copy and paste copies it. Duplicate copies the page and its subtree with new IDs ("Title (1)"). **Turn into → Page** makes a block a page with the same ID; its text becomes the title and its children become the body. |
-| `database` | none | Renders the Table or List view for its records (section 6.7) with view tabs, toolbar (filter, sort, group, properties) and property cell editors. Records are **not** BlockNote children; the view queries them from the store. `/table view` and `/list view` insert one. |
+| `database` | none | Renders the Table or List view for its records (section 6.7) with view tabs, toolbar (filter, sort, group, properties) and property cell editors. Records are **not** BlockNote children; the view queries them from the store. `/table view` and `/list view` insert one. Not selectable in BlockNote (`meta.selectable: false`), so ProseMirror leaves events inside the view alone; the view is marked as an input island (`data-mynote-island`), so block selection and MyNote's clipboard handlers ignore its inputs and menus. |
 | `bookmark` | none | URL card with stored title, description, provider and snapshot image; ↻ refetches on demand. |
 | `embed` | none | YouTube only: stored thumbnail and title; **Play** opens the player in an isolated window with no app bridge. |
 | `image`, `file` | none | Stored as assets (`assetId`); files offer **Save a copy…** and **Show in folder**. Replace BlockNote's URL-based defaults. |
@@ -792,9 +805,11 @@ Undo and redo stay inside BlockNote (ProseMirror history). An undo produces ordi
 | Trash / restore page | 1 |
 | Duplicate page | 1 per copied block (the live subtree, subpages included); mentions inside the copy that point into the copy are remapped to the new IDs; the copy goes right after the original as `Title (n)`, n being the first number no sibling uses |
 | Turn into → Page | 1 (same ID and place; the plain text, trimmed, becomes the title; mentions in it are not kept) |
+| Create database (`/table view`, `/list view`) | 1 |
 | Add record | 1 |
 | Set record value | 1 |
-| Change database schema or view | 1 (the database block) |
+| Change database schema or view | 1 (the database block; record values are read under the new schema, not rewritten) |
+| Duplicate database | 1 per copied block (the database, its records and their bodies), as for a page |
 | Paste N blocks | N (new IDs; links inside the paste remapped), saved from the editor. Each page in the paste adds 1 row per copied block for a copy, or 1 for a cut (the page moves with its ID). |
 
 ---
@@ -1041,6 +1056,12 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
   - Pages that end up where pages may not go move out in the same undo step (§6.5).
   - The fallback block's props (§7.4).
   - The Notion parser's mapping and the sample capture (§11.1).
+- 2026-12-07: P5 databases:
+  - Property types, value shapes and the rule that schema changes write one row and values are read under the new type (§6.7).
+  - Filter operators, Vietnamese collation, groups listing every option, paging by a growing limit (§6.7).
+  - Database blocks travel by ID like page blocks; deleting one is an ordinary soft delete, and its records are rescued to the trash when it is purged (§6.7).
+  - The database block is not selectable in BlockNote and is an input island (§7.4).
+  - TanStack Table v8 (§5.1).
 - 2026-12-07: P1.6 spike results: `rekey` works in WAL mode; the online backup API refuses an encrypted source, so backups use `VACUUM INTO` (§11.4); Drizzle versions settled (§15.4). The renderer uses system fonts, since BlockNote's bundled Inter has no Vietnamese glyphs.
 
 ---

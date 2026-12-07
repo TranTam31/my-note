@@ -11,7 +11,7 @@ apps/desktop/        Electron app (electron-vite)
   src/worker/        data worker: owns the SQLite connection
   src/shared/        types shared by renderer, preload, main and worker
   src/renderer/      React + BlockNote
-packages/model/      block registry core (no React, no SQLite)
+packages/model/      block registry core, database schema and query (no React, no SQLite)
 packages/store/      Drizzle schema, migrations, workspace open/lock (no React, no Electron)
 packages/import/     importers: Notion clipboard parser, sample sanitizer (no React, no Electron)
 tests/unit|integration|e2e
@@ -80,4 +80,7 @@ A change is done when `pnpm check` and all three test layers pass. CI runs the s
 - **ProseMirror packages.** `prosemirror-state` and `prosemirror-model` are pinned to the exact versions BlockNote resolves to, so there is one copy of each. Upgrade them together with BlockNote. Inside `editor.transact(...)`, never read `editor.prosemirrorState` or call `exec`/`canExec` (BlockNote throws); nested `transact` calls share one transaction, so they are one undo step.
 - **Clipboard in E2E.** Ctrl+C and Ctrl+V work in hidden windows, and MyNote's custom format survives the round trip. Notion's formats cannot be put on the system clipboard from outside, so tests dispatch a synthetic `paste` event carrying a `DataTransfer`. The clipboard persists between tests: always copy before pasting.
 - **Seeding pages in tests.** Sort keys must be valid fractional keys (`keysBetween`, or literals such as `a0`, `a1`); `b0` is not one, and saves of that page fail in the renderer.
+- **Databases.** Schema, values, the view query and the schema-editing helpers are pure functions in `packages/model/src/database/` (unit-tested). Store operations are in `packages/store/src/databases.ts`, and the tree helpers they share with pages in `packages/store/src/tree.ts`. A database block is placement only, like a page block: it is copied, cut and duplicated by ID in the worker. Records are pages under it with `props.values`; they never load into the hosting editor. Schema changes never rewrite record values, which are read under the current type.
+- **Input islands.** A database view lives inside the editor. Its block is `meta.selectable: false`, so ProseMirror ignores events inside it, and it carries `data-mynote-island`. Any new container-level listener in the editor must skip events where `inIsland(event.target)` (`src/renderer/editor/islands.ts`), or typing in a cell reaches block selection.
+- **Clipboard tests all failing at once.** If every copy/paste E2E test gets an empty paste, check the Windows clipboard itself (`Get-Clipboard` in PowerShell). When the system clipboard is unusable, those tests fail through no fault of the code.
 - **Notion samples.** `tests/fixtures/notion/` holds hand-written samples. In a development build, `/capture` in the slash menu saves the next paste, sanitized, to `<profile>/clipboard-samples/`.
