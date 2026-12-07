@@ -5,7 +5,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 ## How to use this file
 
 - **Quality bar.** MyNote is meant to be published as open source, so every task is held to release quality (§1 goal 8): tests that pass, migrations that keep data, security boundaries kept, license-compatible dependencies. No throwaway code on the main branch.
-- Phases run in order: P1 → P9. P10–P12 come after the first release; P11 and P12 start with research, and their tasks are written once the research is done.
+- Phases run in order: P1 → P10. P11–P13 come after the first release; P12 and P13 start with research, and their tasks are written once the research is done.
 - A phase starts when the previous one is done, unless a task says otherwise.
 - Each task is a checkbox. Tick it only when its code is merged and its tests pass.
 - A phase is **done** when every task is ticked, every check under **Done when** passes, and its **Evidence** is filled in.
@@ -25,24 +25,25 @@ The order of work, what "done" means for each phase, and progress. The design it
 | P6 | Media | Local images and files, link previews, bookmarks, embeds | Not started |
 | P7 | Search | Full-text search with Vietnamese rules | Not started |
 | P8 | Import, export, backup | Notion/Markdown/CSV import, native archive, backup and restore | Not started |
-| P9 | Release validation | All acceptance scenarios, manual Windows checks, budgets, installer | Not started |
-| P10 | Journal | Days with real dates, topics, timeline and topic views, Notion journal conversion | Not started |
-| P11 | AI access (research first) | Read tools, read-only MCP server, then in-app chat | Not started |
-| P12 | User-defined blocks (research first) | Declarative block definitions and sandboxed widgets | Not started |
+| P9 | Password lock | Optional encryption on disk, password screen, change password, recovery key, automatic lock | Not started |
+| P10 | Release validation | All acceptance scenarios, manual Windows checks, budgets, installer | Not started |
+| P11 | Journal | Days with real dates, topics, timeline and topic views, Notion journal conversion | Not started |
+| P12 | AI access (research first) | Read tools, read-only MCP server, then in-app chat | Not started |
+| P13 | User-defined blocks (research first) | Declarative block definitions and sandboxed widgets | Not started |
 
 ## Decisions to settle before a phase starts
 
 | Question (§15) | Settle before |
 |---|---|
-| Drizzle and drizzle-kit versions with `node:sqlite`; migrator at app start | During P1 (task P1.6) |
+| Encrypting SQLite driver in Electron; Drizzle and drizzle-kit versions; migrator at app start | During P1 (task P1.6) |
 | Toggle open/closed state: per block or per device | P2 |
 | Purge window for soft-deleted ordinary blocks (30 days proposed) | P3 |
 | Simple table storage: whole grid in one block, or rows as child blocks | P4 |
 | Whether the Notion connector import can supply per-block `created_time` | P8 |
 | Web version: whether and how (§15.6) | After the first release |
 | License for MyNote itself (§15.10) | Before the repository is made public |
-| AI model for in-app chat; whether semantic search is needed (§15.7, §15.8) | P11 |
-| Trust model for user-defined blocks (§15.9) | P12 |
+| AI model for in-app chat; whether semantic search is needed (§15.7, §15.8) | P12 |
+| Trust model for user-defined blocks (§15.9) | P13 |
 
 ---
 
@@ -57,13 +58,15 @@ Goal: a desktop app that opens an editor offline, with the data worker, Drizzle 
 - [ ] **P1.3 Test-friendly windows.** When `MYNOTE_HIDDEN_WINDOW=1` (ignored in packaged builds), windows open off-screen, transparent, outside the taskbar and without taking focus, with background throttling off so the page still counts as visible.
 - [ ] **P1.4 Editor.** BlockNote core, react and mantine at one exact version (no `xl-*` packages). Render an editor with the default schema. Bundle fonts and UI assets; nothing is fetched at startup.
 - [ ] **P1.5 Preload bridge and data worker.** `worker_threads` worker started by the main process. Typed request/response channel (request ID, operation name, payload, result or typed error). Preload exposes named operations only; the main process validates each payload with zod before forwarding. A `ping` operation proves the round trip.
-- [ ] **P1.6 Drizzle spike (gate).** Install `drizzle-orm` and `drizzle-kit` at exact versions. Confirm in the Electron runtime:
-  - the official `drizzle-orm/node-sqlite` driver opens a database;
+- [ ] **P1.6 Database driver and Drizzle spike (gate).** Install `better-sqlite3-multiple-ciphers`, `drizzle-orm` and `drizzle-kit` at exact versions (§5.1, §4.3). Confirm in the packaged Electron runtime:
+  - the driver loads (Node-API prebuild or electron-builder rebuild) and Drizzle's `better-sqlite3` driver opens a database through it;
+  - FTS5 is available; WAL, `VACUUM INTO` and the online backup work on an encrypted database;
+  - `key`/`rekey` encrypt a plain database, change the key and decrypt it again;
   - `schema.ts` with the `meta` table generates a SQL migration;
   - the migrator applies migrations at worker start;
   - a hand-written custom migration containing a multi-statement trigger is applied intact.
-  Record versions and results in Evidence. If any of these fails, switch to the `better-sqlite3` driver with an Electron rebuild, record why, and update §5.
-- [ ] **P1.7 Workspace folder.** Default workspace under the app's user data folder (`workspace/`), overridable in `settings.json`. A lock file prevents a second process from writing it; read-only connections from other processes are allowed (§4.1). SQLite pragmas: WAL, `synchronous = FULL`, foreign keys on, busy timeout.
+  Record versions and results in Evidence. If the encrypting driver fails, stop and revisit §4.3 with the user before P2; do not fall back to a lock screen without encryption.
+- [ ] **P1.7 Workspace folder.** Default workspace under the app's user data folder (`workspace/`), overridable in `settings.json`. A lock file prevents a second process from writing it; read-only connections from other processes are allowed (§4.1). SQLite pragmas: WAL, `synchronous = FULL`, foreign keys on, busy timeout. Opening takes an optional key, so P9 adds the lock without changing how the store opens a workspace.
 - [ ] **P1.8 Scripts.** `dev`, `dev:web` (renderer only), `typecheck`, `test:unit`, `test:integration`, `test:e2e`, `build`, `package:win`.
 - [ ] **P1.9 Test harness.** Vitest projects `unit` and `integration` (integration tests use temp folders). Playwright launching the built app with a temporary `--user-data-dir`, hidden windows on by default, a helper to mock native dialogs. One smoke test: the window opens, the editor accepts text, the worker answers `ping`.
 - [ ] **P1.10 Project guide.** `CLAUDE.md` with how to run, build and test, where test and dev workspaces live, commit rules, and known traps as they are found.
@@ -268,17 +271,41 @@ _(not started)_
 
 ---
 
-## P9 — Release validation
+## P9 — Password lock
+
+Goal: on a shared computer, nobody can read the notes without the password, whether through the app, the database file or a backup (§4.3).
+
+### Tasks
+
+- [ ] **P9.1 Keys.** Data key; scrypt or Argon2id wrapping key with stored salt and parameters; wrapped data key; recovery key wrapping the same data key. Unit tests for wrap, unwrap, wrong password, changed parameters.
+- [ ] **P9.2 Turn on, change, turn off.** Encrypt the database (`rekey`) and assets with progress and verification before anything is removed; change password by re-wrapping; turn off with password and warning; recovery key shown once and confirmed.
+- [ ] **P9.3 Password screen and locking.** Password screen at start with the list of known workspaces; automatic lock after idle time, on sleep and session lock, and Ctrl+L; locking flushes saves, closes the database, drops the key and clears renderer state; unlocking restores tabs; growing delay after wrong passwords.
+- [ ] **P9.4 Encrypted assets and backups.** Asset files encrypted with AES-256-GCM and keyed-hash names; the asset protocol decrypts while serving; backups and exports of a locked workspace stay encrypted.
+
+### Done when
+
+- With the lock on, the database file, asset files and backups are unreadable without the password (checked by opening them with a plain SQLite build and by searching the bytes for known text).
+- Changing the password is instant and the old password no longer opens the workspace; the recovery key opens it.
+- Locking during typing loses nothing; after locking, no note text remains in renderer memory snapshots taken by the test.
+- Turning the lock off restores a plain workspace identical in content.
+
+### Evidence
+
+_(not started)_
+
+---
+
+## P10 — Release validation
 
 Goal: a packaged app ready for daily use on a copy of real data.
 
 ### Tasks
 
-- [ ] **P9.1** All acceptance scenarios A01–A18 (§3.6): automated results plus the manual Windows checklist (real clipboard from Notion, Excel and Word; Telex/VNI; mouse drag and drop; deep links from outside the app).
-- [ ] **P9.2** Performance budgets (§12.2) on the synthetic fixtures, recorded with hardware, startup, page-open and typing timings and memory.
-- [ ] **P9.3** Offline operation, failed saves, interrupted import, backup restore and reopening after forced termination: no acknowledged save lost.
-- [ ] **P9.4** Windows installer: protocol registration, license notices (BlockNote MPL-2.0 and others) generated from the dependency tree, reopening the packaged app. The license check passes on the final dependency tree.
-- [ ] **P9.5** README: install, workspace location, backup and restore, import limits, how to read the data without the app.
+- [ ] **P10.1** All acceptance scenarios A01–A19 (§3.6): automated results plus the manual Windows checklist (real clipboard from Notion, Excel and Word; Telex/VNI; mouse drag and drop; deep links from outside the app).
+- [ ] **P10.2** Performance budgets (§12.2) on the synthetic fixtures, recorded with hardware, startup, page-open and typing timings and memory.
+- [ ] **P10.3** Offline operation, failed saves, interrupted import, backup restore and reopening after forced termination: no acknowledged save lost.
+- [ ] **P10.4** Windows installer: protocol registration, license notices (BlockNote MPL-2.0 and others) generated from the dependency tree, reopening the packaged app. The license check passes on the final dependency tree.
+- [ ] **P10.5** README: install, workspace location, backup and restore, import limits, how to read the data without the app.
 
 ### Done when
 
@@ -290,17 +317,17 @@ _(not started)_
 
 ---
 
-## P10 — Journal
+## P11 — Journal
 
 Goal: daily writing with real dates and topics, readable by date and by topic, without rebuilding the month/week structure by hand (§14.3).
 
 ### Tasks
 
-- [ ] **P10.1 Reusable pieces.** A typed date field on a block, a "label column + children" layout, a topic list scoped to an ancestor, a date-grouped view, a create-from-template action. Built for the Journal, but kept generic (§14.3, §14.5).
-- [ ] **P10.2 Journal, week page and `journalDay`.** Registry entries (model and editor halves), containment, Today (button and Ctrl+J).
-- [ ] **P10.3 Topics.** Topic list on the Journal; `#` picker and handle menu listing only that Journal's topics; worker validation; rename and recolor.
-- [ ] **P10.4 Views.** Timeline and by-topic views; single-day editor rooted at a `journalDay`; month calendar and year heatmap if time allows.
-- [ ] **P10.5 Conversion.** Command that turns Notion-style week tables into `journalDay` blocks and entries, with a review list for uncertain dates.
+- [ ] **P11.1 Reusable pieces.** A typed date field on a block, a "label column + children" layout, a topic list scoped to an ancestor, a date-grouped view, a create-from-template action. Built for the Journal, but kept generic (§14.3, §14.5).
+- [ ] **P11.2 Journal, week page and `journalDay`.** Registry entries (model and editor halves), containment, Today (button and Ctrl+J).
+- [ ] **P11.3 Topics.** Topic list on the Journal; `#` picker and handle menu listing only that Journal's topics; worker validation; rename and recolor.
+- [ ] **P11.4 Views.** Timeline and by-topic views; single-day editor rooted at a `journalDay`; month calendar and year heatmap if time allows.
+- [ ] **P11.5 Conversion.** Command that turns Notion-style week tables into `journalDay` blocks and entries, with a review list for uncertain dates.
 
 ### Done when
 
@@ -312,24 +339,24 @@ _(not started)_
 
 ---
 
-## P11 — AI access (research first)
+## P12 — AI access (research first)
 
-Goal: an AI agent answers questions about the notes in few steps, through tools shared by an MCP server and an in-app chat (§14.4). Tasks below are an outline; they are rewritten after R11.
+Goal: an AI agent answers questions about the notes in few steps, through tools shared by an MCP server and an in-app chat (§14.4). Tasks below are an outline; they are rewritten after R12.
 
 ### Research
 
-- [ ] **R11** On a copy of real data: tool shapes and token budgets, Vietnamese keyword recall with FTS, whether semantic search is needed, MCP specification and client support, cloud versus local model for the in-app chat. Record the findings and decisions in ARCHITECTURE.md §14.4 and §15.
+- [ ] **R12** On a copy of real data: tool shapes and token budgets, Vietnamese keyword recall with FTS, whether semantic search is needed, MCP specification and client support, cloud versus local model for the in-app chat. Record the findings and decisions in ARCHITECTURE.md §14.4 and §15.
 
 ### Tasks (outline)
 
-- [ ] **P11.1 Read API.** `search`, `timeline`, `day`/`week`, `read` (Markdown with block anchors), `outline` in `packages/store`; `aiExcluded` respected everywhere.
-- [ ] **P11.2 `mynote-mcp`.** Read-only MCP server over stdio using the read API.
-- [ ] **P11.3 In-app chat.** Chat panel with page context, citations that open blocks, consent before sending content to a cloud model.
-- [ ] **P11.4 Semantic search** (only if R11 shows it is needed). Rebuildable `block_embeddings`, local model, hybrid ranking.
+- [ ] **P12.1 Read API.** `search`, `timeline`, `day`/`week`, `read` (Markdown with block anchors), `outline` in `packages/store`; `aiExcluded` respected everywhere.
+- [ ] **P12.2 `mynote-mcp`.** Read-only MCP server over stdio using the read API.
+- [ ] **P12.3 In-app chat.** Chat panel with page context, citations that open blocks, consent before sending content to a cloud model.
+- [ ] **P12.4 Semantic search** (only if R12 shows it is needed). Rebuildable `block_embeddings`, local model, hybrid ranking.
 
 ### Done when
 
-- To be defined after R11.
+- To be defined after R12.
 
 ### Evidence
 
@@ -337,24 +364,24 @@ _(not started)_
 
 ---
 
-## P12 — User-defined blocks (research first)
+## P13 — User-defined blocks (research first)
 
-Goal: users, or an AI from their description, add block types while the app runs, without changing the source (§14.5). Tasks below are an outline; they are rewritten after R12.
+Goal: users, or an AI from their description, add block types while the app runs, without changing the source (§14.5). Tasks below are an outline; they are rewritten after R13.
 
 ### Research
 
-- [ ] **R12** Iframe sandboxing in Electron (sandbox attribute, CSP, dedicated protocol), the message API, the permission prompt, definition versioning, and how generated code is shown before it runs. Decide which levels of §14.5 to offer. Record the findings in ARCHITECTURE.md §14.5 and §15.
+- [ ] **R13** Iframe sandboxing in Electron (sandbox attribute, CSP, dedicated protocol), the message API, the permission prompt, definition versioning, and how generated code is shown before it runs. Decide which levels of §14.5 to offer. Record the findings in ARCHITECTURE.md §14.5 and §15.
 
 ### Tasks (outline)
 
-- [ ] **P12.1 Generic `custom` block and `blockDefinition`.** Storage and registry entries (§14.5).
-- [ ] **P12.2 Declarative definitions.** Built on the reusable pieces from P10.1.
-- [ ] **P12.3 Sandboxed widgets.** Iframe without network, narrow message API, user-approved permissions.
-- [ ] **P12.4 Create from a description.** AI drafts a definition, the app previews it, the user approves it.
+- [ ] **P13.1 Generic `custom` block and `blockDefinition`.** Storage and registry entries (§14.5).
+- [ ] **P13.2 Declarative definitions.** Built on the reusable pieces from P11.1.
+- [ ] **P13.3 Sandboxed widgets.** Iframe without network, narrow message API, user-approved permissions.
+- [ ] **P13.4 Create from a description.** AI drafts a definition, the app previews it, the user approves it.
 
 ### Done when
 
-- To be defined after R12.
+- To be defined after R13.
 
 ### Evidence
 

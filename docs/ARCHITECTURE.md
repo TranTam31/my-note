@@ -55,6 +55,9 @@ This document is the single source of design decisions. Sections 1–3 say what 
 **Simple tables**
 - Rich text and mentions in cells, multi-line cells, insert/delete/duplicate rows and columns, header row and column, column widths, rectangular paste from spreadsheets, web tables and Notion.
 
+**Privacy on a shared computer**
+- Optional password lock: the workspace is encrypted on disk and the app asks for the password at start; automatic lock after idle time, on sleep and with Ctrl+L (section 4.3).
+
 **Pages and links**
 - Pages nest inside pages and inside toggles. A page is a block: it can be dragged, cut, pasted, duplicated and deleted like any block.
 - Sidebar page tree, full-page view and side peek, breadcrumbs, restored reading position.
@@ -181,6 +184,7 @@ These are the release checks (automated where possible, manual on Windows otherw
 - **A16** Pasting hundreds of blocks reports missing data, stores assets locally, and survives reload and a crash once saved.
 - **A17** Real Ctrl+C in Notion → Ctrl+V in MyNote on Windows: record the formats received and whether the event is trusted.
 - **A18** Open three tabs (one with a side peek), type in each, switch with Ctrl+Tab, restart: every tab returns with its page, side peek, scroll position and back/forward history, and no edit is lost. Trashing a page open in an inactive tab shows the notice when that tab is opened.
+- **A19** Turn the password lock on, type, wait for the idle lock: the password screen shows, nothing typed is lost, and the database file, assets and a backup cannot be read without the password; change the password, then open with the recovery key; turn the lock off and the content is unchanged (§4.3).
 
 ### 3.7 To verify before encoding as rules
 
@@ -201,7 +205,7 @@ Real Windows clipboard between apps; Telex/VNI composition; dragging several blo
 │        │ starts                                               │
 │        ▼                                                      │
 │ Data worker (worker_threads)                                  │
-│  - owns the SQLite connection (Drizzle + node:sqlite)         │
+│  - owns the SQLite connection (Drizzle; encrypted if locked)  │
 │  - block store, search, import, export, backup                │
 │        ▲ request / response (structured clone)                │
 │        │                                                      │
@@ -246,6 +250,35 @@ Rules:
 - The renderer imports only types from `packages/store`.
 - These boundaries are checked by lint rules, not by convention.
 
+
+### 4.3 Data protection: password lock and encryption
+
+A lock screen alone protects nothing: anyone who can reach the computer can copy `mynote.sqlite` and read it with any SQLite tool, or edit the app to skip the screen. So the password lock **encrypts the data on disk**, and the password is what decrypts it.
+
+**Off by default; when turned on:**
+- The database is encrypted with **SQLite3 Multiple Ciphers** (through `better-sqlite3-multiple-ciphers`, section 5.1). The full-text index lives inside the same encrypted file, so search keeps working.
+- Asset files are encrypted with the same data key (authenticated encryption, AES-256-GCM); the asset protocol decrypts while serving. File names become a keyed hash of the content, so identical files are still stored once without exposing their plain hash.
+- Backups and exports made while locked are encrypted too.
+- The app starts on a **password screen**. Without the right password nothing can be read, by the app or by anyone else.
+
+**Keys.** A random **data key** encrypts the data. The password never encrypts data directly: it is stretched with a slow key-derivation function (scrypt or Argon2id) into a **wrapping key** that encrypts the data key. The workspace stores only the salt, the KDF parameters and the wrapped data key; never the password.
+- **Turn on**: create a data key, encrypt the database (`rekey`) and the assets once, with a progress bar; nothing is deleted until the encrypted copy is verified.
+- **Change password**: re-wrap the data key with the new password. Instant; the data is not re-encrypted.
+- **Turn off**: after the password and a warning, decrypt the database and assets back to plain files.
+- **Recovery key**: shown once when the lock is turned on (to print or store elsewhere), and the user must confirm it was kept. It wraps the same data key. Without the password and the recovery key the data is lost; the app says so plainly.
+
+**Locking.**
+- Automatic lock after a chosen idle time (default 10 minutes), when the computer sleeps or the session is locked, and with **Lock now** (Ctrl+L).
+- Locking flushes the save queues, closes the database, and drops the data key from memory in the worker and the main process; editors and caches in the renderer are cleared, and the window shows the password screen. Unlocking reopens the tabs as they were (section 9.2).
+- Repeated wrong passwords add a growing delay.
+- Optional later: unlock with Windows Hello, by keeping the data key wrapped by the operating system (DPAPI) next to the password-wrapped copy.
+
+**Several people on one computer.** No user accounts inside one workspace. Each person uses their own workspace folder with its own password; the password screen lists known workspaces, and another workspace folder can be opened from there. Separate Windows accounts give the same separation without any setting. Sharing pages between people is collaboration, out of scope (section 1).
+
+**Effect on other parts.**
+- Other processes cannot read a locked workspace (4.1): the read-only MCP server (14.4) must ask the running, unlocked app, or is unavailable while locked.
+- Encryption is per workspace and transparent to the block store: no table or query changes.
+
 ---
 
 ## 5. Technology choices
@@ -254,11 +287,11 @@ Rules:
 
 | Area | Choice | Notes |
 |---|---|---|
-| Shell | Electron (current stable) | Bundles a Node version with `node:sqlite`. |
+| Shell | Electron (current stable) | Native modules use Node-API prebuilds where available, otherwise electron-builder rebuilds them. |
 | Build | electron-vite, pnpm workspaces | |
 | UI | React 19, TypeScript, CSS Modules | |
 | Editor | BlockNote (`@blocknote/core`, `@blocknote/react`, `@blocknote/mantine`), exact version pinned | MPL-2.0. Do not use `@blocknote/xl-*` packages (GPL/commercial). Patch with `pnpm patch` only when the extension API cannot express a behavior; every patch documented with a regression test. |
-| Database | SQLite via Node's built-in `node:sqlite` | WAL, FTS5 and online backup available; no native module to rebuild for Electron. |
+| Database | SQLite through `better-sqlite3-multiple-ciphers` (SQLite3 Multiple Ciphers; MIT) | Chosen because the password lock needs encryption (4.3) and Node's built-in `node:sqlite` has none. The same driver opens plain and encrypted workspaces. WAL, FTS5, `VACUUM INTO` and key/rekey are confirmed in the Electron build at bootstrap (P1.6). |
 | ORM | Drizzle ORM + drizzle-kit | Section 5.2. |
 | Ordering keys | `fractional-indexing` | Section 6.4. |
 | Validation | zod | Block props/content schemas, IPC payloads. |
@@ -274,22 +307,22 @@ The goal is a schema file that is easy to read, without giving up speed or SQLit
 |---|---|---|---|
 | Schema readable as a file | `schema.ts` (TypeScript) | `schema.prisma` (own language) | SQL migration files only |
 | Migrations | drizzle-kit generates plain SQL files you can read and edit; custom SQL migrations supported | Generated SQL migrations | Hand-written |
-| SQLite driver in Electron | Official `drizzle-orm/node-sqlite` driver: no native module | Requires a driver adapter; SQLite goes through `@prisma/adapter-better-sqlite3` (native module, must be rebuilt for Electron) or libSQL | `node:sqlite` directly |
+| SQLite driver in Electron | `drizzle-orm/better-sqlite3` over `better-sqlite3-multiple-ciphers` (a drop-in fork of better-sqlite3) | Requires a driver adapter; SQLite goes through `@prisma/adapter-better-sqlite3` (native module, must be rebuilt for Electron) or libSQL | The driver directly |
 | FTS5 virtual tables, triggers | Not in the schema DSL; hand-written custom migration | Not expressible in the schema; raw SQL | Yes |
 | Recursive CTE (load a page tree) | `sql` template inside Drizzle | `$queryRaw`; TypedSQL is not supported with the better-sqlite3 adapter | Yes |
 | Runtime overhead | Thin query builder over prepared statements | Larger client and query compiler layer | None |
 | Extra build step | None at runtime | `prisma generate` | None |
 
-**Decision: Drizzle.** It gives the readable schema file (and drizzle-kit's SQL migrations and Studio for browsing data) with the least runtime cost, and it runs on `node:sqlite`, so nothing native has to be rebuilt for Electron. Prisma would add a code generator, a native SQLite driver, and still require raw SQL for the queries that matter most here.
+**Decision: Drizzle.** It gives the readable schema file (and drizzle-kit's SQL migrations and Studio for browsing data) with the least runtime cost, and its better-sqlite3 driver works with the encrypting fork of better-sqlite3 (4.3). Prisma would add a code generator, a native SQLite driver, and still require raw SQL for the queries that matter most here.
 
 **How it is used:**
 - `packages/store/src/schema.ts` defines every ordinary table (section 6.10 shows it).
 - drizzle-kit generates migrations into `packages/store/migrations/`. FTS5 tables and triggers go into a **custom** migration written by hand (drizzle-kit cannot model virtual tables). Each statement inside a trigger body must stay intact, so trigger migrations use explicit statement breakpoints and are covered by a migration test.
 - Hot paths (applying block changes, loading a page) use prepared statements; the recursive page load is a `sql` template.
 
-**Performance gate (phase P2 in PLAN.md):** benchmark three operations with Drizzle and with raw `node:sqlite` prepared statements on the same data: apply one block update, load a 2,000-block page, list 1,000 pages. If Drizzle is slower than raw by more than 1.5× *and* the result misses the budget in section 12.2, that path switches to raw SQL; the schema file stays.
+**Performance gate (phase P2 in PLAN.md):** benchmark three operations with Drizzle and with raw prepared statements on the same data, unencrypted and encrypted: apply one block update, load a 2,000-block page, list 1,000 pages. If Drizzle is slower than raw by more than 1.5× *and* the result misses the budget in section 12.2, that path switches to raw SQL; the schema file stays.
 
-**To confirm at bootstrap:** the exact Drizzle and drizzle-kit versions with `node:sqlite` support (kit support arrived during the 1.0 beta series), and running migrations at app start through Drizzle's migrator for this driver. If either is a blocker, fall back to the `better-sqlite3` driver with an Electron rebuild.
+**To confirm at bootstrap (P1.6):** `better-sqlite3-multiple-ciphers` loads in the Electron build (prebuild or rebuild); FTS5 is compiled in; WAL, `VACUUM INTO` and the online backup work on an encrypted database; `key`/`rekey` turn encryption on, change it and turn it off; the encryption overhead on the P2 benchmarks; exact Drizzle and drizzle-kit versions and running migrations at app start with this driver. If the encrypting driver is a blocker, stop and revisit 4.3 before P2: the lock is not shipped as a screen without encryption.
 
 ---
 
@@ -425,6 +458,7 @@ Sibling order uses string keys from the `fractional-indexing` library: `generate
 - The media type comes from the file's first bytes, never from its name. Files over 100 MB are refused.
 - Served only through `mynote-asset://asset/<assetId>`; the ID is looked up, so a URL can never name a path. Non-images are served as `application/octet-stream` with `nosniff` and a restrictive CSP. MyNote never opens or runs a stored file itself.
 - On open, leftovers in the staging folder are removed and missing files are reported.
+- With the password lock on, files are encrypted and named by a keyed hash (4.3).
 
 **`import_runs`** and **`import_origins`** (`import_run_id`, `source_system`, `source_id`, `local_id`)
 - Record where imported blocks came from. Each import is a new copy; importing twice never overwrites. A future merge mode can use these to update earlier imports.
@@ -800,6 +834,7 @@ A ZIP with `manifest.json` (format, version, counts, SHA-256 of every file), `bl
 
 - **Back up now**: `VACUUM INTO` a new folder while the workspace stays open, copy assets verified by hash, write `backup.json` (with checksums) last.
 - **Restore**: verify checksums and SQLite's integrity check, copy into a new folder, open it once (migrating if older), and offer to switch to it. The current workspace is never replaced.
+- A backup of a locked workspace stays encrypted and opens with the same password or recovery key (4.3).
 
 ---
 
@@ -831,7 +866,7 @@ Synthetic fixtures: 100 pages / 10,000 blocks, one 10,000-block page, one 1,000-
 
 ## 13. Order of work
 
-The work is split into phases P1–P12 (bootstrap, block store core, pages and links, editing parity, databases, media, search, import/export/backup, release validation, then the Journal, AI access and user-defined blocks). The phases, their tasks, completion criteria and progress are tracked in [PLAN.md](../PLAN.md), not here.
+The work is split into phases P1–P13 (bootstrap, block store core, pages and links, editing parity, databases, media, search, import/export/backup, password lock, release validation, then the Journal, AI access and user-defined blocks). The phases, their tasks, completion criteria and progress are tracked in [PLAN.md](../PLAN.md), not here.
 
 ---
 
@@ -923,7 +958,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 1. Simple tables: keep the whole grid in the table block's `content` (current choice, matches BlockNote's single table block) or store rows as child blocks like Notion? Revisit if row-level links are needed.
 2. Toggle open/closed state: persist per block (a UI-state prop that does not bump `updated_at`) or keep it per device?
 3. Purge window for soft-deleted ordinary blocks (30 days proposed).
-4. Exact Drizzle / drizzle-kit versions with `node:sqlite` support, and migrator behavior at app start (5.2).
+4. Exact Drizzle / drizzle-kit versions with the `better-sqlite3` driver over `better-sqlite3-multiple-ciphers`, and migrator behavior at app start (5.2).
 5. Whether the Notion connector import can supply per-block `created_time` (6.8).
 6. Web version: whether MyNote should also run on the web, and what that changes (storage, sync, accounts, hosting). Not designed yet; discussed after the first release.
 7. AI model for the in-app chat: cloud, local, or the user's choice (14.4).
@@ -940,6 +975,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-11-30: Added `applied_batches` so resent change batches are applied once (§6.9, §6.10).
 - 2026-11-30: Added tabs: a tab holds a view (main page + optional side peek) with its own history; only the active tab has editors, which keeps one page in at most one editor; tab state lives in `ui-state.json`, not in the workspace (§2.1, §8.3, §8.5, §9.2, A18).
 - 2026-11-30: Stated the open-source vision and quality bar (goal 8). Editors are rooted at any block (`blocks.loadTree(rootId)`, `ApplyChangesRequest.rootId`), with the one-editor rule per subtree. Only one process writes a workspace; others may read it read-only. `packages/store` has no Electron imports and exposes a read API. Registry entries gain `markdown()`. Pages gain `aiExcluded`. Added future work for the Journal (§14.3), AI access (§14.4) and user-defined blocks (§14.5), and open questions 6–10.
+- 2026-11-30: Added the optional password lock with on-disk encryption, a wrapped data key, a recovery key and automatic locking (§4.3, §2.1). The SQLite driver changes from `node:sqlite` (no encryption) to `better-sqlite3-multiple-ciphers` with Drizzle's better-sqlite3 driver (§5.1, §5.2). One workspace per person instead of user accounts.
 
 ---
 
@@ -947,6 +983,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 
 - Notion engineering: [The data model behind Notion's flexibility](https://www.notion.com/blog/data-model-behind-notion), [Sharding Postgres at Notion](https://notion.com/blog/sharding-postgres-at-notion), [How we sped up Notion in the browser with WASM SQLite](https://www.notion.com/blog/how-we-sped-up-notion-in-the-browser-with-wasm-sqlite), [Creating the Notion API](https://www.notion.com/blog/creating-the-notion-api)
 - Notion help: [Writing and editing basics](https://www.notion.com/help/writing-and-editing-basics), [Export your content](https://www.notion.com/help/export-your-content); API reference: [Block](https://developers.notion.com/reference/block), [View](https://developers.notion.com/reference/view)
+- Encryption: [better-sqlite3-multiple-ciphers](https://github.com/m4heshd/better-sqlite3-multiple-ciphers), [SQLite3 Multiple Ciphers](https://utelle.github.io/SQLite3MultipleCiphers/)
 - Notion custom blocks: [Overview](https://developers.notion.com/custom-blocks/overview), [Security](https://developers.notion.com/custom-blocks/guides/security)
 - BlockNote: [Custom blocks](https://www.blocknotejs.org/docs/custom-schemas/custom-blocks), [Custom inline content](https://www.blocknotejs.org/docs/custom-schemas/custom-inline-content), [Editor events (`onChange`, `getChanges`)](https://www.blocknotejs.org/docs/reference/editor/events), [Paste handling](https://www.blocknotejs.org/docs/reference/editor/paste-handling), [Cursor and selections](https://www.blocknotejs.org/docs/reference/editor/cursor-selections), [License](https://github.com/TypeCellOS/BlockNote/blob/main/LICENSE.txt)
 - Drizzle: [Drizzle with node:sqlite](https://orm.drizzle.team/docs/connect-node-sqlite), [Get started with SQLite](https://orm.drizzle.team/docs/get-started-sqlite), [Releases](https://github.com/drizzle-team/drizzle-orm/releases)
