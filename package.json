@@ -19,6 +19,8 @@
     "check:licenses": "node scripts/check-licenses.mjs",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
+    "bench": "vitest run --project bench",
+    "bench:e2e": "pnpm build && cross-env MYNOTE_E2E_PERF=1 playwright test perf",
     "test:e2e": "pnpm build && playwright test",
     "db:generate": "pnpm --filter @mynote/store db:generate",
     "test:e2e:packaged": "pnpm --filter @mynote/desktop package:dir && cross-env MYNOTE_E2E_PACKAGED=1 playwright test packaged",

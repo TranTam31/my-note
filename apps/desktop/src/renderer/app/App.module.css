@@ -32,3 +32,24 @@
 .error {
   color: var(--danger);
 }
+
+.spacer {
+  flex: 1;
+}
+
+.title {
+  margin: 0 54px 16px;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

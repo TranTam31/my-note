@@ -1,0 +1,248 @@
+// Store benchmarks and the Drizzle gate (PLAN.md P2.14, ARCHITECTURE.md §5.2, §12.2).
+// Run with `pnpm bench`; not part of CI. Prints a table to record in PLAN.md.
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { cpus, totalmem } from 'node:os';
+import { dirname, join } from 'node:path';
+import { blockTypes, buildTree, foldForSearch } from '@mynote/model';
+import {
+  applyChanges,
+  canonicalJson,
+  listChildPages,
+  loadTree,
+  openWorkspace,
+  type Workspace,
+} from '@mynote/store';
+import { describe, expect, it } from 'vitest';
+import { fillPage, insertPages } from '../helpers/fixtures';
+import { makeTempDir, STORE_MIGRATIONS } from '../helpers/temp-dir';
+
+interface Timing {
+  median: number;
+  p95: number;
+}
+
+function measure(fn: () => void, runs: number): Timing {
+  for (let i = 0; i < Math.min(5, runs); i += 1) fn(); // warm up caches and statement plans
+  const times: number[] = [];
+  for (let i = 0; i < runs; i += 1) {
+    const start = performance.now();
+    fn();
+    times.push(performance.now() - start);
+  }
+  times.sort((a, b) => a - b);
+  return { median: times[Math.floor(runs / 2)]!, p95: times[Math.floor(runs * 0.95)]! };
+}
+
+interface Fixture {
+  ws: Workspace;
+  page2k: string;
+  page10k: string;
+  /** A paragraph on the 2,000-block page, edited by the apply benchmark. */
+  target: { id: string; parentId: string; sortKey: string };
+  cleanup(): void;
+}
+
+function makeFixture(key: Buffer | undefined): Fixture {
+  const { dir, cleanup } = makeTempDir('mynote-bench-');
+  const ws = openWorkspace({ dir, create: true, migrationsFolder: STORE_MIGRATIONS, key });
+  const pages = listChildPages(ws.db, ws.rootId);
+  const page2k = pages[0]!.id;
+  insertPages(ws, ws.rootId, 1_000);
+  const page10k = listChildPages(ws.db, ws.rootId)[1]!.id;
+  fillPage(ws, page2k, 2_000);
+  fillPage(ws, page10k, 10_000);
+  const row = ws.sqlite
+    .prepare<[string], { id: string; parent_id: string; sort_key: string }>(
+      "SELECT id, parent_id, sort_key FROM blocks WHERE parent_id = ? AND type = 'paragraph' LIMIT 1",
+    )
+    .get(page2k)!;
+  return {
+    ws,
+    page2k,
+    page10k,
+    target: { id: row.id, parentId: row.parent_id, sortKey: row.sort_key },
+    cleanup: () => {
+      ws.close();
+      cleanup();
+    },
+  };
+}
+
+// ---- Raw prepared-statement versions of the same work, for the comparison ----
+
+function rawStatements(ws: Workspace) {
+  const db = ws.sqlite;
+  return {
+    getBatch: db.prepare('SELECT request_hash, result FROM applied_batches WHERE batch_id = ?'),
+    getBlock: db.prepare(
+      'SELECT id, type, parent_id, sort_key, content, props, updated_at, deleted_at FROM blocks WHERE id = ?',
+    ),
+    getParentId: db.prepare('SELECT parent_id FROM blocks WHERE id = ?'),
+    update: db.prepare(
+      `UPDATE blocks SET type = ?, parent_id = ?, sort_key = ?, content = ?, props = ?, text = ?, search_text = ?,
+       updated_at = ?, deleted_at = NULL WHERE id = ?`,
+    ),
+    deleteLinks: db.prepare('DELETE FROM block_links WHERE source_id = ?'),
+    insertBatch: db.prepare(
+      'INSERT INTO applied_batches (batch_id, request_hash, result, applied_at) VALUES (?, ?, ?, ?)',
+    ),
+    pruneBatches: db.prepare('DELETE FROM applied_batches WHERE applied_at < ?'),
+    tree: db.prepare(`
+      WITH RECURSIVE tree AS (
+        SELECT b.id, b.type, b.parent_id, b.sort_key, b.content, b.props, 0 AS depth
+        FROM blocks b WHERE b.parent_id = ? AND b.deleted_at IS NULL
+        UNION ALL
+        SELECT c.id, c.type, c.parent_id, c.sort_key, c.content, c.props, t.depth + 1
+        FROM blocks c JOIN tree t ON c.parent_id = t.id
+        WHERE c.deleted_at IS NULL AND t.type NOT IN ('page', 'workspace') AND t.depth < 10000
+      )
+      SELECT id, type, parent_id, sort_key, content, props FROM tree`),
+    pages: db.prepare(
+      `SELECT id, props FROM blocks WHERE parent_id = ? AND type = 'page' AND deleted_at IS NULL
+       ORDER BY sort_key, id`,
+    ),
+  };
+}
+
+/** The statements applyChanges runs for one changed paragraph, with the same validation work. */
+function rawApplyOne(
+  ws: Workspace,
+  s: ReturnType<typeof rawStatements>,
+  rootId: string,
+  change: {
+    id: string;
+    parentId: string;
+    sortKey: string;
+    text: string;
+  },
+) {
+  const definition = blockTypes.get('paragraph')!;
+  const content = definition.content!.parse([{ type: 'text', text: change.text, styles: {} }]);
+  const props = definition.props.parse({});
+  const batchId = randomUUID();
+  const now = Date.now();
+  ws.sqlite
+    .transaction(() => {
+      s.getBatch.get(batchId);
+      s.getBlock.get(rootId);
+      const existing = s.getBlock.get(change.id) as {
+        content: string;
+        props: string;
+        updated_at: number;
+      };
+      s.getBlock.get(change.parentId);
+      s.getParentId.get(change.parentId);
+      const changed = canonicalJson(JSON.parse(existing.content)) !== canonicalJson(content);
+      const text = definition.text({ props, content });
+      s.update.run(
+        'paragraph',
+        change.parentId,
+        change.sortKey,
+        JSON.stringify(content),
+        JSON.stringify(props),
+        text,
+        foldForSearch(text),
+        changed ? now : existing.updated_at,
+        change.id,
+      );
+      s.deleteLinks.run(change.id);
+      s.insertBatch.run(batchId, 'hash', JSON.stringify({ batchId, rowsWritten: 1 }), now);
+      s.pruneBatches.run(now - 7 * 24 * 3600 * 1000);
+    })
+    .immediate();
+}
+
+const results: string[] = [];
+const row = (label: string, drizzle: Timing, raw: Timing | null, budget?: number) => {
+  const ratio = raw ? (drizzle.median / raw.median).toFixed(2) : '–';
+  const fmt = (t: Timing | null) => (t ? `${t.median.toFixed(2)} / ${t.p95.toFixed(2)}` : '–');
+  results.push(`| ${label} | ${fmt(drizzle)} | ${fmt(raw)} | ${ratio}× | ${budget ?? '–'} |`);
+};
+
+/** Written to the ignored `.tmp/` folder and printed, to record in PLAN.md. */
+const REPORT = join(import.meta.dirname, '../../.tmp/bench-store.md');
+
+function writeReport(): void {
+  const table = [
+    `Node ${process.version}, ${cpus()[0]?.model.trim() ?? 'unknown CPU'}, ${Math.round(totalmem() / 2 ** 30)} GB RAM`,
+    '',
+    '| Operation | Drizzle median / p95 (ms) | Raw median / p95 (ms) | Drizzle ÷ raw | Budget (ms) |',
+    '|---|---|---|---|---|',
+    ...results,
+    '',
+  ].join('\n');
+  mkdirSync(dirname(REPORT), { recursive: true });
+  writeFileSync(REPORT, table);
+  process.stdout.write(`\n${table}\n`);
+}
+
+describe.each([
+  ['plain', undefined],
+  ['encrypted', Buffer.alloc(32, 7)],
+] as const)('%s workspace', (label, key) => {
+  it('measures apply, load and list', () => {
+    const fixture = makeFixture(key);
+    try {
+      const { ws, page2k, target } = fixture;
+      const s = rawStatements(ws);
+      let n = 0;
+
+      const apply = measure(() => {
+        n += 1;
+        applyChanges(ws.db, {
+          batchId: randomUUID(),
+          rootId: page2k,
+          changes: [
+            {
+              op: 'upsert',
+              id: target.id,
+              type: 'paragraph',
+              parentId: target.parentId,
+              sortKey: target.sortKey,
+              content: [{ type: 'text', text: `edited ${n}`, styles: {} }],
+              props: {},
+            },
+          ],
+        });
+      }, 300);
+      const applyRaw = measure(() => {
+        n += 1;
+        rawApplyOne(ws, s, page2k, { ...target, text: `edited ${n}` });
+      }, 300);
+      row(`${label}: apply one changed block`, apply, applyRaw, 5);
+
+      const load = measure(() => loadTree(ws.db, page2k), 50);
+      const loadRaw = measure(() => {
+        (s.tree.all(page2k) as { content: string | null; props: string }[]).map((r) => ({
+          ...r,
+          content: r.content === null ? null : (JSON.parse(r.content) as unknown),
+          props: JSON.parse(r.props) as unknown,
+        }));
+      }, 50);
+      row(`${label}: load 2,000-block page (query)`, load, loadRaw);
+      const loadAndBuild = measure(() => buildTree(page2k, loadTree(ws.db, page2k).rows), 50);
+      row(`${label}: load 2,000-block page + tree build`, loadAndBuild, null, 50);
+      expect(loadTree(ws.db, page2k).rows).toHaveLength(2_000);
+
+      const load10k = measure(
+        () => buildTree(fixture.page10k, loadTree(ws.db, fixture.page10k).rows),
+        10,
+      );
+      row(`${label}: load 10,000-block page + tree build`, load10k, null);
+
+      const list = measure(() => listChildPages(ws.db, ws.rootId), 100);
+      const listRaw = measure(() => {
+        (s.pages.all(ws.rootId) as { id: string; props: string }[]).map((r) => ({
+          id: r.id,
+          ...(JSON.parse(r.props) as object),
+        }));
+      }, 100);
+      row(`${label}: list 1,001 page rows`, list, listRaw, 20);
+      expect(listChildPages(ws.db, ws.rootId)).toHaveLength(1_001);
+      writeReport();
+    } finally {
+      fixture.cleanup();
+    }
+  });
+});

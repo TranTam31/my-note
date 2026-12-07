@@ -1,0 +1,22 @@
+.recovery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin: 0 54px 24px;
+  padding: 10px 14px;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.recovery button {
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-subtle);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}

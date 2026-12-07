@@ -1,13 +1,21 @@
 // Data worker: owns the SQLite connection and answers named operations (ARCHITECTURE.md §4.1).
 // SQLite calls are synchronous, so they run here and never block the main process.
 import { parentPort, workerData } from 'node:worker_threads';
-import { databaseInfo, openWorkspace, StoreError, type Workspace } from '@mynote/store';
+import {
+  applyChanges,
+  databaseInfo,
+  listChildPages,
+  loadTree,
+  openWorkspace,
+  StoreError,
+  type Workspace,
+} from '@mynote/store';
 import type {
   BridgeError,
   BridgeResult,
-  OperationName,
   Operations,
   WorkerMessage,
+  WorkerOperationName,
   WorkerRequest,
 } from '../shared/bridge';
 
@@ -32,20 +40,27 @@ try {
   openError = toBridgeError(error);
 }
 
-type Handler<K extends OperationName> = (
+type Handler<K extends WorkerOperationName> = (
   ws: Workspace,
   payload: Operations[K]['payload'],
 ) => Operations[K]['result'];
 
-const handlers: { [K in OperationName]: Handler<K> } = {
+const handlers: { [K in WorkerOperationName]: Handler<K> } = {
   ping: (ws) => ({ workspaceId: ws.workspaceId, database: databaseInfo(ws.sqlite) }),
+  'workspace.info': (ws) => ({
+    workspaceId: ws.workspaceId,
+    rootId: ws.rootId,
+    pages: listChildPages(ws.db, ws.rootId),
+  }),
+  'blocks.loadTree': (ws, { rootId }) => loadTree(ws.db, rootId),
+  'blocks.applyChanges': (ws, request) => applyChanges(ws.db, request),
 };
 
-function handle(op: OperationName, payload: unknown): BridgeResult<unknown> {
+function handle(op: WorkerOperationName, payload: unknown): BridgeResult<unknown> {
   if (!workspace) {
     return { ok: false, error: openError ?? { code: 'internal', message: 'No workspace.' } };
   }
-  const handler = handlers[op] as Handler<OperationName> | undefined;
+  const handler = handlers[op] as Handler<WorkerOperationName> | undefined;
   if (!handler) {
     return { ok: false, error: { code: 'invalid-request', message: `Unknown operation ${op}.` } };
   }
@@ -59,6 +74,9 @@ function handle(op: OperationName, payload: unknown): BridgeResult<unknown> {
 function toBridgeError(error: unknown): BridgeError {
   if (error instanceof StoreError) {
     if (error.cause) console.error(`[worker] ${error.code}`, error.cause);
+    else if (error.code === 'invalid-change' || error.code === 'batch-conflict') {
+      console.error(`[worker] ${error.code}: ${error.message}`);
+    }
     return { code: error.code, message: error.message };
   }
   console.error('[worker]', error);

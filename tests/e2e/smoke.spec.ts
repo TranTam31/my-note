@@ -120,7 +120,20 @@ test('the renderer has no Node access and only named bridge operations', async (
   const probe = await page.evaluate(() => ({
     require: typeof (window as unknown as { require?: unknown }).require,
     process: typeof (window as unknown as { process?: unknown }).process,
-    bridge: Object.keys((window as unknown as { mynote: object }).mynote),
+    bridge: Object.keys((window as unknown as { mynote: object }).mynote).sort(),
   }));
-  expect(probe).toEqual({ require: 'undefined', process: 'undefined', bridge: ['ping'] });
+  expect(probe).toEqual({
+    require: 'undefined',
+    process: 'undefined',
+    bridge: [
+      'applyChanges',
+      'discardRecovery',
+      'listRecovery',
+      'loadTree',
+      'onFlushRequest',
+      'ping',
+      'saveRecovery',
+      'workspaceInfo',
+    ],
+  });
 });

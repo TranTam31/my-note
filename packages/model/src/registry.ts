@@ -1,0 +1,118 @@
+// Model half of every block type (ARCHITECTURE.md §7.2). The worker validates and indexes writes
+// with it; the renderer converts between rows and editor blocks with it.
+import type { z } from 'zod';
+
+/**
+ * What may sit under a block: ordinary blocks; pages too; pages only (the workspace root);
+ * database records (pages); or nothing.
+ */
+export type Containment = 'blocks' | 'pages-and-blocks' | 'pages' | 'records' | 'none';
+
+export interface BlockData<P, C> {
+  props: P;
+  content: C | null;
+}
+
+/**
+ * A block as BlockNote reports it, reduced to what the codecs read. Kept structural so this
+ * package does not depend on BlockNote.
+ */
+export interface EditorBlock {
+  id: string;
+  type: string;
+  props: Record<string, unknown>;
+  content: unknown;
+  children: EditorBlock[];
+}
+
+export interface BlockTypeDefinition<P = unknown, C = unknown> {
+  /** Stored in `blocks.type`. */
+  type: string;
+  /** Format version of `props` and `content`; bumped with an upgrade function when they change. */
+  version: number;
+  props: z.ZodType<P>;
+  /** Null: the block has no inline content and `content` is always null. */
+  content: z.ZodType<C> | null;
+  /** Props whose change bumps `updated_at` (§6.8). Other props are UI state or settings. */
+  contentProps: readonly (keyof P & string)[];
+  text(block: BlockData<P, C>): string;
+  links(block: BlockData<P, C>): string[];
+  markdown(block: BlockData<P, C>, children: string): string;
+  canContain: Containment;
+  /** False for pages and databases: their children load with their own editor, not their parent's. */
+  loadChildrenWithParent: boolean;
+  /** Page-like: has its own body, appears in the sidebar and the trash. */
+  isPage?: boolean;
+  /** Saved from a hosting editor as placement only (§8.3): title, icon and schema have their own operations. */
+  placementOnly?: boolean;
+  /** Editor half, when the type is edited inside BlockNote. */
+  editor?: EditorCodec<P, C>;
+}
+
+/** Converts between a stored row and a BlockNote block of one type. */
+export interface EditorCodec<P, C> {
+  /** BlockNote block type name. */
+  editorType: string;
+  /** For editor types shared by several stored types (heading vs toggle heading). */
+  matches?(block: EditorBlock): boolean;
+  /**
+   * Editor block → stored data. `previous` is the block's last stored content, when known, so
+   * IDs that BlockNote does not keep (table rows, columns and cells) survive a save.
+   */
+  encode(block: EditorBlock, previous: C | null): BlockData<P, C>;
+  /** Stored data → editor `props` and `content` (children are added by the caller). */
+  decode(block: BlockData<P, C>): { props: Record<string, unknown>; content: unknown };
+}
+
+// The registry stores definitions with their own prop and content types, which do not unify.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyBlockTypeDefinition = BlockTypeDefinition<any, any>;
+
+export interface Registry {
+  readonly definitions: readonly AnyBlockTypeDefinition[];
+  get(type: string): AnyBlockTypeDefinition | undefined;
+  /** The stored type for an editor block, or undefined when MyNote cannot save that type. */
+  forEditorBlock(block: EditorBlock): AnyBlockTypeDefinition | undefined;
+  /** Stored types whose children are loaded with their own editor (§8.1). */
+  readonly separateBodyTypes: readonly string[];
+}
+
+export function defineRegistry(definitions: readonly AnyBlockTypeDefinition[]): Registry {
+  const byType = new Map<string, AnyBlockTypeDefinition>();
+  for (const definition of definitions) {
+    if (byType.has(definition.type)) throw new Error(`Duplicate block type ${definition.type}.`);
+    byType.set(definition.type, definition);
+  }
+  const byEditorType = new Map<string, AnyBlockTypeDefinition[]>();
+  for (const definition of definitions) {
+    if (!definition.editor) continue;
+    const list = byEditorType.get(definition.editor.editorType) ?? [];
+    list.push(definition);
+    byEditorType.set(definition.editor.editorType, list);
+  }
+  return {
+    definitions,
+    get: (type) => byType.get(type),
+    forEditorBlock: (block) =>
+      byEditorType.get(block.type)?.find((d) => d.editor?.matches?.(block) ?? true),
+    separateBodyTypes: definitions.filter((d) => !d.loadChildrenWithParent).map((d) => d.type),
+  };
+}
+
+/** Whether a parent of type `parent` may hold a child of type `child` (§6.5, §7.2). */
+export function allowsChild(
+  parent: AnyBlockTypeDefinition,
+  child: AnyBlockTypeDefinition,
+): boolean {
+  switch (parent.canContain) {
+    case 'none':
+      return false;
+    case 'blocks':
+      return !child.isPage && child.type !== 'workspace';
+    case 'pages-and-blocks':
+      return child.type !== 'workspace';
+    case 'pages':
+    case 'records':
+      return child.isPage === true;
+  }
+}

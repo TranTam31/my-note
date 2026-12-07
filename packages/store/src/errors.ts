@@ -11,4 +11,14 @@ export class StoreError extends Error {
 }
 
 export type StoreErrorCode =
-  'workspace-locked' | 'workspace-missing' | 'wrong-key' | 'not-a-workspace' | 'migration-failed';
+  | 'workspace-locked'
+  | 'workspace-missing'
+  | 'wrong-key'
+  | 'not-a-workspace'
+  | 'migration-failed'
+  /** A change batch broke a rule (type, schema, containment, cycle, scope); nothing was written. */
+  | 'invalid-change'
+  /** A batch ID was resent with different changes. */
+  | 'batch-conflict'
+  /** A requested block does not exist or is deleted. */
+  | 'not-found';

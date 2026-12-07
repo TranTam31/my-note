@@ -1,0 +1,223 @@
+import {
+  blockTypes,
+  buildTree,
+  encodeEditorBlock,
+  rowToEditorBlock,
+  UnsupportedBlockError,
+  type BlockRow,
+  type EditorBlock,
+  type TableGrid,
+} from '@mynote/model';
+import { describe, expect, it } from 'vitest';
+
+const text = { textColor: 'default', backgroundColor: 'default', textAlignment: 'left' };
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+/** Every style, a link with styled text inside, and the empty defaults BlockNote reports. */
+const richContent = [
+  { type: 'text', text: 'plain ', styles: {} },
+  {
+    type: 'text',
+    text: 'all styles',
+    styles: {
+      bold: true,
+      italic: true,
+      underline: true,
+      strike: true,
+      code: true,
+      textColor: 'red',
+      backgroundColor: 'yellow',
+    },
+  },
+  {
+    type: 'link',
+    href: 'https://example.com/a?b=c',
+    content: [
+      { type: 'text', text: 'link ', styles: {} },
+      { type: 'text', text: 'bold', styles: { bold: true } },
+    ],
+  },
+  { type: 'text', text: ' Tiếng Việt có dấu', styles: { italic: true } },
+];
+
+function editorBlock(
+  type: string,
+  props: Record<string, unknown>,
+  content: unknown = richContent,
+): EditorBlock {
+  return { id: uuid(1), type, props, content, children: [] };
+}
+
+/** Encodes, validates against the type's schemas, decodes, and compares with the input. */
+function roundTrip(block: EditorBlock, storedType: string, previous: unknown = null) {
+  const encoded = encodeEditorBlock(blockTypes, block, previous);
+  expect(encoded.type).toBe(storedType);
+  const definition = blockTypes.get(storedType)!;
+  expect(definition.props.safeParse(encoded.props).success).toBe(true);
+  if (definition.content) expect(definition.content.safeParse(encoded.content).success).toBe(true);
+  const row: BlockRow = {
+    id: block.id,
+    type: encoded.type,
+    parentId: uuid(0),
+    sortKey: 'a0',
+    content: encoded.content,
+    props: encoded.props,
+  };
+  const decoded = rowToEditorBlock(blockTypes, { row, children: [] });
+  return { encoded, decoded };
+}
+
+describe('text block codecs', () => {
+  const cases: [string, string, Record<string, unknown>][] = [
+    ['paragraph', 'paragraph', { ...text }],
+    [
+      'paragraph',
+      'paragraph',
+      { textColor: 'blue', backgroundColor: 'gray', textAlignment: 'center' },
+    ],
+    ['heading', 'heading', { ...text, level: 2, isToggleable: false }],
+    ['heading', 'toggleHeading', { ...text, level: 3, isToggleable: true }],
+    ['bulletListItem', 'bulletListItem', { ...text }],
+    ['numberedListItem', 'numberedListItem', { ...text, start: 5 }],
+    ['checkListItem', 'checkListItem', { ...text, checked: true }],
+    ['checkListItem', 'checkListItem', { ...text, checked: false }],
+    ['toggleListItem', 'toggleListItem', { ...text }],
+  ];
+  it.each(cases)('%s → %s round-trips with rich text', (editorType, storedType, props) => {
+    const block = editorBlock(editorType, props);
+    const { decoded } = roundTrip(block, storedType);
+    expect(decoded).toEqual(block);
+  });
+
+  it('stores only what differs from the defaults', () => {
+    const { encoded } = roundTrip(editorBlock('paragraph', { ...text }), 'paragraph');
+    expect(encoded.props).toEqual({});
+    const styles = (encoded.content as { styles: object }[])[0]!.styles;
+    expect(styles).toEqual({});
+  });
+
+  it('keeps soft line breaks inside one block', () => {
+    const block = editorBlock('paragraph', { ...text }, [
+      { type: 'text', text: 'line 1\nline 2', styles: {} },
+    ]);
+    const { encoded, decoded } = roundTrip(block, 'paragraph');
+    expect(
+      blockTypes.get('paragraph')!.text({ props: encoded.props, content: encoded.content }),
+    ).toBe('line 1\nline 2');
+    expect(decoded).toEqual(block);
+  });
+
+  it('saves the open state of toggles as UI state, outside the editor props', () => {
+    const block = editorBlock('toggleListItem', { ...text, open: true });
+    const { encoded, decoded } = roundTrip(block, 'toggleListItem');
+    expect(encoded.props).toEqual({ open: true });
+    expect(decoded.props).toEqual(text);
+    expect(blockTypes.get('toggleListItem')!.contentProps).not.toContain('open');
+    expect(blockTypes.get('toggleHeading')!.contentProps).not.toContain('open');
+  });
+
+  it('extracts text, links and Markdown', () => {
+    const definition = blockTypes.get('paragraph')!;
+    const content = [
+      { type: 'text', text: 'see ', styles: {} },
+      { type: 'mention', targetId: uuid(9) },
+      { type: 'text', text: ' and ', styles: { bold: true } },
+      { type: 'link', href: 'https://x.test', content: [{ type: 'text', text: 'x', styles: {} }] },
+    ];
+    expect(definition.text({ props: {}, content })).toBe('see  and x');
+    expect(definition.links({ props: {}, content })).toEqual([uuid(9)]);
+    expect(definition.markdown({ props: {}, content }, '')).toBe(
+      `see [[${uuid(9)}]] **and** [x](https://x.test)`,
+    );
+    expect(
+      blockTypes.get('checkListItem')!.markdown({ props: { checked: true }, content: [] }, ''),
+    ).toBe('- [x] ');
+  });
+
+  it('refuses editor types MyNote does not store', () => {
+    expect(() => encodeEditorBlock(blockTypes, editorBlock('video', {}), null)).toThrow(
+      UnsupportedBlockError,
+    );
+  });
+});
+
+describe('table codec', () => {
+  const editorTable = {
+    type: 'tableContent',
+    columnWidths: [120, undefined, 80],
+    headerRows: 1,
+    headerCols: 1,
+    rows: [0, 1].map((r) => ({
+      cells: [0, 1, 2].map((c) => ({
+        type: 'tableCell',
+        props: {
+          backgroundColor: r === 1 && c === 2 ? 'green' : 'default',
+          textColor: 'default',
+          textAlignment: c === 1 ? 'right' : 'left',
+        },
+        content:
+          r === 0 && c === 0 ? richContent : [{ type: 'text', text: `r${r}c${c}`, styles: {} }],
+      })),
+    })),
+  };
+
+  it('round-trips widths, header flags, cell props and rich cells, and assigns IDs', () => {
+    const block = editorBlock('table', { textColor: 'default' }, editorTable);
+    const { encoded, decoded } = roundTrip(block, 'table');
+    const grid = encoded.content as TableGrid;
+    expect(grid.columns.map((c) => c.width)).toEqual([120, undefined, 80]);
+    expect(grid.headerRows).toBe(1);
+    expect(grid.headerCols).toBe(1);
+    const ids = [
+      ...grid.columns.map((c) => c.id),
+      ...grid.rows.flatMap((r) => [r.id, ...r.cells.map((c) => c.id)]),
+    ];
+    expect(new Set(ids).size).toBe(3 + 2 + 6);
+    expect(decoded).toEqual(block);
+  });
+
+  it('keeps row, column and cell IDs across saves', () => {
+    const block = editorBlock('table', { textColor: 'default' }, editorTable);
+    const first = encodeEditorBlock(blockTypes, block, null).content as TableGrid;
+    const edited = structuredClone(editorTable);
+    edited.rows[1]!.cells[1]!.content = [{ type: 'text', text: 'changed', styles: {} }];
+    edited.rows.push({ cells: edited.rows[1]!.cells });
+    const second = encodeEditorBlock(blockTypes, { ...block, content: edited }, first)
+      .content as TableGrid;
+    expect(second.columns.map((c) => c.id)).toEqual(first.columns.map((c) => c.id));
+    expect(second.rows.slice(0, 2).map((r) => r.id)).toEqual(first.rows.map((r) => r.id));
+    expect(second.rows[1]!.cells.map((c) => c.id)).toEqual(first.rows[1]!.cells.map((c) => c.id));
+    expect(first.rows.map((r) => r.id)).not.toContain(second.rows[2]!.id);
+  });
+
+  it('refuses duplicate IDs in a stored grid', () => {
+    const cell = { id: uuid(3), content: [] };
+    const grid = { columns: [{ id: uuid(1) }], rows: [{ id: uuid(2), cells: [cell, cell] }] };
+    expect(blockTypes.get('table')!.content!.safeParse(grid).success).toBe(false);
+  });
+});
+
+describe('tree', () => {
+  it('rebuilds nested children from rows in sibling order', () => {
+    const root = uuid(0);
+    const row = (n: number, parent: number, sortKey: string): BlockRow => ({
+      id: uuid(n),
+      type: 'paragraph',
+      parentId: uuid(parent),
+      sortKey,
+      content: [{ type: 'text', text: `b${n}`, styles: {} }],
+      props: {},
+    });
+    const rows = [
+      row(3, 1, 'a1'),
+      row(1, 0, 'a1'),
+      row(2, 0, 'a0'),
+      row(4, 1, 'a0'),
+      row(5, 4, 'a0'),
+    ];
+    const blocks = buildTree(root, rows).map((node) => rowToEditorBlock(blockTypes, node));
+    expect(blocks.map((b) => b.id)).toEqual([uuid(2), uuid(1)]);
+    expect(blocks[1]!.children.map((b) => b.id)).toEqual([uuid(4), uuid(3)]);
+    expect(blocks[1]!.children[0]!.children.map((b) => b.id)).toEqual([uuid(5)]);
+  });
+});

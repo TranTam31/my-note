@@ -1,0 +1,77 @@
+// BlockNote inline content ⇄ stored rich text.
+import type { Inline, TextInline, TextStyles } from '../inline';
+
+const FLAG_STYLES = ['bold', 'italic', 'underline', 'strike', 'code'] as const;
+const COLOR_STYLES = ['textColor', 'backgroundColor'] as const;
+
+interface EditorStyledText {
+  type: 'text';
+  text: string;
+  styles: Record<string, unknown>;
+}
+
+export class UnsupportedContentError extends Error {}
+
+function encodeStyles(styles: Record<string, unknown> | undefined): TextStyles {
+  const out: Record<string, unknown> = {};
+  for (const key of FLAG_STYLES) if (styles?.[key] === true) out[key] = true;
+  for (const key of COLOR_STYLES) {
+    const value = styles?.[key];
+    if (typeof value === 'string' && value !== 'default') out[key] = value;
+  }
+  return out as TextStyles;
+}
+
+function encodeText(item: EditorStyledText): TextInline {
+  return { type: 'text', text: item.text, styles: encodeStyles(item.styles) };
+}
+
+/** Editor inline content → stored rich text. */
+export function encodeInline(content: unknown): Inline[] {
+  if (content === undefined || content === null) return [];
+  if (typeof content === 'string') return [{ type: 'text', text: content, styles: {} }];
+  if (!Array.isArray(content)) throw new UnsupportedContentError('Inline content is not a list.');
+  return content.map((item: unknown): Inline => {
+    const node = item as { type?: unknown } & Record<string, unknown>;
+    switch (node.type) {
+      case 'text':
+        return encodeText(node as unknown as EditorStyledText);
+      case 'link': {
+        const raw = node.content;
+        const parts = typeof raw === 'string' ? [{ type: 'text', text: raw, styles: {} }] : raw;
+        return {
+          type: 'link',
+          href: String(node.href),
+          content: (parts as EditorStyledText[]).map(encodeText),
+        };
+      }
+      case 'mention':
+        return {
+          type: 'mention',
+          targetId: String((node.props as { targetId: unknown }).targetId),
+        };
+      default:
+        throw new UnsupportedContentError(`Unsupported inline content ${String(node.type)}.`);
+    }
+  });
+}
+
+function decodeText(item: TextInline): EditorStyledText {
+  return { type: 'text', text: item.text, styles: { ...item.styles } };
+}
+
+/** Stored rich text → editor inline content. */
+export function decodeInline(content: readonly Inline[]): unknown[] {
+  return content.map((item) => {
+    switch (item.type) {
+      case 'text':
+        return decodeText(item);
+      case 'link':
+        return { type: 'link', href: item.href, content: item.content.map(decodeText) };
+      case 'mention':
+        return { type: 'mention', props: { targetId: item.targetId } };
+      case 'webMention':
+        return { type: 'webMention', props: { ...item } };
+    }
+  });
+}

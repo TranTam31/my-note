@@ -1,7 +1,9 @@
 import { join } from 'node:path';
 import { app, dialog, type BrowserWindow } from 'electron';
+import { requestFlush } from './flush';
 import { registerBridge } from './ipc';
 import { applyUserDataOverride, migrationsFolder, readSettings, workspaceDir } from './paths';
+import { RecoveryStore } from './recovery';
 import { blockedRequests, installSecurity } from './security';
 import { createUrlPolicy } from './url-policy';
 import { createMainWindow } from './window';
@@ -20,6 +22,18 @@ const policy = createUrlPolicy({ rendererDir, devServerUrl, packaged: app.isPack
 let mainWindow: BrowserWindow | null = null;
 let host: WorkerHost | null = null;
 let shutdownDone = false;
+/** The window's pending edits were saved (or written to a recovery file); it may close. */
+let windowFlushed = false;
+let flushing: Promise<void> | null = null;
+
+/** Flushes the main window once, however many close and quit events ask for it. */
+function flushWindow(): Promise<void> {
+  if (windowFlushed || !mainWindow) return Promise.resolve();
+  flushing ??= requestFlush(mainWindow).finally(() => {
+    windowFlushed = true;
+  });
+  return flushing;
+}
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -32,16 +46,21 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('window-all-closed', () => app.quit());
 
-  // Close the workspace (flushing SQLite and releasing the lock) before the process ends.
+  // Save pending edits, then close the workspace (flushing SQLite and releasing the lock), before
+  // the process ends. Playwright's close and the last window closing both come through here.
+  let quitting = false;
   app.on('before-quit', (event) => {
-    if (shutdownDone || !host) return;
+    if (shutdownDone) return;
     event.preventDefault();
-    const closing = host;
-    host = null;
-    void closing.shutdown().finally(() => {
-      shutdownDone = true;
-      app.quit();
-    });
+    if (quitting) return;
+    quitting = true;
+    void flushWindow()
+      .then(() => host?.shutdown())
+      .finally(() => {
+        host = null;
+        shutdownDone = true;
+        app.quit();
+      });
   });
 
   app
@@ -61,13 +80,27 @@ function start(): void {
     workspaceDir: workspaceDir(settings),
     migrationsFolder: migrationsFolder(),
   });
-  registerBridge(host, policy);
-  mainWindow = createMainWindow({
+  registerBridge({
+    host,
+    policy,
+    recovery: new RecoveryStore(join(app.getPath('userData'), 'recovery')),
+    failSaves: !app.isPackaged && process.env.MYNOTE_E2E_FAIL_SAVES === '1',
+  });
+  const window = createMainWindow({
     preload: join(here, '../preload/index.cjs'),
     rendererDir,
     devServerUrl,
   });
-  mainWindow.on('closed', () => {
+  mainWindow = window;
+  // The close waits until the renderer has saved what is pending (§8.3).
+  window.on('close', (event) => {
+    if (windowFlushed) return;
+    event.preventDefault();
+    void flushWindow().then(() => {
+      if (!window.isDestroyed()) window.close();
+    });
+  });
+  window.on('closed', () => {
     mainWindow = null;
   });
 }

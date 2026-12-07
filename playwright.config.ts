@@ -5,8 +5,11 @@ export default defineConfig({
   testDir: 'tests/e2e',
   testMatch: '**/*.spec.ts',
   // The packaged-runtime check shows a window (packaged builds ignore hidden mode), so it runs
-  // only through `pnpm test:e2e:packaged`.
-  testIgnore: process.env.MYNOTE_E2E_PACKAGED === '1' ? [] : ['**/packaged.spec.ts'],
+  // only through `pnpm test:e2e:packaged`. The typing benchmark runs only through `pnpm bench:e2e`.
+  testIgnore: [
+    ...(process.env.MYNOTE_E2E_PACKAGED === '1' ? [] : ['**/packaged.spec.ts']),
+    ...(process.env.MYNOTE_E2E_PERF === '1' ? [] : ['**/perf.spec.ts']),
+  ],
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

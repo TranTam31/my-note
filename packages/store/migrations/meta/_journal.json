@@ -8,6 +8,20 @@
       "when": 1796619658514,
       "tag": "0000_meta",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796622557291,
+      "tag": "0001_blocks",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796622559246,
+      "tag": "0002_blocks_fts",
+      "breakpoints": true
     }
   ]
 }

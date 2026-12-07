@@ -1,9 +1,73 @@
 // The workspace database schema. Every ordinary table is defined here; drizzle-kit generates the
-// SQL migrations in ../migrations from this file (ARCHITECTURE.md §5.2, §6.10).
-// P1 has only `meta`; P2 adds `blocks`, `block_links` and `applied_batches`.
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
+// SQL migrations in ../migrations from this file (ARCHITECTURE.md §5.2, §6.10). The FTS5 table
+// and its triggers are in a hand-written migration (drizzle-kit cannot model virtual tables).
+import { sql } from 'drizzle-orm';
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  type AnySQLiteColumn,
+} from 'drizzle-orm/sqlite-core';
 
-/** Workspace-level facts: workspace ID, creation time. */
+/** Every block, page and the workspace root (§6.2). */
+export const blocks = sqliteTable(
+  'blocks',
+  {
+    /** Stable row number for the full-text index; explicit so `VACUUM` cannot renumber it. */
+    seq: integer('seq').primaryKey({ autoIncrement: true }),
+    id: text('id').notNull().unique(),
+    type: text('type').notNull(),
+    parentId: text('parent_id').references((): AnySQLiteColumn => blocks.id),
+    sortKey: text('sort_key').notNull(),
+    content: text('content', { mode: 'json' }),
+    props: text('props', { mode: 'json' })
+      .notNull()
+      .default(sql`'{}'`),
+    text: text('text').notNull().default(''),
+    searchText: text('search_text').notNull().default(''),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (t) => [
+    index('blocks_children').on(t.parentId, t.sortKey),
+    index('blocks_containers')
+      .on(t.type)
+      .where(sql`type IN ('page', 'database')`),
+    index('blocks_deleted')
+      .on(t.deletedAt)
+      .where(sql`deleted_at IS NOT NULL`),
+  ],
+);
+
+/** Mention targets per block, rebuilt for one block when its content changes (§6.9). */
+export const blockLinks = sqliteTable(
+  'block_links',
+  {
+    sourceId: text('source_id').notNull(),
+    targetId: text('target_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.sourceId, t.targetId] }),
+    index('block_links_target').on(t.targetId),
+  ],
+);
+
+/** Results of applied change batches, so a resent batch is not applied twice (§6.9). */
+export const appliedBatches = sqliteTable(
+  'applied_batches',
+  {
+    batchId: text('batch_id').primaryKey(),
+    requestHash: text('request_hash').notNull(),
+    result: text('result', { mode: 'json' }).notNull(),
+    appliedAt: integer('applied_at').notNull(),
+  },
+  (t) => [index('applied_batches_time').on(t.appliedAt)],
+);
+
+/** Workspace-level facts: workspace ID, root block ID, creation time. */
 export const meta = sqliteTable('meta', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),

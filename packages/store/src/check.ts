@@ -1,0 +1,170 @@
+// Workspace check: verifies the invariants of ARCHITECTURE.md §6.11 and reports every problem.
+import { allowsChild, blockTypes, type Registry } from '@mynote/model';
+import { sql } from 'drizzle-orm';
+import { canonicalJson, derivedText } from './blocks';
+import type { SqliteConnection, WorkspaceDb } from './workspace';
+
+export interface WorkspaceProblem {
+  /** Stable kind, for tests and for a future repair command. */
+  kind:
+    | 'root'
+    | 'missing-parent'
+    | 'cycle'
+    | 'containment'
+    | 'unknown-type'
+    | 'invalid-props'
+    | 'invalid-content'
+    | 'derived-text'
+    | 'links'
+    | 'search-index';
+  blockId?: string;
+  message: string;
+}
+
+interface Row {
+  id: string;
+  type: string;
+  parent_id: string | null;
+  content: string | null;
+  props: string;
+  text: string;
+  search_text: string;
+}
+
+/** Checks every block, live or deleted. Returns an empty list for a healthy workspace. */
+export function checkWorkspace(
+  db: WorkspaceDb,
+  sqlite: SqliteConnection,
+  registry: Registry = blockTypes,
+): WorkspaceProblem[] {
+  const problems: WorkspaceProblem[] = [];
+  const rows = db.all<Row>(
+    sql`SELECT id, type, parent_id, content, props, text, search_text FROM blocks`,
+  );
+  const byId = new Map(rows.map((row) => [row.id, row]));
+
+  // 1. Exactly one workspace root; every other block's parent exists.
+  const roots = rows.filter((row) => row.parent_id === null);
+  if (roots.length !== 1 || roots[0]!.type !== 'workspace') {
+    problems.push({ kind: 'root', message: `Expected one workspace root, found ${roots.length}.` });
+  }
+  for (const row of rows) {
+    if (row.type === 'workspace' && row.parent_id !== null) {
+      problems.push({ kind: 'root', blockId: row.id, message: 'A workspace block has a parent.' });
+    }
+    if (row.parent_id !== null && !byId.has(row.parent_id)) {
+      problems.push({
+        kind: 'missing-parent',
+        blockId: row.id,
+        message: 'The parent does not exist.',
+      });
+    }
+  }
+
+  // 2. No cycles: every block reaches a root.
+  const reaches = new Map<string, boolean>();
+  for (const row of rows) {
+    const path: string[] = [];
+    const onPath = new Set<string>();
+    let current: Row | undefined = row;
+    let result = true;
+    while (current && current.parent_id !== null) {
+      const known = reaches.get(current.id);
+      if (known !== undefined) {
+        result = known;
+        break;
+      }
+      if (onPath.has(current.id)) {
+        result = false;
+        break;
+      }
+      onPath.add(current.id);
+      path.push(current.id);
+      current = byId.get(current.parent_id);
+    }
+    for (const id of path) reaches.set(id, result);
+    if (!result && row.parent_id !== null && byId.has(row.parent_id)) {
+      problems.push({
+        kind: 'cycle',
+        blockId: row.id,
+        message: 'The block is part of a parent cycle.',
+      });
+    }
+  }
+
+  // 3–5. Types, containment, schemas, derived text and links.
+  const links = new Map<string, Set<string>>();
+  for (const link of db.all<{ source_id: string; target_id: string }>(
+    sql`SELECT source_id, target_id FROM block_links`,
+  )) {
+    const set = links.get(link.source_id) ?? new Set<string>();
+    set.add(link.target_id);
+    links.set(link.source_id, set);
+  }
+  for (const row of rows) {
+    const definition = registry.get(row.type);
+    if (!definition) {
+      problems.push({
+        kind: 'unknown-type',
+        blockId: row.id,
+        message: `Unknown type ${row.type}.`,
+      });
+      continue;
+    }
+    const parent = row.parent_id === null ? undefined : byId.get(row.parent_id);
+    const parentDefinition = parent && registry.get(parent.type);
+    if (parentDefinition && !allowsChild(parentDefinition, definition)) {
+      problems.push({
+        kind: 'containment',
+        blockId: row.id,
+        message: `A ${parent.type} block holds a ${row.type} block.`,
+      });
+    }
+    const props = JSON.parse(row.props) as unknown;
+    const content = row.content === null ? null : (JSON.parse(row.content) as unknown);
+    if (!definition.props.safeParse(props).success) {
+      problems.push({ kind: 'invalid-props', blockId: row.id, message: 'Props fail the schema.' });
+      continue;
+    }
+    const contentOk = definition.content
+      ? definition.content.safeParse(content).success
+      : content === null;
+    if (!contentOk) {
+      problems.push({
+        kind: 'invalid-content',
+        blockId: row.id,
+        message: 'Content fails the schema.',
+      });
+      continue;
+    }
+    const expected = derivedText(definition, props, content);
+    if (expected.text !== row.text || expected.searchText !== row.search_text) {
+      problems.push({
+        kind: 'derived-text',
+        blockId: row.id,
+        message: 'Stored text is out of date.',
+      });
+    }
+    const expectedLinks = canonicalJson([...new Set(definition.links({ props, content }))].sort());
+    const storedLinks = canonicalJson([...(links.get(row.id) ?? [])].sort());
+    if (expectedLinks !== storedLinks) {
+      problems.push({ kind: 'links', blockId: row.id, message: 'Stored links are out of date.' });
+    }
+    links.delete(row.id);
+  }
+  for (const sourceId of links.keys()) {
+    problems.push({
+      kind: 'links',
+      blockId: sourceId,
+      message: 'Links from a block that does not exist.',
+    });
+  }
+
+  // 5. The full-text index matches its content table.
+  try {
+    sqlite.prepare("INSERT INTO blocks_fts(blocks_fts, rank) VALUES ('integrity-check', 1)").run();
+  } catch (error) {
+    problems.push({ kind: 'search-index', message: `Search index check failed: ${String(error)}` });
+  }
+  return problems;
+}

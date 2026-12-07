@@ -122,12 +122,18 @@ importers:
 
   packages/model:
     dependencies:
+      fractional-indexing:
+        specifier: 4.0.0
+        version: 4.0.0
       zod:
         specifier: 4.6.7
         version: 4.6.7
 
   packages/store:
     dependencies:
+      '@mynote/model':
+        specifier: workspace:*
+        version: link:../model
       better-sqlite3:
         specifier: npm:better-sqlite3-multiple-ciphers@13.2.0
         version: better-sqlite3-multiple-ciphers@13.2.0
@@ -1988,6 +1994,10 @@ packages:
   form-data@4.0.6:
     resolution: {integrity: sha512-vKatAh4SlVfgbv+YtmhiRjhEMJsYpsG1Y2rMQtR+SVSbytsSD1YGzDIcrAJmdFec88u/+VoGmxnl+80gL1tRCQ==}
     engines: {node: '>= 6'}
+
+  fractional-indexing@4.0.0:
+    resolution: {integrity: sha512-Nr2P1Yyaj2sy1Qdt/wI3GcByxrUdbSKg5+cGvw8f18hT2SkQt6V72iOjBpk7IO3UkzBsdlGRs2a4z6dLrJprgw==}
+    engines: {node: ^14.13.1 || >=16.0.0}
 
   frimousse@0.4.0:
     resolution: {integrity: sha512-wA/1Xt9UTk51wYNpy+EvHKPUA4jdm4NuEFzSNNZxqT0Nxrj4RFwYByjRMuaq4qSLOco/ikDCpLKesB8W1w2q+Q==}
@@ -4957,6 +4967,8 @@ snapshots:
       es-set-tostringtag: 2.1.0
       hasown: 2.0.4
       mime-types: 2.1.35
+
+  fractional-indexing@4.0.0: {}
 
   frimousse@0.4.0(react@19.3.1)(typescript@6.0.3):
     dependencies:

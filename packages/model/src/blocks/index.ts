@@ -1,0 +1,33 @@
+import { defineRegistry } from '../registry';
+import { page, workspace } from './page';
+import { table } from './table';
+import {
+  bulletListItem,
+  checkListItem,
+  heading,
+  numberedListItem,
+  paragraph,
+  toggleHeading,
+  toggleListItem,
+} from './text-blocks';
+
+export { page, workspace } from './page';
+export type { PageProps } from './page';
+export { table, encodeTable, decodeTable, tableGridSchema } from './table';
+export type { TableGrid, TableProps, TableCellProps } from './table';
+export * from './text-blocks';
+export { encodeInline, decodeInline, UnsupportedContentError } from './inline-codec';
+
+/** Every block type MyNote can store. Order is not significant. */
+export const blockTypes = defineRegistry([
+  paragraph,
+  heading,
+  toggleHeading,
+  bulletListItem,
+  numberedListItem,
+  checkListItem,
+  toggleListItem,
+  table,
+  page,
+  workspace,
+]);

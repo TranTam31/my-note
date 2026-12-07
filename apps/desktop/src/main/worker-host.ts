@@ -1,5 +1,10 @@
 import { Worker } from 'node:worker_threads';
-import type { BridgeResult, OperationName, WorkerMessage, WorkerRequest } from '../shared/bridge';
+import type {
+  BridgeResult,
+  WorkerMessage,
+  WorkerOperationName,
+  WorkerRequest,
+} from '../shared/bridge';
 import type { WorkerConfig } from '../worker/index';
 
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -37,7 +42,7 @@ export class WorkerHost {
     });
   }
 
-  request(op: OperationName, payload: unknown): Promise<BridgeResult<unknown>> {
+  request(op: WorkerOperationName, payload: unknown): Promise<BridgeResult<unknown>> {
     if (this.exited) {
       return Promise.resolve(fail('worker-unavailable', 'The data worker is not running.'));
     }

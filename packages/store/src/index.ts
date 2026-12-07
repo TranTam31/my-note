@@ -1,3 +1,17 @@
+export {
+  APPLIED_BATCH_RETENTION_MS,
+  applyChanges,
+  canonicalJson,
+  ensureWorkspaceContent,
+  listChildPages,
+  loadTree,
+  orderChanges,
+  STARTER_PAGE_TITLE,
+  type ApplyOptions,
+  type LoadedTree,
+  type PageSummary,
+} from './blocks';
+export { checkWorkspace, type WorkspaceProblem } from './check';
 export { StoreError, type StoreErrorCode } from './errors';
 export { acquireWriterLock, LOCK_FILE, type WriterLock } from './lock';
 export {

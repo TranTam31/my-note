@@ -5,6 +5,7 @@ import Database from 'better-sqlite3-multiple-ciphers';
 import { eq } from 'drizzle-orm';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { ensureWorkspaceContent } from './blocks';
 import { StoreError } from './errors';
 import { acquireWriterLock, type WriterLock } from './lock';
 import * as schema from './schema';
@@ -38,6 +39,8 @@ export interface Workspace {
   readonly db: WorkspaceDb;
   /** Workspace ID from `meta`, created with the workspace. */
   readonly workspaceId: string;
+  /** The workspace root block; top-level pages are its children (§6.5). */
+  readonly rootId: string;
   close(): void;
 }
 
@@ -85,6 +88,9 @@ export function openWorkspace(options: OpenWorkspaceOptions): Workspace {
       }
     }
     const workspaceId = readOrCreateWorkspaceId(db, readonly);
+    const rootId = readonly
+      ? readRootId(db)
+      : db.transaction((tx) => ensureWorkspaceContent(tx)).rootId;
 
     const connection = sqlite;
     let closed = false;
@@ -95,6 +101,7 @@ export function openWorkspace(options: OpenWorkspaceOptions): Workspace {
       sqlite: connection,
       db,
       workspaceId,
+      rootId,
       close() {
         if (closed) return;
         closed = true;
@@ -171,6 +178,12 @@ function verifyReadable(sqlite: SqliteConnection, keyed: boolean): void {
     }
     throw error;
   }
+}
+
+function readRootId(db: WorkspaceDb): string {
+  const row = db.select().from(schema.meta).where(eq(schema.meta.key, 'root_block_id')).get();
+  if (!row) throw new StoreError('not-a-workspace', 'The database has no workspace root.');
+  return row.value;
 }
 
 function readOrCreateWorkspaceId(db: WorkspaceDb, readonly: boolean): string {

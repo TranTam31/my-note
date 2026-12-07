@@ -10,6 +10,7 @@
   "references": [
     { "path": "packages/store" },
     { "path": "packages/model" },
-    { "path": "apps/desktop/tsconfig.node.json" }
+    { "path": "apps/desktop/tsconfig.node.json" },
+    { "path": "apps/desktop/tsconfig.web.json" }
   ]
 }

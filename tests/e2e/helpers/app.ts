@@ -22,6 +22,8 @@ export interface LaunchOptions {
   visible?: boolean;
   /** Launch the packaged executable instead of the built sources. */
   packaged?: boolean;
+  /** Extra environment variables, e.g. `MYNOTE_E2E_FAIL_SAVES`. */
+  env?: Record<string, string>;
 }
 
 /** Launches the built app with a temporary profile and hidden windows. */
@@ -33,6 +35,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
     if (value !== undefined && key !== 'ELECTRON_RUN_AS_NODE') env[key] = value;
   }
   if (!options.visible) env.MYNOTE_HIDDEN_WINDOW = '1';
+  Object.assign(env, options.env);
 
   const app = await electron.launch(
     options.packaged
