@@ -13,7 +13,7 @@ apps/desktop/        Electron app (electron-vite)
   src/renderer/      React + BlockNote
 packages/model/      block registry core (no React, no SQLite)
 packages/store/      Drizzle schema, migrations, workspace open/lock (no React, no Electron)
-packages/import/     importers (no React, no Electron)
+packages/import/     importers: Notion clipboard parser, sample sanitizer (no React, no Electron)
 tests/unit|integration|e2e
 scripts/             repository tooling (license check)
 ```
@@ -76,3 +76,8 @@ A change is done when `pnpm check` and all three test layers pass. CI runs the s
 - **No application menu.** `Menu.setApplicationMenu(null)` frees Ctrl+W, Ctrl+Tab and friends for the tab strip. In development F12 or Ctrl+Shift+I still opens the developer tools.
 - **Electron 45 clipboard** is asynchronous (`await clipboard.writeText()`), and reading it from an unfocused (hidden test) window returns an empty string. Tests write the clipboard from the main process and check results by pasting, never by reading it back.
 - **Deep links in tests.** A second process (`spawn(electron, [mainEntry, --user-data-dir=…, link])`) with the same profile hands its arguments to the first instance and exits; `launchApp({ args })` passes a link at launch. Development runs never register the protocol (the installer does).
+- **Block selection** (`src/renderer/editor/selection-controller.ts`) lives outside ProseMirror. In block mode the editor's container has the focus, so keys and clipboard events go there, not to BlockNote. Tests read it from `data-block-selection` on `[data-role="main"]`. Menus passed to BlockNote (`sideMenu`, `tableHandle`, `dragHandleMenu`) must be stable components (`useMemo`): an inline function remounts an open menu on every re-render, and the click is lost.
+- **ProseMirror packages.** `prosemirror-state` and `prosemirror-model` are pinned to the exact versions BlockNote resolves to, so there is one copy of each. Upgrade them together with BlockNote. Inside `editor.transact(...)`, never read `editor.prosemirrorState` or call `exec`/`canExec` (BlockNote throws); nested `transact` calls share one transaction, so they are one undo step.
+- **Clipboard in E2E.** Ctrl+C and Ctrl+V work in hidden windows, and MyNote's custom format survives the round trip. Notion's formats cannot be put on the system clipboard from outside, so tests dispatch a synthetic `paste` event carrying a `DataTransfer`. The clipboard persists between tests: always copy before pasting.
+- **Seeding pages in tests.** Sort keys must be valid fractional keys (`keysBetween`, or literals such as `a0`, `a1`); `b0` is not one, and saves of that page fail in the renderer.
+- **Notion samples.** `tests/fixtures/notion/` holds hand-written samples. In a development build, `/capture` in the slash menu saves the next paste, sanitized, to `<profile>/clipboard-samples/`.

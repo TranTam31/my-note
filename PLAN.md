@@ -20,7 +20,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 | P1 | Bootstrap | Empty desktop app with editor, data worker, Drizzle and test harness | In progress: all tasks done locally; CI not yet run |
 | P2 | Block store core | One page edited and saved per block in the `blocks` table | In progress: all tasks done locally; CI not yet run (P1.11) |
 | P3 | Pages and links | Nested pages, sidebar, trash, side peek, tabs, mentions, backlinks, deep links | In progress: all tasks done locally; CI not yet run (P1.11) |
-| P4 | Editing parity | Notion-like selection, menus, keyboard rules, simple tables, Notion paste | Not started |
+| P4 | Editing parity | Notion-like selection, menus, keyboard rules, simple tables, Notion paste | In progress: P4.1–P4.6 done locally; P4.7 needs real Notion samples; manual A14 and A17 open; CI not yet run |
 | P5 | Databases | Database block, Table and List views, records as pages | Not started |
 | P6 | Media | Local images and files, link previews, bookmarks, embeds | Not started |
 | P7 | Search | Full-text search with Vietnamese rules | Not started |
@@ -37,7 +37,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 |---|---|
 | Encrypting SQLite driver in Electron; Drizzle and drizzle-kit versions; migrator at app start | During P1 (task P1.6) |
 | Purge window for soft-deleted ordinary blocks: settled in P3 at 30 days (§6.6) | Done |
-| Simple table storage: whole grid in one block, or rows as child blocks | P4 |
+| Simple table storage: settled in P4, whole grid in one block with IDs matched by content (§7.2, §15.1) | Done |
 | Whether the Notion connector import can supply per-block `created_time` | P8 |
 | Web version: whether and how (§15.6) | After the first release |
 | License for MyNote itself (§15.10) | Before the repository is made public |
@@ -249,12 +249,12 @@ Goal: daily editing feels like Notion (§3.1–3.5).
 
 ### Tasks
 
-- [ ] **P4.1 Block selection.** Escape to select, arrows, Shift+arrows, Ctrl+A, Delete, Ctrl+D, Ctrl+C/X/V on blocks, Ctrl+Shift+↑/↓, Tab/Shift+Tab; ignore keys during IME composition.
-- [ ] **P4.2 Block handle menu.** Turn into (keeps ID, content and children; drops props only the old type had), Duplicate, Delete, Colors, Copy link to block, Move to….
-- [ ] **P4.3 Keyboard rules.** B1–B10 (§3.1), including slash insertion creating a new ID vs Turn into keeping it.
-- [ ] **P4.4 Drag and drop.** Containment rules, cycle refusal, drop indicator, autoscroll, one undo step.
-- [ ] **P4.5 Simple tables.** T2–T6 (§3.3): keys, header row/column, row/column menus, resizing, rectangular paste with size limits and a notice.
-- [ ] **P4.6 In-app clipboard.** Internal block format plus HTML and plain text; exact characters for a partial text selection; new IDs and remapped links on paste.
+- [x] **P4.1 Block selection.** Escape to select, arrows, Shift+arrows, Ctrl+A, Delete, Ctrl+D, Ctrl+C/X/V on blocks, Ctrl+Shift+↑/↓, Tab/Shift+Tab; ignore keys during IME composition.
+- [x] **P4.2 Block handle menu.** Turn into (keeps ID, content and children; drops props only the old type had), Duplicate, Delete, Colors, Copy link to block, Move to….
+- [x] **P4.3 Keyboard rules.** B1–B10 (§3.1), including slash insertion creating a new ID vs Turn into keeping it.
+- [x] **P4.4 Drag and drop.** Containment rules, cycle refusal, drop indicator, autoscroll, one undo step.
+- [x] **P4.5 Simple tables.** T2–T6 (§3.3): keys, header row/column, row/column menus, resizing, rectangular paste with size limits and a notice.
+- [x] **P4.6 In-app clipboard.** Internal block format plus HTML and plain text; exact characters for a partial text selection; new IDs and remapped links on paste.
 - [ ] **P4.7 Notion clipboard import.** Capture sanitized clipboard samples from a Notion sandbox (text selection, two blocks, closed toggle, table, YouTube mention, database reference) with personal and workspace IDs replaced consistently; parser with limits, issues and fallback (§3.5, §11.1); fallback block for unsupported types; Paste report.
 
 ### Done when
@@ -264,7 +264,50 @@ Goal: daily editing feels like Notion (§3.1–3.5).
 
 ### Evidence
 
-_(not started)_
+**2026-12-07, local run.** Same machine as P2 and P3: Windows 11, Intel Core i5-1240P, 8 GB RAM, Node 22.16 for tooling, Electron 45.6.1.
+
+All of these exited 0:
+
+- **`pnpm check`**: lint, Prettier, license check and `tsc -b`. Two exact pins were added, `prosemirror-state` 1.4.4 and `prosemirror-model` 1.25.13, the same versions BlockNote resolves to, so there is one copy of each.
+- **`pnpm test:unit`**: 14 files, 112 tests. New:
+  - Fragments: page blocks carried by ID, new IDs on paste with internal mentions remapped (rich text and table cells), outside mentions kept or turned into text, and the registry's check of untrusted fragments (unknown types, bad props, containment, depth 64, 2,000 roots).
+  - Migration IDs: stable, a valid version 8 UUID, different per source.
+  - Table matching: a row inserted at the top together with a column in the middle; rows swapped while one is edited; deletions.
+  - The fallback block codec, including the 256 KiB limit.
+  - The Notion parser on all 8 fixtures (text selection, two blocks, closed toggle, toggle missing a child, table, YouTube mention, database reference, image and callout), each checked against the registry. Also: links between blocks copied together, bad input never throwing, the 8 MiB, 64-level and 2,000-root limits, and ID normalization.
+  - The sample sanitizer.
+  - Block selection moves (visible order, closed toggles, extending past the first sibling to the parent, select all, the block after a delete).
+  - Spreadsheet text parsing with quoted cells, and range paste into a table: growth, kept cell colors, row, column and cell limits.
+- **`pnpm test:integration`**: 5 files, 60 tests. New: a pasted copy of a page at a given place keeps its title, including a copy inside the original, and places that cannot hold pages are refused. A page cut in one editor comes back with its ID and body through `revive`, including one under a deleted toggle; ordinary blocks and purged IDs are refused.
+- **`pnpm test:e2e`**: 30 tests, stable over 3 consecutive runs. The 10 new tests are in `tests/e2e/editing.spec.ts`:
+  - **A01, A02.** Split and merge, undo and redo with the same IDs; Shift+Enter.
+  - **A03.** `/heading 2` on an empty line is a new ID; Turn into keeps the ID; Enter after a heading gives a paragraph.
+  - **A04.** `- `, Enter, Enter on an empty bullet, Tab and Shift+Tab, all with kept IDs.
+  - **A05.** Five characters copied exactly; Escape then Shift+Up selects two blocks; Ctrl+D copies them in order with new IDs; one undo removes the copies; arrows, Delete and Enter in block mode.
+  - **A06, A07.** A closed toggle and a table that mentions it, copied as blocks: the hidden child comes along, and the pasted table points at the pasted toggle. Both survive a reload.
+  - **A08.** Migration paste of a toggle, then separately of a paragraph that links to it: the link reconnects. A second migrated copy gets a fresh ID. With the mode off, the link points at the original.
+  - **A09.** Enter moves down a cell; Shift+Enter is a line break in the cell; Enter in the last row and Tab in the last cell add nothing; a spreadsheet range grows the table; Duplicate row and Header row; all survive a reload.
+  - **A11 and Notion paste.** A closed toggle with its children, styles, a link, a table with a header row, and a database reference shown as a placeholder with a Paste report entry `reference-only`; all survive a reload.
+  - **A15.** Two selected blocks moved into a toggle with Tab, with Ctrl+Shift+Up, and by dragging the handle of the second, each undone in one step. A page indented under a list item goes back out but stays inside a toggle. Turning a toggle that holds a page into a paragraph moves the page out right after it. This resolves the open item from P3.
+  - **Pages in the clipboard.** Copy and paste of a page block copies the page; the handle menu's Duplicate gives "Title (1)"; cut on one page and paste on another keeps the ID and body without a trash notice; Move to… sends a block to another page.
+- **`pnpm test:e2e:packaged`**: passes.
+
+Decisions taken in P4 are in ARCHITECTURE.md (changelog 2026-12-07).
+
+Open:
+
+- **P4.7 is not ticked.** The fixtures in `tests/fixtures/notion/` were written by hand after Notion's known record shapes; none were captured from a real Notion sandbox, which needs the user's Notion. Development builds can capture a sanitized sample: type `/capture` in the slash menu, then paste. Real samples replace the hand-written ones, and any shape the parser misses gets fixed then.
+- **Manual checks not recorded yet:**
+  - A14: Telex and VNI typing. Block-mode keys ignore input-method composition, but nobody has typed with Unikey yet.
+  - A17: a real Ctrl+C in Notion, then Ctrl+V in MyNote on Windows. The same capture records the formats received and whether the event was trusted.
+- **Not automated:**
+  - Autoscroll while dragging (hidden windows have no real drag near the edges).
+  - Column resizing, which is BlockNote's own.
+  - The Header column toggle.
+- **Pages in an undo step.** Pages placed by a paste or duplicate arrive through the worker, so undo removes the pasted ordinary blocks but not the pages.
+- **From the code, not tested:** the guard that removes a page block with an unknown ID. It covers the P3 open item about undo after a restore putting back a second copy of a page block.
+- **Visible-window pass.** Nobody has watched the block selection, menus and drag indicator in a visible window yet; that belongs in the P10 manual pass.
+- **CI** has not run (P1.11).
 
 ---
 

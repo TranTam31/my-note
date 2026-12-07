@@ -128,6 +128,18 @@ These come from a hands-on audit of Notion on November 14, 2026 (Windows, Chrome
 | S3 | Ctrl+D on selected blocks | Duplicates them with new IDs, in order. One undo removes all copies. |
 | S4 | Arrow keys while blocks are selected | Move the block selection (into a toggle's next sibling, onto a whole table). |
 
+MyNote's block selection is a run of sibling blocks kept outside ProseMirror. Escape selects the block at the caret, or the blocks a text selection spans. The editor's container then takes the focus, so keys and clipboard events go to the selection rather than to the text. In that mode:
+
+- Up and Down move through visible blocks. A selected toggle holds its children, so Down goes past them.
+- Shift+Up and Shift+Down extend among siblings; past the first sibling, the parent becomes the selection.
+- Ctrl+A selects every top-level block.
+- Delete or Backspace removes the selection; Ctrl+D duplicates it after itself.
+- Tab, Shift+Tab and Ctrl+Shift+Up/Down move it.
+- Ctrl+C, Ctrl+X and Ctrl+V use the in-app clipboard (§3.5); Ctrl+Z and Ctrl+Y undo and redo.
+- Enter returns to editing at the end of the head block; typed characters are ignored.
+
+Each command is one editor transaction, so one undo step. Keys pressed while an input method is composing are never taken. Dragging the handle of a selected block drags the whole selection, and dragging near the top or bottom of the view scrolls it.
+
 ### 3.3 Toggles, tables, mentions
 
 | # | Action | Required result |
@@ -160,6 +172,22 @@ Notion puts these formats on the clipboard: `text/_notion-text-production` (rich
 - Prefer the structured payload, then sanitized HTML, then plain text.
 - One paste is one transaction and one undo step.
 - Ordinary paste always creates new IDs and remaps links between the pasted blocks. Migration mode (explicit) derives stable IDs from the source so separate pastes reconnect.
+  - MyNote turns migration paste on and off from the slash menu; a bar above the editor shows while it is on (in memory only).
+  - The ID is a SHA-256 of `(source system, source workspace, source ID)` shaped as a version 8 UUID.
+  - If that ID is already taken, in the store or the editor, the block gets a random ID instead, so an earlier migrated copy is never overwritten.
+  - Mentions of blocks outside the paste point at their derived ID. From Notion that is always the case, so the link reconnects once its target is pasted. From MyNote itself it happens only when the target was migrated already; otherwise the original still works.
+- **In-app clipboard (P4.6).**
+  - **What is copied.** `application/x-mynote-blocks+json` (blocks in stored form, the workspace ID, a copy ID and whether it was a cut), plus HTML and Markdown from BlockNote for other apps. A text selection inside one block stays BlockNote's own (S1). A text selection that holds a page block is copied as blocks, because a page travels by ID only.
+  - **Ordinary blocks** get new IDs and remapped internal links (A07). They are inserted in one transaction, so one undo removes them.
+  - **Pages** go through the worker after the ordinary blocks are inserted, and arrive as patches outside that undo step. A copy becomes a copy of the page at that place with the same title. The first paste of a cut moves the page with its ID (`blocks.move` with `revive`), so a cut page leaves the trash.
+  - **From another workspace**, a paste leaves its pages out and turns links to its blocks into text.
+- **Precedence of a paste:**
+  1. MyNote's own format.
+  2. Notion's formats (§11.1).
+  3. With the caret in a table cell, a cell range from HTML or tab-separated text.
+  4. A `mynote://` link (§9.1).
+  5. BlockNote's HTML or plain text. BlockNote clears block IDs on paste, so its HTML never reuses an ID.
+- **Page blocks without a page.** A page block with an ID the editor does not know (from BlockNote HTML, or a duplicate ID that BlockNote renamed) is taken out again, outside undo history.
 - A URL to an image or file is not a downloaded asset; report it as missing until stored locally.
 
 ### 3.6 Acceptance scenarios
@@ -410,7 +438,7 @@ Sibling order uses string keys from the `fractional-indexing` library: `generate
 - The **workspace root** is a block of type `workspace`. Top-level pages are its children; the sidebar lists them in key order.
 - A page row is at the same time **the page** (title, icon, body) and **the page block inside its parent** (its `parent_id` and `sort_key` place it there). When the parent page is open, the editor shows a `page` block with that ID.
 - **Placement vs content.** The parent page's editor owns a child page's placement (`parent_id`, `sort_key`). The child page's own header owns its title and icon. Saving the parent never writes the child's title, so the two cannot overwrite each other.
-- Pages may sit at the top level of a page, inside toggles, and inside databases (as records). The registry decides which block types may contain pages (section 7.2); a page dropped where it is not allowed moves out to just after that block in the same transaction.
+- Pages may sit at the top level of a page, inside toggles, and inside databases (as records). The registry decides which block types may contain pages (section 7.2); a page dropped where it is not allowed moves out to just after that block in the same transaction. In the editor this is a ProseMirror plugin that appends the fix to the transaction that caused it, so it shares that undo step. It covers drag and drop, Tab, Ctrl+Shift+arrows and Turn into. The page goes after the outermost ancestor that may not hold it.
 - **The page a block belongs to** is its nearest ancestor of type `page` (database records are pages too). It is computed with a short recursive query when needed (search results, backlinks), not stored, so moving a toggle with 100 children to another page still writes one row.
 - **Cycles are refused.** Before a move, the worker walks the new parent's ancestors; if the moved block is among them, the move fails.
 
@@ -618,7 +646,7 @@ export const blockTypes = defineRegistry([
 
 Rules enforced by the worker on every write: the type exists; props and content validate; the parent's `canContain` allows the child (pages only where `pages-and-blocks`, `pages` or `records`).
 
-BlockNote keeps no IDs inside a simple table, so the table codec carries row, column and cell IDs over from the block's last saved grid by position; new positions get new IDs. Inserting a column in the middle therefore shifts the IDs after it, until table editing (P4) tracks columns and rows explicitly.
+BlockNote keeps no IDs inside a simple table, so the table codec matches rows and columns with the block's last saved grid by content: first the best order-preserving pairing of rows (or columns) that share at least half their cells, then edited ones in place between those pairs, then whatever is left, in order. Inserting, deleting, moving or duplicating a row or column keeps the other IDs, and an edited row keeps its own; a cell keeps its ID when both its row and its column matched. Past four million cell comparisons the codec falls back to positions.
 
 ### 7.3 Editor half: BlockNote custom blocks
 
@@ -663,7 +691,7 @@ Note the page block carries **no props in the editor**: the title is read from t
 | `bookmark` | none | URL card with stored title, description, provider and snapshot image; ↻ refetches on demand. |
 | `embed` | none | YouTube only: stored thumbnail and title; **Play** opens the player in an isolated window with no app bridge. |
 | `image`, `file` | none | Stored as assets (`assetId`); files offer **Save a copy…** and **Show in folder**. Replace BlockNote's URL-based defaults. |
-| `fallback` | none | Read-only box for unsupported imported types, showing the source type and readable text; keeps source data. |
+| `fallback` | none | Read-only box for unsupported imported types, showing the source type and readable text; keeps source data. Props `{ sourceSystem, sourceType, text, source? }`: the source record, sanitized, at most 256 KiB as JSON. Inside the editor the record is a JSON string, since BlockNote props are primitives. May hold ordinary blocks (preserved children). |
 | `mention` (inline) | — | Link to a page or block by ID; current title or text; struck through when in trash or missing. |
 | `webMention` (inline) | — | Stored link preview (title, provider, thumbnail). |
 
@@ -767,7 +795,7 @@ Undo and redo stay inside BlockNote (ProseMirror history). An undo produces ordi
 | Add record | 1 |
 | Set record value | 1 |
 | Change database schema or view | 1 (the database block) |
-| Paste N blocks | N (new IDs; links inside the paste remapped) |
+| Paste N blocks | N (new IDs; links inside the paste remapped), saved from the editor. Each page in the paste adds 1 row per copied block for a copy, or 1 for a cut (the page moves with its ID). |
 
 ---
 
@@ -829,6 +857,20 @@ interface TabSession { tabs: Tab[]; activeTabId: string; peekWidth: number }
 ### 11.1 Notion clipboard
 
 Parse `text/_notion-blocks-v3-production` and `text/_notion-text-production` defensively: payload ≤ 8 MiB, ≤ 2,000 roots, ≤ 20,000 records, depth ≤ 64; never throw on bad input. Output: a block fragment, a provenance list (source ID → local ID), asset requests and issues with codes `reference-only`, `missing-child`, `missing-asset`, `unsupported-type`, `invalid-payload`. If structured data is missing or invalid, fall back to sanitized HTML, then plain text. An incomplete paste shows a dismissible **Paste report**.
+
+The parser lives in `packages/import` (P4.7). Its fragment goes through the same steps as an in-app paste: new IDs, remapped links, then the registry's checks (`validateFragment`, which leaves out invalid blocks and reports them). How it maps Notion types:
+
+- **Text types.** Text, headings (`toggleable` → toggle heading), lists, to-dos and toggles map to their MyNote types, with block colors, inline styles, links and dates.
+- **Mentions.** A page mention becomes a mention when its target is in the paste (or in migration mode), and otherwise its title as text. People become "@someone".
+- **Tables** keep header flags and widths.
+- **Columns** are flattened, with an issue.
+- **Databases** (`collection_view`, `collection_view_page`) become a placeholder with a `reference-only` issue (A11).
+- **Media** (images, files, video, audio) become placeholders with `missing-asset` and an asset request, until P6.
+- **Everything else** (callouts, quotes, code, pages, embeds) becomes a fallback block that keeps its readable text and children.
+
+Notion's block records are read in both known wrappings (`{ value }` and `{ value: { value, role } }`).
+
+The test fixtures in `tests/fixtures/notion/` were written by hand after these shapes, not captured from Notion. Development builds offer **Capture next paste** in the slash menu, which saves a sanitized sample to `<profile>/clipboard-samples/`: IDs replaced consistently, and people, workspace records, emails and signed URLs removed.
 
 ### 11.2 Files
 
@@ -967,7 +1009,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 
 ## 15. Open questions
 
-1. Simple tables: keep the whole grid in the table block's `content` (current choice, matches BlockNote's single table block) or store rows as child blocks like Notion? Revisit if row-level links are needed.
+1. ~~Simple tables: whole grid in one block, or rows as child blocks?~~ Decided 2026-12-07 (P4): the whole grid stays in the table block's `content`, matching BlockNote's single table block. Row, column and cell IDs survive edits by content matching (§7.2). Revisit only if links to single rows are needed.
 2. ~~Toggle open/closed state: per block or per device?~~ Decided 2026-12-07: per block, as the `open` UI-state prop (6.3, 6.8). It travels with backups and exports, and saving it never bumps `updated_at`.
 3. Purge window for soft-deleted ordinary blocks (30 days proposed).
 4. ~~Exact Drizzle / drizzle-kit versions and migrator behavior at app start (5.2).~~ Settled by the P1.6 spike on 2026-12-07: drizzle-orm 0.45.4 and drizzle-kit 0.31.11 over `better-sqlite3-multiple-ciphers` 13.2.0; the migrator runs at worker start (PLAN.md P1 Evidence).
@@ -991,6 +1033,14 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-12-07: Toggle open/closed state is stored per block as the `open` UI-state prop (§6.3, §15.2). P1.6 also checks `rekey` in WAL mode (§5.2). The worker orders each change batch parents-first and keeps foreign keys checked per statement (§8.4).
 - 2026-12-07: P2 block store: registry gains `pages` containment (the workspace root), `placementOnly` and the editor codec (§7.2); link content is styled text only, and only non-default values are stored (§6.3); table IDs are carried over by position until P4 (§7.2); the worker refuses changes outside the editor's root and writes nothing for unchanged blocks (§8.4); save retries, permanent failures and recovery files are specified (§8.4); the Drizzle gate keeps Drizzle on every path (§5.2); "no visible typing delay" is given a measurable meaning (§12.2).
 - 2026-12-07: P3 pages and links: the 30-day purge window is settled; purge runs at open, and pages inside expired blocks move to the trash instead of being purged (§6.6); restore is for pages (§6.6); patches go before the first saved sibling that sorts after them, and editors are saved before an operation (§8.5); duplicate and Turn into → Page rows are specified (§8.7); the preload exposes `call` with an allow-list, the main process answers recovery, ui-state, clipboard and deep-link operations, and there is no application menu (§4.1); Copy link to block writes text only, deep links are checked against the workspace in the main process, and the protocol is registered by the installer (§9.1); Ctrl+T uses a title picker until P7, and closed tabs are kept in memory only (§9.2).
+- 2026-12-07: P4 editing parity:
+  - Simple tables keep the whole grid in one block, and table IDs are matched by content (§7.2, §15.1).
+  - MyNote's block selection and its keys (§3.2).
+  - The in-app clipboard format, pages pasted through the worker (a copy, or a move for the first paste of a cut), the order a paste is handled in, and the guard against page blocks without a page (§3.5, §8.7).
+  - Migration paste is a slash-menu mode with SHA-256 IDs that never overwrite (§3.5).
+  - Pages that end up where pages may not go move out in the same undo step (§6.5).
+  - The fallback block's props (§7.4).
+  - The Notion parser's mapping and the sample capture (§11.1).
 - 2026-12-07: P1.6 spike results: `rekey` works in WAL mode; the online backup API refuses an encrypted source, so backups use `VACUUM INTO` (§11.4); Drizzle versions settled (§15.4). The renderer uses system fonts, since BlockNote's bundled Inter has no Vietnamese glyphs.
 
 ---
