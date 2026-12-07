@@ -63,6 +63,7 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
       parentId: id,
       position: position.optional(),
       sortKey: z.string().min(1).max(1_024).optional(),
+      revive: z.boolean().optional(),
     })
     .strict(),
   'blocks.trash': z.object({ id }).strict(),
@@ -83,7 +84,9 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'pages.update': z
     .object({ id, title: title.optional(), icon: icon.nullable().optional() })
     .strict(),
-  'pages.duplicate': z.object({ id }).strict(),
+  'pages.duplicate': z
+    .object({ id, parentId: id.optional(), position: position.optional() })
+    .strict(),
   'pages.path': z.object({ id }).strict(),
   'pages.backlinks': z.object({ id }).strict(),
   'trash.list': empty,
@@ -101,6 +104,18 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'uiState.save': z.object({ workspaceId: id, session: tabSessionSchema }).strict(),
   'clipboard.copyBlockLink': z.object({ blockId: id }).strict(),
   'deepLinks.ready': empty,
+  'dev.saveClipboardSample': z
+    .object({
+      sample: z
+        .object({
+          description: z.string().max(1_000),
+          captured: z.literal('real'),
+          isTrusted: z.boolean(),
+          formats: z.record(z.string().max(200), z.string().max(16 * 1024 * 1024)),
+        })
+        .strict(),
+    })
+    .strict(),
 };
 
 export type ValidRequest = { op: OperationName; payload: unknown };

@@ -30,3 +30,35 @@
   background: var(--highlight);
   transition: background 0.4s;
 }
+
+/* Blocks are selected as blocks: no caret, no text selection drawn. */
+.blockMode {
+  outline: none;
+  caret-color: transparent;
+}
+
+.editor:focus {
+  outline: none;
+}
+
+.migration {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 0 54px 16px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.migration button {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}

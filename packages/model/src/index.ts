@@ -8,4 +8,5 @@ export * from './ordering';
 export * from './changes';
 export * from './batch';
 export * from './links';
+export * from './fragment';
 export { newId } from './uuid';

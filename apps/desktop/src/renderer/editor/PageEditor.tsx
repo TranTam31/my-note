@@ -11,23 +11,27 @@ import {
   SideMenu,
   SideMenuController,
   SuggestionMenuController,
-  useBlockNoteEditor,
-  useComponentsContext,
+  TableHandle,
+  TableHandlesController,
   useCreateBlockNote,
-  useExtensionState,
   type DefaultReactSuggestionItem,
+  type TableHandleProps,
 } from '@blocknote/react';
 import {
   blockTypes,
   buildTree,
   documentViewFromBlocks,
+  fragmentFromEditorBlocks,
   newId,
-  parseBlockLink,
+  ORDINARY_PASTE,
+  preparePaste,
   rowToEditorBlock,
+  validateFragment,
   type BlockRow,
   type EditorBlock,
 } from '@mynote/model';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { TextSelection } from 'prosemirror-state';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { RecoveryEntry, TreeChange } from '../../shared/bridge';
 import { call, errorMessage, request } from '../app/bridge';
 import { nav } from '../app/navigation';
@@ -35,12 +39,30 @@ import { notify } from '../app/notices';
 import { restorePage } from '../app/page-actions';
 import { pickPage } from '../app/picker';
 import { bumpRevision, getWorkspace } from '../app/workspace';
+import { turnInto, type TurnIntoTarget } from './block-commands';
 import { ChangeTracker, type EditorChange } from './change-tracker';
+import { encodePayload, MYNOTE_BLOCKS_MIME } from './clipboard';
 import { registerFlush } from './flush-registry';
-import { registerEditor, type EditorHandle, type EditorRole } from './open-editors';
+import { insertFragment, type InsertAnchor, type InsertContext } from './fragment-insert';
+import { BlockActionItem, MenuItem, MyTableHandleMenu, TurnIntoMenu, useMenuBlock } from './menus';
+import {
+  applyChangeEverywhere,
+  registerEditor,
+  type EditorHandle,
+  type EditorRole,
+} from './open-editors';
+import { pageContainmentExtension } from './page-containment';
+import {
+  captureNextPaste,
+  handlePaste,
+  setMigrationPaste,
+  useMigrationPaste,
+  type PasteTarget,
+} from './paste';
 import { alreadyPlaced, planPatch } from './patches';
 import { SaveQueue } from './save-queue';
 import { removeStatus, reportRetry, reportStatus } from './save-status';
+import { BlockSelectionController } from './selection-controller';
 import styles from './PageEditor.module.css';
 import { isToggle, schema, type MyNoteEditor } from './schema';
 
@@ -53,6 +75,9 @@ const subscribe = (onChange: () => void) => {
 /** BlockNote keeps whether a toggle is open in localStorage under this key (its default state store). */
 const toggleStateKey = (id: string) => `toggle-${id}`;
 const HIGHLIGHT_MS = 2_000;
+/** Dragging this close to the top or bottom of the view scrolls it (§3.7, P4.4). */
+const AUTOSCROLL_EDGE = 60;
+const AUTOSCROLL_STEP = 24;
 
 /** Runs `fn` as a User Timing measure, so performance checks can see MyNote's share of the work. */
 function timed<T>(name: string, fn: () => T): T {
@@ -92,12 +117,32 @@ function subtreeIds(block: EditorBlock): string[] {
   return out;
 }
 
+function subtreeBlocks(block: EditorBlock): EditorBlock[] {
+  const out: EditorBlock[] = [];
+  const stack = [block];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    out.push(current);
+    stack.push(...current.children);
+  }
+  return out;
+}
+
+function isEmptyText(block: EditorBlock): boolean {
+  return Array.isArray(block.content) && block.content.length === 0;
+}
+
 function isEmptyParagraph(block: EditorBlock): boolean {
-  return (
-    block.type === 'paragraph' &&
-    block.children.length === 0 &&
-    (!Array.isArray(block.content) || block.content.length === 0)
-  );
+  return block.type === 'paragraph' && block.children.length === 0 && isEmptyText(block);
+}
+
+/** The nearest scrolling ancestor (the page view), for autoscroll while dragging. */
+function scrollParent(element: HTMLElement | null): HTMLElement | null {
+  for (let e = element?.parentElement ?? null; e; e = e.parentElement) {
+    const overflow = getComputedStyle(e).overflowY;
+    if (overflow === 'auto' || overflow === 'scroll') return e;
+  }
+  return null;
 }
 
 /** A block to reveal once the page is open: its ID and the blocks between it and the page. */
@@ -111,6 +156,9 @@ interface Commands {
   createSubpage(): Promise<void>;
   linkToPage(): Promise<void>;
   turnIntoPage(blockId: string): Promise<void>;
+  turnInto(blockId: string, target: TurnIntoTarget): void;
+  duplicate(ids: string[]): Promise<void>;
+  moveTo(block: EditorBlock): Promise<void>;
   copyLink(blockId: string): void;
 }
 
@@ -147,30 +195,25 @@ export function PageEditor({
     return blocks.length > 0 ? (blocks as EditorBlocks) : undefined;
   }, [pageId, rows, initialReveal]);
 
+  // Pastes need the save pipeline (pages go through the worker), which lives in the effect below.
+  const pasteRef = useRef<((event: ClipboardEvent, anchor?: InsertAnchor) => boolean) | null>(null);
   const editor = useCreateBlockNote(
     {
       schema,
       initialContent,
-      // A `mynote://` link to this workspace pasted on its own becomes a mention (§9.1).
-      pasteHandler: ({ event, editor: target, defaultPasteHandler }) => {
-        const data = event.clipboardData;
-        const link = parseBlockLink(data?.getData('text/plain').trim());
-        if (link && link.workspaceId === getWorkspace()?.workspaceId) {
-          target.insertInlineContent([
-            { type: 'mention', props: { targetId: link.blockId } },
-            ' ',
-          ] as never);
-          return true;
-        }
-        return defaultPasteHandler();
-      },
+      extensions: [pageContainmentExtension],
+      tables: { headers: true, cellBackgroundColor: true, cellTextColor: true },
+      pasteHandler: ({ event, defaultPasteHandler }) =>
+        pasteRef.current?.(event) ? true : defaultPasteHandler(),
     },
     [pageId],
   );
   const dark = useSyncExternalStore(subscribe, () => darkQuery.matches);
+  const migration = useMigrationPaste();
   const containerRef = useRef<HTMLDivElement>(null);
   const queueRef = useRef<SaveQueue | null>(null);
   const commandsRef = useRef<Commands | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
   const onReadyRef = useRef(onReady);
   useEffect(() => {
     onReadyRef.current = onReady;
@@ -179,6 +222,7 @@ export function PageEditor({
   // The editor's save pipeline: change capture (§8.2) → dirty set → save queue (§8.3).
   useEffect(() => {
     const statusKey = `${role}:${pageId}`;
+    const container = containerRef.current!;
     const getDocument = () => editor.document as unknown as EditorBlock[];
     const tracker = new ChangeTracker({
       rootId: pageId,
@@ -209,36 +253,51 @@ export function PageEditor({
     });
     queueRef.current = queue;
 
+    // Pages this editor knows: loaded, patched in, or deleted here (undo brings them back). A page
+    // block with any other ID came from a paste of BlockNote's HTML or a duplicate ID and has no
+    // page behind it, so it is taken out again (its page is pasted through MyNote's own format).
+    const knownPages = new Set(rows.filter((r) => r.type === 'page').map((r) => r.id));
+    let cutting = false;
+
     const unsubscribe = editor.onChange((_editor, { getChanges }) =>
       timed('mynote:capture', () => {
         const changes = getChanges() as unknown as EditorChange[];
         if (!tracker.record(changes)) return;
+        const strays: string[] = [];
         for (const change of changes) {
-          // A toggle opens by itself when it gets its first child: save its open state too.
           if (change.type === 'insert') {
+            // A toggle opens by itself when it gets its first child: save its open state too.
             const parent = editor.getParentBlock(change.block.id);
             if (parent && isToggle(parent as unknown as EditorBlock)) {
               tracker.markDirty(parent.id);
             }
+            for (const block of subtreeBlocks(change.block)) {
+              if (block.type === 'page' && !knownPages.has(block.id)) strays.push(block.id);
+            }
           }
-          // Deleting a page block puts the page in the trash (§7.4).
-          if (change.type === 'delete' && change.block.type === 'page') {
+          // Deleting a page block puts the page in the trash (§7.4); a cut moves it instead.
+          if (change.type === 'delete' && change.block.type === 'page' && !cutting) {
             const id = change.block.id;
             notify({
               message: 'Page moved to the trash.',
-              action: {
-                label: 'Restore',
-                run: () => void restorePage(id),
-              },
+              action: { label: 'Restore', run: () => void restorePage(id) },
             });
           }
+        }
+        if (strays.length > 0) {
+          tracker.forget(strays);
+          tracker.withoutTracking(() =>
+            editor.transact((tr) => {
+              tr.setMeta('addToHistory', false);
+              editor.removeBlocks(strays.filter((id) => editor.getBlock(id)));
+            }),
+          );
         }
         queue.notifyChange();
       }),
     );
 
     // Opening or closing a toggle changes no block in BlockNote, only its view state.
-    const container = containerRef.current;
     const onClick = (event: MouseEvent) => {
       const button = (event.target as HTMLElement | null)?.closest('.bn-toggle-button');
       const id = button?.closest('[data-id]')?.getAttribute('data-id');
@@ -250,10 +309,11 @@ export function PageEditor({
         queue.notifyChange();
       }, 0);
     };
-    container?.addEventListener('click', onClick);
+    container.addEventListener('click', onClick);
 
     /** Puts store rows into the editor, outside undo history and the dirty set (§8.5). */
     const applyChange = async (change: TreeChange): Promise<void> => {
+      for (const row of change.rows) if (row.type === 'page') knownPages.add(row.id);
       const view = () => documentViewFromBlocks(pageId, getDocument());
       const ops = planPatch({
         rootId: pageId,
@@ -315,13 +375,13 @@ export function PageEditor({
     const reveal = (blockId: string, path: readonly string[]) => {
       // Open collapsed toggles above the block through their own buttons, so the state is saved.
       for (const id of path) {
-        const button = container?.querySelector<HTMLElement>(
+        const button = container.querySelector<HTMLElement>(
           `[data-id="${id}"] > .bn-block > .bn-toggle-frame > .bn-toggle-button, [data-id="${id}"] .bn-toggle-button`,
         );
         if (button?.getAttribute('aria-expanded') === 'false') button.click();
       }
       window.requestAnimationFrame(() => {
-        const element = container?.querySelector<HTMLElement>(
+        const element = container.querySelector<HTMLElement>(
           `.bn-block-outer[data-id="${blockId}"]`,
         );
         if (!element) return;
@@ -330,6 +390,177 @@ export function PageEditor({
         window.setTimeout(() => element.classList.remove(styles.highlight!), HIGHLIGHT_MS);
       });
     };
+
+    const insertContext: InsertContext = {
+      editor,
+      rootId: pageId,
+      flush: () => queue.flush(),
+      ensureSaved: (ids) => {
+        for (const id of ids) if (!tracker.savedKeys.has(id)) tracker.markDirty(id);
+      },
+      applyChange,
+    };
+
+    /** The in-app clipboard: blocks in stored form, plus HTML and Markdown for other apps (§3.5). */
+    const copyBlocks = (ids: string[], data: DataTransfer, cut: boolean) => {
+      const blocks = ids
+        .map((id) => editor.getBlock(id))
+        .filter((b): b is NonNullable<typeof b> => b !== undefined);
+      const workspaceId = getWorkspace()?.workspaceId ?? '';
+      const fragment = fragmentFromEditorBlocks(blockTypes, blocks as unknown as EditorBlock[]);
+      data.setData(
+        MYNOTE_BLOCKS_MIME,
+        encodePayload({
+          format: 'mynote-blocks',
+          version: 1,
+          id: newId(),
+          workspaceId,
+          cut,
+          blocks: fragment,
+        }),
+      );
+      data.setData('text/html', editor.blocksToHTMLLossy(blocks));
+      data.setData('text/plain', editor.blocksToMarkdownLossy(blocks).replace(/\n+$/, ''));
+      if (cut) {
+        cutting = true;
+        window.setTimeout(() => {
+          cutting = false;
+        }, 0);
+      }
+    };
+
+    const caretAnchor = (): InsertAnchor => {
+      const block = editor.getTextCursorPosition().block as unknown as EditorBlock;
+      return isEmptyParagraph(block) ? { replace: block.id } : { after: block.id };
+    };
+
+    const paste = (event: ClipboardEvent, anchor?: InsertAnchor): boolean => {
+      const caret = editor.getTextCursorPosition().block;
+      let tableCell: PasteTarget['tableCell'] = null;
+      if (!anchor && caret.type === 'table') {
+        const cell = (window.getSelection()?.anchorNode?.parentElement ?? null)?.closest('td, th');
+        const row = cell?.parentElement as HTMLTableRowElement | null;
+        if (cell && row) {
+          tableCell = {
+            tableId: caret.id,
+            row: row.rowIndex,
+            column: (cell as HTMLTableCellElement).cellIndex,
+          };
+        }
+      }
+      return handlePaste(event, {
+        ...insertContext,
+        workspaceId: getWorkspace()?.workspaceId,
+        anchor: anchor ?? caretAnchor(),
+        tableCell,
+        onInserted: (ids) => {
+          if (anchor) selection.selectIds(ids.filter((id) => editor.getBlock(id)));
+        },
+      });
+    };
+    pasteRef.current = paste;
+
+    const duplicate = async (ids: string[]) => {
+      const blocks = ids
+        .map((id) => editor.getBlock(id) as unknown as EditorBlock | undefined)
+        .filter((b): b is EditorBlock => !!b);
+      if (blocks.length === 0) return;
+      // One page on its own: a copy right after it, titled "Title (n)" (§7.4).
+      if (blocks.length === 1 && blocks[0]!.type === 'page') {
+        try {
+          await queue.flush();
+          const { page, change } = await call('pages.duplicate', { id: blocks[0]!.id });
+          await applyChange(change);
+          bumpRevision();
+          if (selection.active) selection.selectIds([page.id]);
+        } catch (error) {
+          notify({ message: errorMessage(error), tone: 'error' });
+        }
+        return;
+      }
+      const prepared = preparePaste(fragmentFromEditorBlocks(blockTypes, blocks), ORDINARY_PASTE);
+      const validated = validateFragment(blockTypes, prepared.blocks);
+      if (!validated) return;
+      const sources = new Map([...prepared.idMap].map(([source, local]) => [local, source]));
+      const result = await insertFragment(
+        insertContext,
+        validated.blocks,
+        sources,
+        { after: blocks.at(-1)!.id },
+        'copy',
+      );
+      for (const message of result.pageErrors) notify({ message, tone: 'error' });
+      if (selection.active)
+        selection.selectIds(result.inserted.filter((id) => editor.getBlock(id)));
+    };
+
+    const selection = new BlockSelectionController(editor, pageId, container, {
+      copy: copyBlocks,
+      paste: (event, ids) => void paste(event, { after: ids.at(-1)! }),
+      duplicate: (ids) => void duplicate(ids),
+    });
+    const unsubscribeSelection = selection.subscribe(() => setSelected(selection.ids()));
+
+    // A text selection that holds pages is copied as blocks too: a page travels by ID only.
+    const onTextClipboard = (event: ClipboardEvent) => {
+      if (selection.active || !event.clipboardData || !editor.isFocused()) return;
+      const spanned = (editor.getSelection()?.blocks ?? []) as unknown as EditorBlock[];
+      if (!spanned.some((b) => subtreeBlocks(b).some((inner) => inner.type === 'page'))) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const ids = spanned.map((b) => b.id);
+      copyBlocks(ids, event.clipboardData, event.type === 'cut');
+      if (event.type === 'cut') editor.removeBlocks(ids);
+    };
+    container.addEventListener('copy', onTextClipboard, { capture: true });
+    container.addEventListener('cut', onTextClipboard, { capture: true });
+
+    // Dragging the handle of a selected block drags every selected block (BlockNote drags a
+    // selection that spans blocks); near the top or bottom of the view, the view scrolls.
+    let dragging = false;
+    const onDragStart = (event: DragEvent) => {
+      if (!(event.target as HTMLElement | null)?.closest?.('.bn-side-menu')) return;
+      dragging = true;
+      const ids = selection.ids();
+      const block = editor.getExtension(SideMenuExtension)?.store.state?.block;
+      if (ids.length < 2 || !block || !ids.includes(block.id)) return;
+      const view = editor.prosemirrorView;
+      if (!view) return;
+      const positions: { from: number; to: number }[] = [];
+      view.state.doc.descendants((node, pos) => {
+        if (
+          node.type.name === 'blockContainer' &&
+          (node.attrs.id === ids[0] || node.attrs.id === ids.at(-1))
+        ) {
+          positions.push({ from: pos, to: pos + node.nodeSize });
+        }
+        return positions.length < 2;
+      });
+      if (positions.length === 0) return;
+      const { doc } = view.state;
+      const from = positions[0]!.from;
+      const to = positions.at(-1)!.to;
+      view.dispatch(
+        view.state.tr.setSelection(
+          TextSelection.between(doc.resolve(from + 1), doc.resolve(to - 1)),
+        ),
+      );
+    };
+    const onDragOver = (event: DragEvent) => {
+      if (!dragging) return;
+      const scroller = scrollParent(container);
+      if (!scroller) return;
+      const rect = scroller.getBoundingClientRect();
+      if (event.clientY < rect.top + AUTOSCROLL_EDGE) scroller.scrollTop -= AUTOSCROLL_STEP;
+      else if (event.clientY > rect.bottom - AUTOSCROLL_EDGE) scroller.scrollTop += AUTOSCROLL_STEP;
+    };
+    const onDragEnd = () => {
+      dragging = false;
+    };
+    container.addEventListener('dragstart', onDragStart, { capture: true });
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('dragend', onDragEnd);
+    window.addEventListener('drop', onDragEnd);
 
     const handle: EditorHandle = {
       role,
@@ -394,6 +625,38 @@ export function PageEditor({
           notify({ message: errorMessage(error), tone: 'error' });
         }
       },
+      turnInto(blockId: string, target: TurnIntoTarget) {
+        const ids = selection.ids().includes(blockId) ? selection.ids() : [blockId];
+        turnInto(editor, ids, target);
+      },
+      duplicate,
+      async moveTo(block: EditorBlock) {
+        const isPage = block.type === 'page';
+        const choice = await pickPage({
+          title: 'Move to',
+          allowTopLevel: isPage,
+          exclude: new Set([pageId, ...(isPage ? [block.id] : [])]),
+        });
+        if (!choice) return;
+        const workspace = getWorkspace();
+        const parentId = choice === 'top' ? workspace?.rootId : choice.id;
+        if (!parentId) return;
+        if (!tracker.savedKeys.has(block.id)) tracker.markDirty(block.id);
+        if (!(await queue.flush())) {
+          notify({ message: 'The page could not be saved; try again.', tone: 'error' });
+          return;
+        }
+        try {
+          const { change } = await call('blocks.move', { id: block.id, parentId });
+          await applyChangeEverywhere(change);
+          bumpRevision();
+          notify({
+            message: `Moved to ${choice === 'top' ? 'the top level' : choice.title || 'Untitled'}.`,
+          });
+        } catch (error) {
+          notify({ message: errorMessage(error), tone: 'error' });
+        }
+      },
       copyLink(blockId: string) {
         void request('clipboard.copyBlockLink', { blockId }).then((result) =>
           notify(
@@ -424,11 +687,20 @@ export function PageEditor({
     return () => {
       window.cancelAnimationFrame(ready);
       unsubscribe();
-      container?.removeEventListener('click', onClick);
+      unsubscribeSelection();
+      selection.dispose();
+      container.removeEventListener('click', onClick);
+      container.removeEventListener('copy', onTextClipboard, { capture: true });
+      container.removeEventListener('cut', onTextClipboard, { capture: true });
+      container.removeEventListener('dragstart', onDragStart, { capture: true });
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('dragend', onDragEnd);
+      window.removeEventListener('drop', onDragEnd);
       unregisterFlush();
       unregisterEditor();
       reportRetry(statusKey, null);
       commandsRef.current = null;
+      if (pasteRef.current === paste) pasteRef.current = null;
       if (queueRef.current === queue) queueRef.current = null;
       // Leaving the page saves what is pending, then the queue stops.
       void queue.flush().finally(() => {
@@ -471,12 +743,101 @@ export function PageEditor({
         icon: <span aria-hidden="true">↗</span>,
         onItemClick: () => void commands()?.linkToPage(),
       },
+      {
+        title: migration ? 'Turn migration paste off' : 'Turn migration paste on',
+        subtext: 'Pasted blocks get stable IDs from their source, so separate pastes stay linked',
+        aliases: ['migration', 'migrate', 'paste'],
+        group: 'Paste',
+        icon: <span aria-hidden="true">⇄</span>,
+        onItemClick: () => setMigrationPaste(!migration),
+      },
+      ...(import.meta.env.DEV
+        ? [
+            {
+              title: 'Capture next paste',
+              subtext: 'Development: save the next paste as a sanitized clipboard sample',
+              aliases: ['capture', 'clipboard', 'sample'],
+              group: 'Development',
+              icon: <span aria-hidden="true">⧉</span>,
+              onItemClick: () => captureNextPaste(),
+            },
+          ]
+        : []),
     ];
-    return filterSuggestionItems([...getDefaultReactSlashMenuItems(editor), ...own], query);
+    return filterSuggestionItems(
+      [
+        ...getDefaultReactSlashMenuItems(editor).map((item) => newBlockFromSlash(editor, item)),
+        ...own,
+      ],
+      query,
+    );
   };
 
+  // Menus are stable components: a re-render (the block selection changing) must not remount an
+  // open menu. They reach the commands through the ref.
+  const sideMenu = useMemo(() => {
+    const DragMenu = () => (
+      <DragHandleMenu>
+        <TurnIntoMenu
+          turnInto={(id, target) => commandsRef.current?.turnInto(id, target)}
+          turnIntoPage={(id) => void commandsRef.current?.turnIntoPage(id)}
+        />
+        <BlockActionItem
+          label="Duplicate"
+          testId="block-duplicate"
+          run={(block) => void commandsRef.current?.duplicate([block.id])}
+        />
+        <RemoveBlockItem>Delete</RemoveBlockItem>
+        <BlockColorsItem>Colors</BlockColorsItem>
+        <CopyLinkItem run={(id) => commandsRef.current?.copyLink(id)} />
+        <BlockActionItem
+          label="Move to…"
+          testId="block-move-to"
+          run={(block) => void commandsRef.current?.moveTo(block)}
+        />
+      </DragHandleMenu>
+    );
+    return function MyNoteSideMenu() {
+      return <SideMenu dragHandleMenu={DragMenu} />;
+    };
+  }, []);
+  const tableHandle = useMemo(
+    () =>
+      function MyNoteTableHandle(props: TableHandleProps) {
+        return (
+          <TableHandle
+            {...props}
+            tableHandleMenu={props.orientation === 'row' ? RowMenu : ColumnMenu}
+          />
+        );
+      },
+    [],
+  );
+
+  // The selected blocks are drawn as selected (scoped to this editor).
+  const selectionStyle = selected
+    .map((id) => `[data-role="${role}"] .bn-block-outer[data-id="${CSS.escape(id)}"] > .bn-block`)
+    .join(',\n');
+
   return (
-    <div ref={containerRef} className={styles.editor} data-role={role}>
+    <div
+      ref={containerRef}
+      className={`${styles.editor} ${selected.length > 0 ? styles.blockMode : ''}`}
+      data-role={role}
+      data-block-selection={selected.length > 0 ? selected.join(' ') : undefined}
+      tabIndex={-1}
+    >
+      {selectionStyle && (
+        <style>{`${selectionStyle} { background: var(--block-selected); border-radius: 4px; }`}</style>
+      )}
+      {migration && (
+        <div className={styles.migration} data-testid="migration-paste">
+          Migration paste is on: pasted blocks keep stable IDs from their source.
+          <button type="button" onClick={() => setMigrationPaste(false)}>
+            Turn off
+          </button>
+        </div>
+      )}
       {recovery && (
         <div className={styles.recovery} role="alert" data-testid="recovery-prompt">
           <span>
@@ -497,25 +858,64 @@ export function PageEditor({
         data-testid="editor"
         slashMenu={false}
         sideMenu={false}
+        tableHandles={false}
       >
         <SuggestionMenuController triggerCharacter="/" getItems={getSlashItems} />
-        <SideMenuController
-          sideMenu={() => (
-            <SideMenu
-              dragHandleMenu={() => (
-                <DragHandleMenu>
-                  <RemoveBlockItem>Delete</RemoveBlockItem>
-                  <BlockColorsItem>Colors</BlockColorsItem>
-                  <TurnIntoPageItem run={(id) => void commandsRef.current?.turnIntoPage(id)} />
-                  <CopyLinkItem run={(id) => commandsRef.current?.copyLink(id)} />
-                </DragHandleMenu>
-              )}
-            />
-          )}
-        />
+        <SideMenuController sideMenu={sideMenu} />
+        <TableHandlesController tableHandle={tableHandle} />
       </BlockNoteView>
     </div>
   );
+}
+
+/**
+ * B9 (§3.1): a slash command on an empty line creates a new block with a new ID; Turn into keeps
+ * the ID. BlockNote's items update an empty block in place, so the result is re-created with a
+ * new ID in the same transaction (one undo step). On a non-empty line they insert a new block.
+ */
+function newBlockFromSlash(
+  editor: MyNoteEditor,
+  item: DefaultReactSuggestionItem,
+): DefaultReactSuggestionItem {
+  if ((item as { key?: string }).key === 'emoji') return item;
+  return {
+    ...item,
+    onItemClick: () => {
+      const before = editor.getTextCursorPosition().block as unknown as EditorBlock;
+      const wasEmpty = isEmptyText(before);
+      let replacement: string | null = null;
+      editor.transact(() => {
+        item.onItemClick();
+        if (!wasEmpty) return;
+        const after = editor.getBlock(before.id) as unknown as EditorBlock | undefined;
+        if (!after) return;
+        if (
+          after.type === before.type &&
+          JSON.stringify(after.props) === JSON.stringify(before.props)
+        )
+          return;
+        const [created] = editor.replaceBlocks(
+          [before.id],
+          [
+            {
+              type: after.type,
+              props: after.props,
+              content: after.content,
+              children: after.children,
+            } as never,
+          ],
+        ).insertedBlocks;
+        replacement = created?.id ?? null;
+      });
+      if (replacement) {
+        const block = editor.getBlock(replacement) as unknown as EditorBlock | undefined;
+        // Text blocks take the caret at the end, a table in its first cell.
+        if (block && block.content !== undefined) {
+          editor.setTextCursorPosition(replacement, block.type === 'table' ? 'start' : 'end');
+        }
+      }
+    },
+  };
 }
 
 /** Inserts a block before or after a sibling, or as the only child of its parent. */
@@ -538,31 +938,8 @@ function insertAt(
   }
 }
 
-/** The block whose drag handle menu is open. */
-function useMenuBlock(): EditorBlock | undefined {
-  const editor = useBlockNoteEditor();
-  return useExtensionState(SideMenuExtension, {
-    editor,
-    selector: (state) => state?.block,
-  }) as unknown as EditorBlock | undefined;
-}
-
-function MenuItem({ onClick, children }: { onClick(): void; children: ReactNode }) {
-  const components = useComponentsContext()!;
-  return (
-    <components.Generic.Menu.Item className="bn-menu-item" onClick={onClick}>
-      {children}
-    </components.Generic.Menu.Item>
-  );
-}
-
-/** Turn into → Page (§7.4): same ID; text becomes the title, children the body. */
-function TurnIntoPageItem({ run }: { run(id: string): void }) {
-  const block = useMenuBlock();
-  const definition = block ? blockTypes.forEditorBlock(block) : undefined;
-  if (!block || !definition?.content || definition.canContain === 'none') return null;
-  return <MenuItem onClick={() => run(block.id)}>Turn into page</MenuItem>;
-}
+const RowMenu = () => <MyTableHandleMenu orientation="row" />;
+const ColumnMenu = () => <MyTableHandleMenu orientation="column" />;
 
 /** Copy link to block (§9.1). */
 function CopyLinkItem({ run }: { run(id: string): void }) {

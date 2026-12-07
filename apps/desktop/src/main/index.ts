@@ -3,6 +3,7 @@ import { app, dialog, Menu, type BrowserWindow } from 'electron';
 import { DEEP_LINK_CHANNEL, type PingResult } from '../shared/bridge';
 import { DeepLinkRouter } from './deep-links';
 import { requestFlush } from './flush';
+import { ClipboardSampleStore } from './clipboard-samples';
 import { registerBridge } from './ipc';
 import { applyUserDataOverride, migrationsFolder, readSettings, workspaceDir } from './paths';
 import { RecoveryStore } from './recovery';
@@ -115,6 +116,9 @@ function start(): void {
     uiState: new UiStateStore(join(app.getPath('userData'), 'ui-state.json')),
     deepLinks,
     workspaceId: openWorkspaceId,
+    clipboardSamples: app.isPackaged
+      ? null
+      : new ClipboardSampleStore(join(app.getPath('userData'), 'clipboard-samples')),
     failSaves: !app.isPackaged && process.env.MYNOTE_E2E_FAIL_SAVES === '1',
   });
   const window = createMainWindow({

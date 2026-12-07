@@ -1,0 +1,9 @@
+{
+  "description": "A toggle copied without one of its children in the payload.",
+  "captured": "synthetic",
+  "formats": {
+    "text/_notion-blocks-v3-production": "{\"blocks\":[{\"blockId\":\"00000000-0000-4000-8000-000000000014\",\"blockSubtree\":{\"__version__\":3,\"block\":{\"00000000-0000-4000-8000-000000000014\":{\"value\":{\"value\":{\"id\":\"00000000-0000-4000-8000-000000000014\",\"version\":3,\"type\":\"toggle\",\"parent_table\":\"block\",\"alive\":true,\"space_id\":\"00000000-0000-4000-8000-000000000fff\",\"created_time\":1763100000000,\"last_edited_time\":1763100000000,\"properties\":{\"title\":[[\"Summary\"]]},\"content\":[\"00000000-0000-4000-8000-000000000015\",\"00000000-0000-4000-8000-000000000016\"]},\"role\":\"editor\"}},\"00000000-0000-4000-8000-000000000015\":{\"value\":{\"value\":{\"id\":\"00000000-0000-4000-8000-000000000015\",\"version\":3,\"type\":\"text\",\"parent_table\":\"block\",\"alive\":true,\"space_id\":\"00000000-0000-4000-8000-000000000fff\",\"created_time\":1763100000000,\"last_edited_time\":1763100000000,\"properties\":{\"title\":[[\"Only child that came\"]]},\"parent_id\":\"00000000-0000-4000-8000-000000000014\"},\"role\":\"editor\"}}}}}],\"action\":\"copy\",\"wasContiguousSelection\":true,\"spaceId\":\"00000000-0000-4000-8000-000000000fff\"}",
+    "text/html": "<ul><li>Summary</li></ul>",
+    "text/plain": "- Summary"
+  }
+}

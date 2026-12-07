@@ -190,6 +190,57 @@ describe('table codec', () => {
     expect(first.rows.map((r) => r.id)).not.toContain(second.rows[2]!.id);
   });
 
+  it('keeps the IDs of other rows and columns when one is inserted, deleted or moved', () => {
+    const cellsOf = (rows: string[][]) => ({
+      type: 'tableContent',
+      columnWidths: rows[0]!.map(() => undefined),
+      rows: rows.map((cells) => ({
+        cells: cells.map((t) => ({
+          type: 'tableCell',
+          props: {},
+          content: [{ type: 'text', text: t, styles: {} }],
+        })),
+      })),
+    });
+    const block = (rows: string[][]) =>
+      editorBlock('table', { textColor: 'default' }, cellsOf(rows));
+    const encode = (rows: string[][], previous: TableGrid | null) =>
+      encodeEditorBlock(blockTypes, block(rows), previous).content as TableGrid;
+    const first = encode(
+      [
+        ['a1', 'b1', 'c1'],
+        ['a2', 'b2', 'c2'],
+      ],
+      null,
+    );
+    // A column inserted in the middle and a row inserted at the top.
+    const second = encode(
+      [
+        ['', '', '', ''],
+        ['a1', 'new', 'b1', 'c1'],
+        ['a2', '', 'b2', 'c2'],
+      ],
+      first,
+    );
+    expect(second.rows.slice(1).map((r) => r.id)).toEqual(first.rows.map((r) => r.id));
+    expect(first.rows.map((r) => r.id)).not.toContain(second.rows[0]!.id);
+    const columns = second.columns.map((c) => c.id);
+    expect([columns[0], columns[2], columns[3]]).toEqual(first.columns.map((c) => c.id));
+    expect(first.columns.map((c) => c.id)).not.toContain(columns[1]);
+    expect(second.rows[1]!.cells[3]!.id).toBe(first.rows[0]!.cells[2]!.id);
+    expect(second.rows[2]!.cells[0]!.id).toBe(first.rows[1]!.cells[0]!.id);
+    // Rows swapped and a cell edited: each row keeps its own ID.
+    const third = encode(
+      [
+        ['a2', 'b2', 'edited'],
+        ['a1', 'b1', 'c1'],
+      ],
+      first,
+    );
+    expect(third.rows.map((r) => r.id)).toEqual([first.rows[1]!.id, first.rows[0]!.id]);
+    expect(blockTypes.get('table')!.content!.safeParse(second).success).toBe(true);
+  });
+
   it('refuses duplicate IDs in a stored grid', () => {
     const cell = { id: uuid(3), content: [] };
     const grid = { columns: [{ id: uuid(1) }], rows: [{ id: uuid(2), cells: [cell, cell] }] };

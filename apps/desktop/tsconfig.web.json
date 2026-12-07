@@ -10,5 +10,9 @@
     "types": ["vite/client"]
   },
   "include": ["src/renderer", "src/shared"],
-  "references": [{ "path": "../../packages/store" }, { "path": "../../packages/model" }]
+  "references": [
+    { "path": "../../packages/store" },
+    { "path": "../../packages/model" },
+    { "path": "../../packages/import" }
+  ]
 }

@@ -1,0 +1,9 @@
+{
+  "description": "A closed toggle with two children, copied as a block.",
+  "captured": "synthetic",
+  "formats": {
+    "text/_notion-blocks-v3-production": "{\"blocks\":[{\"blockId\":\"00000000-0000-4000-8000-00000000000a\",\"blockSubtree\":{\"__version__\":3,\"block\":{\"00000000-0000-4000-8000-00000000000a\":{\"value\":{\"value\":{\"id\":\"00000000-0000-4000-8000-00000000000a\",\"version\":3,\"type\":\"toggle\",\"parent_table\":\"block\",\"alive\":true,\"space_id\":\"00000000-0000-4000-8000-000000000fff\",\"created_time\":1763100000000,\"last_edited_time\":1763100000000,\"properties\":{\"title\":[[\"Details\"]]},\"content\":[\"00000000-0000-4000-8000-00000000000b\",\"00000000-0000-4000-8000-00000000000c\"]},\"role\":\"editor\"}},\"00000000-0000-4000-8000-00000000000b\":{\"value\":{\"value\":{\"id\":\"00000000-0000-4000-8000-00000000000b\",\"version\":3,\"type\":\"text\",\"parent_table\":\"block\",\"alive\":true,\"space_id\":\"00000000-0000-4000-8000-000000000fff\",\"created_time\":1763100000000,\"last_edited_time\":1763100000000,\"properties\":{\"title\":[[\"First hidden line\"]]},\"parent_id\":\"00000000-0000-4000-8000-00000000000a\"},\"role\":\"editor\"}},\"00000000-0000-4000-8000-00000000000c\":{\"value\":{\"value\":{\"id\":\"00000000-0000-4000-8000-00000000000c\",\"version\":3,\"type\":\"to_do\",\"parent_table\":\"block\",\"alive\":true,\"space_id\":\"00000000-0000-4000-8000-000000000fff\",\"created_time\":1763100000000,\"last_edited_time\":1763100000000,\"properties\":{\"title\":[[\"Hidden task\"]],\"checked\":[[\"Yes\"]]},\"parent_id\":\"00000000-0000-4000-8000-00000000000a\"},\"role\":\"editor\"}}}}}],\"action\":\"copy\",\"wasContiguousSelection\":true,\"spaceId\":\"00000000-0000-4000-8000-000000000fff\"}",
+    "text/html": "<ul><li>Details<p>First hidden line</p></li></ul>",
+    "text/plain": "- Details\n    First hidden line\n    - [x] Hidden task"
+  }
+}

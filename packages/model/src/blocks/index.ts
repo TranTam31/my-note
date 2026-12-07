@@ -1,4 +1,5 @@
 import { defineRegistry } from '../registry';
+import { fallback } from './fallback';
 import { page, workspace } from './page';
 import { table } from './table';
 import {
@@ -13,7 +14,9 @@ import {
 
 export { page, workspace } from './page';
 export type { PageProps } from './page';
-export { table, encodeTable, decodeTable, tableGridSchema } from './table';
+export { fallback } from './fallback';
+export type { FallbackProps } from './fallback';
+export { table, encodeTable, decodeTable, matchSequence, tableGridSchema } from './table';
 export type { TableGrid, TableProps, TableCellProps } from './table';
 export * from './text-blocks';
 export { encodeInline, decodeInline, UnsupportedContentError } from './inline-codec';
@@ -28,6 +31,7 @@ export const blockTypes = defineRegistry([
   checkListItem,
   toggleListItem,
   table,
+  fallback,
   page,
   workspace,
 ]);

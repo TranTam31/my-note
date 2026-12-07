@@ -127,10 +127,86 @@ function encodeCellProps(props: Record<string, unknown> | undefined): TableCellP
   return Object.keys(out).length > 0 ? (out as TableCellProps) : undefined;
 }
 
+/** Share of cells two rows (or columns) have in common, as multisets of cell contents: 0 to 1. */
+function overlap(a: readonly string[], b: readonly string[]): number {
+  if (a.length === 0 && b.length === 0) return 1;
+  const counts = new Map<string, number>();
+  for (const cell of a) counts.set(cell, (counts.get(cell) ?? 0) + 1);
+  let common = 0;
+  for (const cell of b) {
+    const left = counts.get(cell) ?? 0;
+    if (left > 0) {
+      common += 1;
+      counts.set(cell, left - 1);
+    }
+  }
+  return common / Math.max(a.length, b.length);
+}
+
+/** Rows or columns sharing at least half their cells are the same row or column. */
+const SAME = 0.5;
+/** Beyond this many cell comparisons, rows and columns are matched by position. */
+const MAX_COMPARISONS = 4_000_000;
+
 /**
- * BlockNote keeps no IDs inside a table, so IDs are carried over from the previous stored grid
- * by position; new positions get new IDs. Inserting a column in the middle therefore shifts the
- * IDs after it, which P4 (table editing) refines.
+ * Pairs the rows (or columns) of a new grid with the previous ones, each given as its cells'
+ * contents. First the best order-preserving pairing of similar items (at least half their cells
+ * in common, so an inserted column does not hide the rows), then, between two such pairs, the
+ * remaining items in order (an edited row stays the same row), then whatever is left on both
+ * sides, in order. Returns, for each new item, the index of its previous item or null (new).
+ */
+export function matchSequence(
+  previous: readonly (readonly string[])[],
+  next: readonly (readonly string[])[],
+): (number | null)[] {
+  const n = previous.length;
+  const m = next.length;
+  const width = Math.max(1, ...previous.map((p) => p.length), ...next.map((p) => p.length));
+  if (n * m * width > MAX_COMPARISONS) return next.map((_, i) => (i < n ? i : null));
+  const similarity = previous.map((p) => next.map((q) => overlap(p, q)));
+  // score[i][j]: the best total similarity pairing previous[i..] with next[j..].
+  const score: Float64Array[] = Array.from({ length: n + 1 }, () => new Float64Array(m + 1));
+  for (let i = n - 1; i >= 0; i -= 1) {
+    for (let j = m - 1; j >= 0; j -= 1) {
+      const s = similarity[i]![j]!;
+      score[i]![j] = Math.max(
+        score[i + 1]![j]!,
+        score[i]![j + 1]!,
+        s >= SAME ? s + score[i + 1]![j + 1]! : 0,
+      );
+    }
+  }
+  const anchors: [number, number][] = [];
+  for (let i = 0, j = 0; i < n && j < m;) {
+    const s = similarity[i]![j]!;
+    if (s >= SAME && score[i]![j] === s + score[i + 1]![j + 1]!) {
+      anchors.push([i, j]);
+      i += 1;
+      j += 1;
+    } else if (score[i + 1]![j]! >= score[i]![j + 1]!) i += 1;
+    else j += 1;
+  }
+  const out: (number | null)[] = Array.from({ length: m }, () => null);
+  let lastI = -1;
+  let lastJ = -1;
+  for (const [ai, aj] of [...anchors, [n, m] as [number, number]]) {
+    // Pair what is left between the previous anchor and this one, in order.
+    for (let i = lastI + 1, j = lastJ + 1; i < ai && j < aj; i += 1, j += 1) out[j] = i;
+    if (ai < n) out[aj] = ai;
+    lastI = ai;
+    lastJ = aj;
+  }
+  // An item edited and moved in the same save: pair what is still left, in order.
+  const used = new Set(out.filter((i): i is number => i !== null));
+  const free = previous.map((_, i) => i).filter((i) => !used.has(i));
+  for (let j = 0; j < m && free.length > 0; j += 1) if (out[j] === null) out[j] = free.shift()!;
+  return out;
+}
+
+/**
+ * BlockNote keeps no IDs inside a table, so rows and columns are matched with the previous stored
+ * grid by their content (`matchSequence`): inserting, deleting or moving a row or column keeps the
+ * other IDs, and an edited row or column keeps its own. New ones get new IDs.
  */
 export function encodeTable(content: unknown, previous: TableGrid | null): TableGrid {
   const table = content as EditorTableContent;
@@ -139,26 +215,52 @@ export function encodeTable(content: unknown, previous: TableGrid | null): Table
     ...table.rows.map((row) => row.cells.length),
     0,
   );
+  const rows = table.rows.map((row) =>
+    row.cells.map((cell) => {
+      const full = Array.isArray(cell) ? { props: undefined, content: cell } : cell;
+      return { content: encodeInline(full.content), props: encodeCellProps(full.props) };
+    }),
+  );
+  const prev = previous ?? { columns: [], rows: [] };
+  const keys = (cellsByRow: readonly (readonly { content: Inline[] }[])[]) =>
+    cellsByRow.map((cells) => cells.map((cell) => JSON.stringify(cell.content)));
+  const prevKeys = keys(prev.rows.map((row) => row.cells));
+  const nextKeys = keys(rows);
+  const column = (grid: string[][], c: number) => grid.map((cells) => cells[c] ?? '');
+  const rowMatch = matchSequence(prevKeys, nextKeys);
+  const columnMatch = matchSequence(
+    prev.columns.map((_, c) => column(prevKeys, c)),
+    Array.from({ length: columnCount }, (_, c) => column(nextKeys, c)),
+  );
   const grid: TableGrid = {
     columns: Array.from({ length: columnCount }, (_, i) => {
       const width = table.columnWidths[i];
+      const from = columnMatch[i];
       return {
-        id: previous?.columns[i]?.id ?? newId(),
+        id: (from !== null && from !== undefined ? prev.columns[from]?.id : undefined) ?? newId(),
         ...(typeof width === 'number' ? { width } : {}),
       };
     }),
-    rows: table.rows.map((row, r) => ({
-      id: previous?.rows[r]?.id ?? newId(),
-      cells: row.cells.map((cell, c) => {
-        const full = Array.isArray(cell) ? { props: undefined, content: cell } : cell;
-        const props = encodeCellProps(full.props);
-        return {
-          id: previous?.rows[r]?.cells[c]?.id ?? newId(),
-          content: encodeInline(full.content),
-          ...(props ? { props } : {}),
-        };
-      }),
-    })),
+    rows: rows.map((cells, r) => {
+      const fromRow = rowMatch[r];
+      const previousRow =
+        fromRow !== null && fromRow !== undefined ? prev.rows[fromRow] : undefined;
+      return {
+        id: previousRow?.id ?? newId(),
+        cells: cells.map((cell, c) => {
+          const fromColumn = columnMatch[c];
+          const previousCell =
+            fromColumn !== null && fromColumn !== undefined
+              ? previousRow?.cells[fromColumn]
+              : undefined;
+          return {
+            id: previousCell?.id ?? newId(),
+            content: cell.content,
+            ...(cell.props ? { props: cell.props } : {}),
+          };
+        }),
+      };
+    }),
   };
   if (table.headerRows && table.headerRows > 0) grid.headerRows = table.headerRows;
   if (table.headerCols && table.headerCols > 0) grid.headerCols = table.headerCols;

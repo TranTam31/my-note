@@ -29,6 +29,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@mynote/import": "workspace:*",
     "@mynote/model": "workspace:*",
     "@mynote/store": "workspace:*",
     "@playwright/test": "1.65.2",

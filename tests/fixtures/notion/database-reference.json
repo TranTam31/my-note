@@ -1,0 +1,9 @@
+{
+  "description": "An inline database copied as a block: only its ID and view reference come along.",
+  "captured": "synthetic",
+  "formats": {
+    "text/_notion-blocks-v3-production": "{\"blocks\":[{\"blockId\":\"00000000-0000-4000-8000-000000000032\",\"blockSubtree\":{\"__version__\":3,\"block\":{\"00000000-0000-4000-8000-000000000032\":{\"value\":{\"value\":{\"id\":\"00000000-0000-4000-8000-000000000032\",\"version\":3,\"type\":\"collection_view\",\"parent_table\":\"block\",\"alive\":true,\"space_id\":\"00000000-0000-4000-8000-000000000fff\",\"created_time\":1763100000000,\"last_edited_time\":1763100000000,\"view_ids\":[\"00000000-0000-4000-8000-000000000033\"],\"collection_id\":\"00000000-0000-4000-8000-000000000034\",\"format\":{\"collection_pointer\":{\"id\":\"00000000-0000-4000-8000-000000000034\",\"table\":\"collection\",\"spaceId\":\"00000000-0000-4000-8000-000000000fff\"}}},\"role\":\"editor\"}}}}}],\"action\":\"copy\",\"wasContiguousSelection\":true,\"spaceId\":\"00000000-0000-4000-8000-000000000fff\"}",
+    "text/html": "<p>Tasks</p>",
+    "text/plain": "Tasks"
+  }
+}

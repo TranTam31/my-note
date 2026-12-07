@@ -6,6 +6,7 @@ import {
   defaultBlockSpecs,
   defaultInlineContentSpecs,
 } from '@blocknote/core';
+import { fallbackBlockSpec } from '../blocks/fallback/FallbackBlock';
 import { mentionSpec } from '../blocks/mention/Mention';
 import { pageBlockSpec } from '../blocks/page/PageBlock';
 
@@ -19,6 +20,7 @@ export const schema = BlockNoteSchema.create({
     toggleListItem: defaultBlockSpecs.toggleListItem,
     table: defaultBlockSpecs.table,
     page: pageBlockSpec(),
+    fallback: fallbackBlockSpec(),
   },
   inlineContentSpecs: {
     ...defaultInlineContentSpecs,

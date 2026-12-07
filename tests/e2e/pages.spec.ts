@@ -253,7 +253,8 @@ test('/page creates a subpage and opens it; Copy link to block and Turn into pag
     // Turn into page: same ID; the text becomes the title, the children its body.
     await outer.locator('.bn-inline-content').first().hover();
     await page.locator('.bn-side-menu [draggable="true"]').click();
-    await page.getByRole('menuitem', { name: 'Turn into page' }).click();
+    await page.getByTestId('turn-into').hover();
+    await page.getByTestId('turn-into-page').click();
     const turned = mainView(page).locator(
       `[data-testid="page-block"][data-page-id="${target.id}"]`,
     );

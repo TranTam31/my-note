@@ -10,6 +10,7 @@ import styles from './App.module.css';
 import { nav, setNavigator, type OpenHow } from './navigation';
 import { dismiss, notify, useNotices } from './notices';
 import { PagePicker } from './PagePicker';
+import { PasteReport } from './PasteReport';
 import { PageView } from './PageView';
 import { pickPage } from './picker';
 import { setPendingReveal } from './reveal';
@@ -374,6 +375,7 @@ function Workbench({
       </div>
       {trashOpen && <TrashDialog onClose={() => setTrashOpen(false)} />}
       <PagePicker />
+      <PasteReport />
       <Notices />
     </div>
   );

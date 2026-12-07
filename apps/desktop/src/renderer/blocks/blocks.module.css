@@ -48,3 +48,22 @@
   color: var(--text-2);
   text-decoration: line-through;
 }
+
+.fallback {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  user-select: none;
+}
+
+.fallbackLabel {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.fallbackText {
+  margin-top: 2px;
+  white-space: pre-wrap;
+}

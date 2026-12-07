@@ -314,6 +314,11 @@ export interface MoveInput {
   position?: Position | undefined;
   /** An exact key instead of a position: puts a block back where it was (Undo after a move). */
   sortKey?: string | undefined;
+  /**
+   * Also move a page that is in the trash, or sits under a deleted block, and make it live again:
+   * a page cut in one editor and pasted in another (§7.4). Only pages.
+   */
+  revive?: boolean | undefined;
 }
 
 /**
@@ -327,13 +332,15 @@ export function moveBlock(
 ): { previous: BlockRow; change: TreeChange } {
   const registry = options.registry ?? blockTypes;
   return immediate(db, (tx) => {
-    const row = requireLive(tx, input.id);
+    const row = input.revive ? getRow(tx, input.id) : requireLive(tx, input.id);
+    if (!row) throw new StoreError('not-found', 'This page was deleted for good.');
     if (row.parentId === null) throw invalid('The workspace root cannot be moved.');
     const definition = definitionOf(registry, row.type);
+    if (input.revive && !definition.isPage) throw invalid('Only pages come back with a move.');
     checkNewParent(tx, registry, definition, input.parentId, input.id);
     const sortKey = input.sortKey ?? keyAt(tx, input.parentId, input.position ?? {}, input.id);
     tx.update(blocks)
-      .set({ parentId: input.parentId, sortKey })
+      .set({ parentId: input.parentId, sortKey, deletedAt: null })
       .where(eq(blocks.id, input.id))
       .run();
     const moved = toBlockRow({ ...row, parentId: input.parentId, sortKey });
@@ -377,13 +384,24 @@ function liveSubtree(db: Db, rootId: string): SubtreeRow[] {
   }));
 }
 
+export interface DuplicateInput {
+  id: string;
+  /**
+   * Where the copy goes, for a pasted copy: it keeps the original's title. Without it, the copy
+   * goes right after the original as `Title (n)` (Duplicate).
+   */
+  parentId?: string | undefined;
+  position?: Position | undefined;
+}
+
 /**
  * Copies a page and its live subtree with new IDs, right after the original, titled
- * `Title (n)`. Mentions inside the copy that point into the copy are remapped (§8.7).
+ * `Title (n)`, or at a given place with the same title. Mentions inside the copy that point into
+ * the copy are remapped (§8.7).
  */
 export function duplicatePage(
   db: WorkspaceDb,
-  input: { id: string },
+  input: DuplicateInput,
   options: OperationOptions = {},
 ): { page: BlockRow; idMap: Record<string, string>; change: TreeChange } {
   const registry = options.registry ?? blockTypes;
@@ -394,6 +412,10 @@ export function duplicatePage(
     if (!definition.isPage || original.parentId === null) {
       throw invalid('Only pages can be duplicated here.');
     }
+    const elsewhere = input.parentId !== undefined;
+    const parentId = input.parentId ?? original.parentId;
+    // A copy may go inside the original: the subtree is read before anything is written.
+    if (elsewhere) checkNewParent(tx, registry, definition, parentId);
     const subtree = liveSubtree(tx, input.id);
     const ids = new Map(subtree.map((row) => [row.id, randomUUID()]));
     const siblingTitles = liveChildren(tx, original.parentId)
@@ -403,18 +425,23 @@ export function duplicatePage(
     for (const row of subtree) {
       const rowDefinition = definitionOf(registry, row.type);
       const isRoot = row.id === input.id;
-      const props = isRoot
-        ? {
-            ...(row.props as object),
-            title: duplicateTitle(pageProps(row.props).title, siblingTitles),
-          }
-        : row.props;
+      const props =
+        isRoot && !elsewhere
+          ? {
+              ...(row.props as object),
+              title: duplicateTitle(pageProps(row.props).title, siblingTitles),
+            }
+          : row.props;
       const content = remapMentions(row.content, ids);
+      const rootKey = () =>
+        elsewhere
+          ? keyAt(tx, parentId, input.position ?? {})
+          : keyAt(tx, parentId, { after: input.id });
       const copy: BlockRow = {
         id: ids.get(row.id)!,
         type: row.type,
-        parentId: isRoot ? original.parentId : ids.get(row.parentId!)!,
-        sortKey: isRoot ? keyAt(tx, original.parentId, { after: input.id }) : row.sortKey,
+        parentId: isRoot ? parentId : ids.get(row.parentId!)!,
+        sortKey: isRoot ? rootKey() : row.sortKey,
         content,
         props,
       };

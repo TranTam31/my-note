@@ -1,0 +1,9 @@
+{
+  "description": "A paragraph with a YouTube link mention.",
+  "captured": "synthetic",
+  "formats": {
+    "text/_notion-blocks-v3-production": "{\"blocks\":[{\"blockId\":\"00000000-0000-4000-8000-000000000028\",\"blockSubtree\":{\"__version__\":3,\"block\":{\"00000000-0000-4000-8000-000000000028\":{\"value\":{\"value\":{\"id\":\"00000000-0000-4000-8000-000000000028\",\"version\":3,\"type\":\"text\",\"parent_table\":\"block\",\"alive\":true,\"space_id\":\"00000000-0000-4000-8000-000000000fff\",\"created_time\":1763100000000,\"last_edited_time\":1763100000000,\"properties\":{\"title\":[[\"Watch \"],[\"‣\",[[\"lm\",{\"href\":\"https://www.youtube.com/watch?v=aaaaaaaaaaa\",\"title\":\"A talk about notes\",\"icon_url\":\"https://www.youtube.com/favicon.ico\",\"description\":\"Channel name\"}]]]]}},\"role\":\"editor\"}}}}}],\"action\":\"copy\",\"wasContiguousSelection\":true,\"spaceId\":\"00000000-0000-4000-8000-000000000fff\"}",
+    "text/html": "<p>Watch <a href=\"https://www.youtube.com/watch?v=aaaaaaaaaaa\">A talk about notes</a></p>",
+    "text/plain": "Watch https://www.youtube.com/watch?v=aaaaaaaaaaa"
+  }
+}

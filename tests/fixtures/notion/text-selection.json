@@ -1,0 +1,9 @@
+{
+  "description": "Five characters selected inside a paragraph, one of them bold.",
+  "captured": "synthetic",
+  "formats": {
+    "text/_notion-text-production": "{\"text\":[[\"He\"],[\"ll\",[[\"b\"]]],[\"o\"]]}",
+    "text/html": "<meta charset=\"utf-8\">He<strong>ll</strong>o",
+    "text/plain": "Hello"
+  }
+}

@@ -10,6 +10,7 @@ import {
   type WorkerOperationName,
 } from '../shared/bridge';
 import { validateRequest } from './bridge-validation';
+import type { ClipboardSampleStore } from './clipboard-samples';
 import type { DeepLinkRouter } from './deep-links';
 import type { RecoveryStore } from './recovery';
 import type { UiStateStore } from './ui-state';
@@ -24,6 +25,8 @@ export interface BridgeOptions {
   deepLinks: DeepLinkRouter;
   /** The open workspace's ID (block links name it). */
   workspaceId(): Promise<string | null>;
+  /** Development builds only: where captured clipboard samples go; null refuses them. */
+  clipboardSamples: ClipboardSampleStore | null;
   /** Development and test builds only: refuse every save, to exercise the failure path. */
   failSaves?: boolean;
 }
@@ -102,6 +105,16 @@ async function handleMain(
       case 'deepLinks.ready':
         options.deepLinks.markReady();
         return { ok: true, value: null };
+      case 'dev.saveClipboardSample': {
+        if (!options.clipboardSamples) {
+          return {
+            ok: false,
+            error: { code: 'invalid-request', message: 'Only development builds capture samples.' },
+          };
+        }
+        const { sample } = payload as Payload<'dev.saveClipboardSample'>;
+        return { ok: true, value: { path: options.clipboardSamples.save(sample) } };
+      }
     }
   } catch (error) {
     console.error(`[main] ${op} failed`, error);

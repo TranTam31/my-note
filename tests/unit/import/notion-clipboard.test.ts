@@ -1,0 +1,293 @@
+// Notion clipboard parser and the fixture sanitizer (PLAN.md P4.7, ARCHITECTURE.md §11.1).
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  NOTION_FORMATS,
+  normalizeNotionId,
+  parseNotionClipboard,
+  sanitizeClipboardFormats,
+  type ClipboardSample,
+} from '@mynote/import';
+import {
+  blockTypes,
+  fragmentBlocks,
+  ORDINARY_PASTE,
+  preparePaste,
+  validateFragment,
+  type TableGrid,
+} from '@mynote/model';
+import { describe, expect, it } from 'vitest';
+
+const fixturesDir = join(import.meta.dirname, '../../fixtures/notion');
+const fixture = (name: string) =>
+  JSON.parse(readFileSync(join(fixturesDir, `${name}.json`), 'utf8')) as ClipboardSample;
+const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
+
+/** What a paste would insert: new IDs, then the registry's checks. */
+function pasted(name: string) {
+  const result = parseNotionClipboard(fixture(name).formats);
+  const prepared = preparePaste(result.blocks, {
+    ...ORDINARY_PASTE,
+    outside: () => null,
+    label: (t) => result.labels[t] ?? 'Notion page',
+  });
+  const validated = validateFragment(blockTypes, prepared.blocks)!;
+  return { result, prepared, validated };
+}
+
+describe('Notion clipboard fixtures', () => {
+  const names = readdirSync(fixturesDir).filter((f) => f.endsWith('.json'));
+
+  it('all parse without throwing, and what they give passes the registry', () => {
+    expect(names.length).toBeGreaterThanOrEqual(6);
+    for (const name of names) {
+      const sample = JSON.parse(readFileSync(join(fixturesDir, name), 'utf8')) as ClipboardSample;
+      const result = parseNotionClipboard(sample.formats);
+      expect(['blocks', 'text'], name).toContain(result.kind);
+      if (result.kind === 'blocks') {
+        const prepared = preparePaste(result.blocks, { ...ORDINARY_PASTE, outside: () => null });
+        expect(validateFragment(blockTypes, prepared.blocks)!.dropped, name).toBe(0);
+      }
+    }
+  });
+
+  it('reads a text selection as inline content', () => {
+    const result = parseNotionClipboard(fixture('text-selection').formats);
+    expect(result.kind).toBe('text');
+    expect(result.inline).toEqual([
+      { type: 'text', text: 'He', styles: {} },
+      { type: 'text', text: 'll', styles: { bold: true } },
+      { type: 'text', text: 'o', styles: {} },
+    ]);
+  });
+
+  it('reads two blocks with styles, colors, a link and a page mention', () => {
+    const { result, validated } = pasted('two-blocks');
+    expect(result.issues).toEqual([]);
+    const [heading, paragraph] = validated.blocks;
+    expect(heading).toMatchObject({ type: 'heading', props: { level: 2 } });
+    expect(paragraph!.props).toEqual({ backgroundColor: 'yellow' });
+    expect(paragraph!.content).toEqual([
+      { type: 'text', text: 'See ', styles: {} },
+      {
+        type: 'link',
+        href: 'https://example.com/docs',
+        content: [{ type: 'text', text: 'docs', styles: {} }],
+      },
+      { type: 'text', text: ' and ', styles: {} },
+      // The mentioned page is not in the paste: its mention becomes text.
+      { type: 'text', text: 'Notion page', styles: {} },
+      { type: 'text', text: ' in red', styles: { textColor: 'red', italic: true } },
+    ]);
+  });
+
+  it('keeps the hidden children of a closed toggle (A06)', () => {
+    const { result, validated } = pasted('closed-toggle');
+    expect(result.issues).toEqual([]);
+    const toggle = validated.blocks[0]!;
+    expect(toggle.type).toBe('toggleListItem');
+    expect(toggle.children.map((c) => c.type)).toEqual(['paragraph', 'checkListItem']);
+    expect(toggle.children[1]!.props).toEqual({ checked: true });
+  });
+
+  it('reports children that did not come with the clipboard (A06)', () => {
+    const { result, validated } = pasted('toggle-missing-children');
+    expect(validated.blocks[0]!.children).toHaveLength(1);
+    expect(result.issues).toEqual([
+      expect.objectContaining({
+        code: 'missing-child',
+        message: expect.stringContaining('1 block'),
+      }),
+    ]);
+  });
+
+  it('reads a table with its header row, widths, rich and multi-line cells and a mention', () => {
+    const { validated } = pasted('table');
+    const table = validated.blocks[0]!;
+    expect(table.type).toBe('table');
+    const grid = table.content as TableGrid;
+    expect(grid.headerRows).toBe(1);
+    expect(grid.columns.map((c) => c.width)).toEqual([180, undefined]);
+    expect(grid.rows).toHaveLength(3);
+    expect(grid.rows[1]!.cells[0]!.content).toEqual([
+      { type: 'text', text: 'Alpha', styles: { bold: true } },
+    ]);
+    expect(grid.rows[2]!.cells[0]!.content).toEqual([
+      { type: 'text', text: 'Beta\nsecond line', styles: {} },
+    ]);
+    // The toggle it mentions was not copied with it.
+    expect(grid.rows[1]!.cells[1]!.content).toEqual([
+      { type: 'text', text: 'Notion page', styles: {} },
+    ]);
+  });
+
+  it('keeps a mention between blocks copied together pointing at the copy', () => {
+    const toggle = JSON.parse(fixture('closed-toggle').formats[NOTION_FORMATS.blocks]!) as {
+      blocks: { blockId: string; blockSubtree: { block: Record<string, unknown> } }[];
+    };
+    const table = JSON.parse(fixture('table').formats[NOTION_FORMATS.blocks]!) as typeof toggle;
+    const both = { ...toggle, blocks: [...toggle.blocks, ...table.blocks] };
+    const result = parseNotionClipboard({ [NOTION_FORMATS.blocks]: JSON.stringify(both) });
+    const prepared = preparePaste(result.blocks, { ...ORDINARY_PASTE, outside: () => null });
+    const newToggle = prepared.idMap.get(id(10))!;
+    const grid = prepared.blocks[1]!.content as TableGrid;
+    expect(grid.rows[1]!.cells[1]!.content).toEqual([{ type: 'mention', targetId: newToggle }]);
+  });
+
+  it('turns a YouTube link mention into a link with its title', () => {
+    const { validated } = pasted('youtube-mention');
+    expect(validated.blocks[0]!.content).toEqual([
+      { type: 'text', text: 'Watch ', styles: {} },
+      {
+        type: 'link',
+        href: 'https://www.youtube.com/watch?v=aaaaaaaaaaa',
+        content: [{ type: 'text', text: 'A talk about notes', styles: {} }],
+      },
+    ]);
+  });
+
+  it('reports a database copied by reference only, never as a success (A11)', () => {
+    const { result, validated } = pasted('database-reference');
+    expect(result.issues.map((i) => i.code)).toEqual(['reference-only']);
+    expect(validated.blocks[0]).toMatchObject({
+      type: 'fallback',
+      props: {
+        sourceSystem: 'notion',
+        sourceType: 'collection_view',
+        text: 'Database (not imported)',
+      },
+    });
+  });
+
+  it('keeps images and unsupported blocks as placeholders with issues', () => {
+    const { result, validated } = pasted('image-and-callout');
+    expect(result.issues.map((i) => i.code)).toEqual(['missing-asset', 'unsupported-type']);
+    expect(result.assets).toEqual([{ sourceId: id(60), url: 'https://example.com/picture.png' }]);
+    expect(validated.blocks.map((b) => (b.props as { sourceType: string }).sourceType)).toEqual([
+      'image',
+      'callout',
+    ]);
+    expect((validated.blocks[1]!.props as { text: string }).text).toBe('Remember this');
+  });
+});
+
+describe('Notion clipboard parser limits and bad input', () => {
+  it('never throws, and reports what it could not read', () => {
+    for (const raw of [
+      '',
+      'not json',
+      '[]',
+      '{"blocks": 5}',
+      '{"blocks": [null, 1, {"blockId": "x"}]}',
+      'null',
+    ]) {
+      const result = parseNotionClipboard({ [NOTION_FORMATS.blocks]: raw });
+      expect(result.kind).toBe('none');
+      expect(result.blocks).toEqual([]);
+    }
+    expect(parseNotionClipboard({ [NOTION_FORMATS.blocks]: 'not json' }).issues[0]!.code).toBe(
+      'invalid-payload',
+    );
+    expect(parseNotionClipboard({}).kind).toBe('none');
+  });
+
+  it('refuses payloads over 8 MiB without parsing them', () => {
+    const huge = `{"blocks":[],"pad":"${'x'.repeat(8 * 1024 * 1024)}"}`;
+    const result = parseNotionClipboard({ [NOTION_FORMATS.blocks]: huge });
+    expect(result.kind).toBe('none');
+    expect(result.issues[0]).toMatchObject({
+      code: 'invalid-payload',
+      message: expect.stringContaining('8 MiB'),
+    });
+  });
+
+  it('stops at 64 levels and at 2,000 roots', () => {
+    const records: Record<string, unknown> = {};
+    for (let i = 0; i < 70; i += 1) {
+      records[id(i + 1)] = {
+        value: {
+          id: id(i + 1),
+          type: 'toggle',
+          properties: { title: [[`level ${i}`]] },
+          content: i < 69 ? [id(i + 2)] : [],
+        },
+      };
+    }
+    const deep = parseNotionClipboard({
+      [NOTION_FORMATS.blocks]: JSON.stringify({
+        blocks: [{ blockId: id(1), blockSubtree: { block: records } }],
+      }),
+    });
+    expect(fragmentBlocks(deep.blocks)).toHaveLength(64);
+    expect(deep.issues.map((i) => i.code)).toContain('invalid-payload');
+
+    const block = { value: { id: id(1), type: 'text', properties: { title: [['x']] } } };
+    const roots = Array.from({ length: 2_100 }, () => ({
+      blockId: id(1),
+      blockSubtree: { block: { [id(1)]: block } },
+    }));
+    const wide = parseNotionClipboard({
+      [NOTION_FORMATS.blocks]: JSON.stringify({ blocks: roots }),
+    });
+    expect(wide.blocks).toHaveLength(2_000);
+    expect(wide.issues[0]!.message).toContain('2000');
+  });
+
+  it('normalizes Notion IDs and rejects anything else', () => {
+    expect(normalizeNotionId('ABCDEF0123456789ABCDEF0123456789')).toBe(
+      'abcdef01-2345-6789-abcd-ef0123456789',
+    );
+    expect(normalizeNotionId(id(5))).toBe(id(5));
+    expect(normalizeNotionId('../etc')).toBeNull();
+    expect(normalizeNotionId(42)).toBeNull();
+  });
+});
+
+describe('clipboard sample sanitizer', () => {
+  it('replaces IDs consistently and drops people, emails and signed URLs', () => {
+    const a = '1a2b3c4d-1111-4222-8333-123456789abc';
+    const formats = {
+      [NOTION_FORMATS.blocks]: JSON.stringify({
+        blocks: [
+          {
+            blockId: a,
+            blockSubtree: {
+              block: {
+                [a]: {
+                  value: {
+                    id: a,
+                    type: 'text',
+                    created_by_id: 'u1',
+                    parent_id: a.replace(/-/g, ''),
+                  },
+                },
+              },
+            },
+          },
+        ],
+        notion_user: { u1: { email: 'person@example.org', name: 'Real Name' } },
+      }),
+      'text/html': `<a href="https://file.notion.so/f/x.png?signature=secret&expires=1">x</a> person@example.org ${a}`,
+    };
+    const out = sanitizeClipboardFormats(formats);
+    const json = out[NOTION_FORMATS.blocks]!;
+    expect(json).not.toContain(a);
+    expect(json).not.toContain('Real Name');
+    expect(json).not.toContain('person@');
+    expect(json).not.toContain('created_by_id');
+    const parsed = JSON.parse(json) as {
+      blocks: {
+        blockId: string;
+        blockSubtree: { block: Record<string, { value: { parent_id: string } }> };
+      }[];
+    };
+    const replaced = parsed.blocks[0]!.blockId;
+    expect(replaced).toBe('00000000-0000-4000-8000-000000000001');
+    expect(parsed.blocks[0]!.blockSubtree.block[replaced]!.value.parent_id).toBe(
+      '00000000000040008000000000000001',
+    );
+    expect(out['text/html']).toBe(
+      '<a href="https://file.notion.so/f/x.png">x</a> someone@example.com 00000000-0000-4000-8000-000000000001',
+    );
+  });
+});

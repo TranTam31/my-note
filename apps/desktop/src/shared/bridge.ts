@@ -96,6 +96,14 @@ export interface TabSession {
   peekWidth: number;
 }
 
+/** A captured clipboard sample, sanitized in the renderer before it is sent. */
+export interface ClipboardSampleFile {
+  description: string;
+  captured: 'real';
+  isTrusted: boolean;
+  formats: Record<string, string>;
+}
+
 /** A deep link for the renderer: open this block, or tell the user it is another workspace's. */
 export type DeepLinkEvent = { kind: 'open'; blockId: string } | { kind: 'foreign' };
 
@@ -106,7 +114,14 @@ export interface Operations {
   'blocks.loadTree': { payload: { rootId: string }; result: LoadedTree };
   'blocks.applyChanges': { payload: ApplyChangesRequest; result: ApplyChangesResult };
   'blocks.move': {
-    payload: { id: string; parentId: string; position?: Position; sortKey?: string };
+    payload: {
+      id: string;
+      parentId: string;
+      position?: Position;
+      sortKey?: string;
+      /** Also bring back a page that is in the trash (a page cut in one editor, pasted in another). */
+      revive?: boolean;
+    };
     result: { previous: BlockRow; change: TreeChange };
   };
   'blocks.trash': { payload: { id: string }; result: TreeChange };
@@ -124,7 +139,11 @@ export interface Operations {
     payload: { id: string; title?: string; icon?: string | null };
     result: PageSummary;
   };
-  'pages.duplicate': { payload: { id: string }; result: { page: BlockRow; change: TreeChange } };
+  /** Duplicate (after the original, numbered title), or a pasted copy at a place (same title). */
+  'pages.duplicate': {
+    payload: { id: string; parentId?: string; position?: Position };
+    result: { page: BlockRow; change: TreeChange };
+  };
   'pages.path': { payload: { id: string }; result: PagePath };
   'pages.backlinks': { payload: { id: string }; result: Backlink[] };
   'trash.list': { payload: Record<string, never>; result: TrashEntry[] };
@@ -138,6 +157,11 @@ export interface Operations {
   'clipboard.copyBlockLink': { payload: { blockId: string }; result: { link: string } };
   /** The renderer can take deep links now; queued ones are delivered. */
   'deepLinks.ready': { payload: Record<string, never>; result: null };
+  /**
+   * Development builds only: saves a sanitized clipboard sample (A17, Notion fixtures) to
+   * `<profile>/clipboard-samples/`. Refused in packaged builds.
+   */
+  'dev.saveClipboardSample': { payload: { sample: ClipboardSampleFile }; result: { path: string } };
 }
 
 export type OperationName = keyof Operations;
@@ -170,6 +194,7 @@ export const OPERATION_NAMES = [
   'uiState.save',
   'clipboard.copyBlockLink',
   'deepLinks.ready',
+  'dev.saveClipboardSample',
 ] as const satisfies readonly OperationName[];
 type Missing = Exclude<OperationName, (typeof OPERATION_NAMES)[number]>;
 const complete: Missing extends never ? true : Missing = true;
@@ -184,6 +209,7 @@ export const MAIN_OPERATIONS = [
   'uiState.save',
   'clipboard.copyBlockLink',
   'deepLinks.ready',
+  'dev.saveClipboardSample',
 ] as const;
 export type MainOperationName = (typeof MAIN_OPERATIONS)[number];
 export type WorkerOperationName = Exclude<OperationName, MainOperationName>;

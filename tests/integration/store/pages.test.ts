@@ -278,6 +278,76 @@ describe('duplicating', () => {
     expect(duplicatePage(ws.db, { id: pageId }).page.props).toMatchObject({ title: 'Notes (2)' });
     expect(duplicatePage(ws.db, { id: copy.id }).page.props).toMatchObject({ title: 'Notes (3)' });
   });
+
+  it('puts a pasted copy at a given place with the same title, also inside the original', () => {
+    const { ws, pageId, apply } = openTestWorkspace();
+    const source = page(ws, pageId, 'Source');
+    const inSource = id();
+    apply([paragraph(inSource, source, 'body')], { rootId: source });
+    const t = id();
+    const anchor = id();
+    apply([toggle(t, pageId, 'Holder'), paragraph(anchor, t, 'first')]);
+
+    const { page: copy } = duplicatePage(ws.db, {
+      id: source,
+      parentId: t,
+      position: { after: anchor },
+    });
+    expect(copy).toMatchObject({ parentId: t, props: { title: 'Source' } });
+    expect(
+      loadTree(ws.db, pageId)
+        .rows.filter((r) => r.parentId === t)
+        .map((r) => r.id),
+    ).toEqual([anchor, copy.id]);
+    expect(loadTree(ws.db, copy.id).rows.map((r) => r.content)).toEqual([plain('body')]);
+
+    // Into the page itself: the copy holds the body as it was before the copy.
+    const { page: inner } = duplicatePage(ws.db, { id: source, parentId: source });
+    expect(inner.parentId).toBe(source);
+    expect(loadTree(ws.db, inner.id).rows).toHaveLength(1);
+    // Places that may not hold a page are refused.
+    expectStoreError(
+      () => duplicatePage(ws.db, { id: source, parentId: anchor }),
+      'invalid-change',
+    );
+  });
+});
+
+describe('cut and paste of a page', () => {
+  it('brings a page deleted in one editor back at a place in another, with its ID and body', () => {
+    const { ws, pageId, apply } = openTestWorkspace();
+    const sub = page(ws, pageId, 'Cut me');
+    const body = id();
+    apply([paragraph(body, sub, 'body')], { rootId: sub });
+    const other = page(ws, ws.rootId, 'Other');
+    // Cut: the page block is deleted in its parent's editor (it goes to the trash).
+    apply([{ op: 'delete', id: sub }]);
+    expect(listTrash(ws.db).map((e) => e.id)).toEqual([sub]);
+
+    // Without `revive`, a page in the trash cannot be moved.
+    expectStoreError(() => moveBlock(ws.db, { id: sub, parentId: other }), 'not-found');
+    const { change } = moveBlock(ws.db, { id: sub, parentId: other, revive: true });
+    expect(change.rows).toEqual([expect.objectContaining({ id: sub, parentId: other })]);
+    expect(getRow(ws, sub)).toMatchObject({ parent_id: other, deleted_at: null });
+    expect(listTrash(ws.db)).toEqual([]);
+    expect(loadTree(ws.db, sub).rows.map((r) => r.id)).toEqual([body]);
+
+    // A page under a deleted toggle comes back too; ordinary blocks never do.
+    const t = id();
+    apply([toggle(t, pageId, 'Holder')]);
+    const inToggle = page(ws, t, 'In toggle');
+    apply([{ op: 'delete', id: t }]);
+    moveBlock(ws.db, { id: inToggle, parentId: other, revive: true });
+    expect(resolveTargets(ws.db, [inToggle])[0]!.state).toBe('live');
+    expectStoreError(
+      () => moveBlock(ws.db, { id: t, parentId: other, revive: true }),
+      'invalid-change',
+    );
+    expectStoreError(
+      () => moveBlock(ws.db, { id: id(), parentId: other, revive: true }),
+      'not-found',
+    );
+  });
 });
 
 describe('trash, restore and purge', () => {
