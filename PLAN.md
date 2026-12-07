@@ -17,7 +17,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 
 | Phase | Name | Main result | Status |
 |---|---|---|---|
-| P1 | Bootstrap | Empty desktop app with editor, data worker, Drizzle and test harness | Not started |
+| P1 | Bootstrap | Empty desktop app with editor, data worker, Drizzle and test harness | In progress: all tasks done locally; CI not yet run |
 | P2 | Block store core | One page edited and saved per block in the `blocks` table | Not started |
 | P3 | Pages and links | Nested pages, sidebar, trash, side peek, tabs, mentions, backlinks, deep links | Not started |
 | P4 | Editing parity | Notion-like selection, menus, keyboard rules, simple tables, Notion paste | Not started |
@@ -52,12 +52,12 @@ Goal: a desktop app that opens an editor offline, with the data worker, Drizzle 
 
 ### Tasks
 
-- [ ] **P1.1 Workspace setup.** pnpm workspace with `apps/desktop`, `packages/model`, `packages/store`, `packages/import`. Pin Node 24 LTS for tooling (`engines` and `.nvmrc`; the app itself runs on Electron's bundled Node) and pnpm through `packageManager`. Strict TypeScript project references. Prettier. Lint rules that enforce the package boundaries (§4.2): `model` has no React or SQLite, `store` has no React or Electron, the renderer imports only types from `store`. A license check that fails on dependencies outside the allowed list (§1 goal 8). `.gitignore` for build output, test results and workspaces created by tests.
-- [ ] **P1.2 Electron shell.** electron-vite app on the current stable Electron (exact version). One window with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, no webview. Block external navigation, new windows, permissions and every remote request (allow the dev server origin only in unpackaged runs). Single-instance lock.
-- [ ] **P1.3 Test-friendly windows.** When `MYNOTE_HIDDEN_WINDOW=1` (ignored in packaged builds), windows open off-screen, transparent, outside the taskbar and without taking focus, with background throttling off so the page still counts as visible.
-- [ ] **P1.4 Editor.** BlockNote core, react and mantine at one exact version (no `xl-*` packages). Render an editor with the default schema. Bundle fonts and UI assets; nothing is fetched at startup.
-- [ ] **P1.5 Preload bridge and data worker.** `worker_threads` worker started by the main process. Typed request/response channel (request ID, operation name, payload, result or typed error). Preload exposes named operations only; the main process validates each payload with zod before forwarding. A `ping` operation proves the round trip.
-- [ ] **P1.6 Database driver and Drizzle spike (gate).** Install `better-sqlite3-multiple-ciphers`, `drizzle-orm` and `drizzle-kit` at exact versions (§5.1, §4.3). Confirm in the packaged Electron runtime:
+- [x] **P1.1 Workspace setup.** pnpm workspace with `apps/desktop`, `packages/model`, `packages/store`, `packages/import`. Pin Node 24 LTS for tooling (`engines` and `.nvmrc`; the app itself runs on Electron's bundled Node) and pnpm through `packageManager`. Strict TypeScript project references. Prettier. Lint rules that enforce the package boundaries (§4.2): `model` has no React or SQLite, `store` has no React or Electron, the renderer imports only types from `store`. A license check that fails on dependencies outside the allowed list (§1 goal 8). `.gitignore` for build output, test results and workspaces created by tests.
+- [x] **P1.2 Electron shell.** electron-vite app on the current stable Electron (exact version). One window with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, no webview. Block external navigation, new windows, permissions and every remote request (allow the dev server origin only in unpackaged runs). Single-instance lock.
+- [x] **P1.3 Test-friendly windows.** When `MYNOTE_HIDDEN_WINDOW=1` (ignored in packaged builds), windows open off-screen, transparent, outside the taskbar and without taking focus, with background throttling off so the page still counts as visible.
+- [x] **P1.4 Editor.** BlockNote core, react and mantine at one exact version (no `xl-*` packages). Render an editor with the default schema. Bundle fonts and UI assets; nothing is fetched at startup.
+- [x] **P1.5 Preload bridge and data worker.** `worker_threads` worker started by the main process. Typed request/response channel (request ID, operation name, payload, result or typed error). Preload exposes named operations only; the main process validates each payload with zod before forwarding. A `ping` operation proves the round trip.
+- [x] **P1.6 Database driver and Drizzle spike (gate).** Install `better-sqlite3-multiple-ciphers`, `drizzle-orm` and `drizzle-kit` at exact versions (§5.1, §4.3). Confirm in the packaged Electron runtime:
   - the driver loads (Node-API prebuild or electron-builder rebuild) and Drizzle's `better-sqlite3` driver opens a database through it;
   - FTS5 is available; WAL, `VACUUM INTO` and the online backup work on an encrypted database;
   - `key`/`rekey` encrypt a plain database, change the key and decrypt it again;
@@ -66,10 +66,10 @@ Goal: a desktop app that opens an editor offline, with the data worker, Drizzle 
   - the migrator applies migrations at worker start;
   - a hand-written custom migration containing a multi-statement trigger is applied intact.
   Record versions and results in Evidence. If the encrypting driver fails, stop and revisit §4.3 with the user before P2; do not fall back to a lock screen without encryption.
-- [ ] **P1.7 Workspace folder.** Default workspace under the app's user data folder (`workspace/`), overridable in `settings.json`. A lock file prevents a second process from writing it; read-only connections from other processes are allowed (§4.1). SQLite pragmas: WAL, `synchronous = FULL`, foreign keys on, busy timeout. Opening takes an optional key, so P9 adds the lock without changing how the store opens a workspace.
-- [ ] **P1.8 Scripts.** `dev`, `dev:web` (renderer only), `typecheck`, `test:unit`, `test:integration`, `test:e2e`, `build`, `package:win`.
-- [ ] **P1.9 Test harness.** Vitest projects `unit` and `integration` (integration tests use temp folders). Playwright launching the built app with a temporary `--user-data-dir`, hidden windows on by default, a helper to mock native dialogs. One smoke test: the window opens, the editor accepts text, the worker answers `ping`.
-- [ ] **P1.10 Project guide.** `CLAUDE.md` with how to run, build and test, where test and dev workspaces live, commit rules, and known traps as they are found.
+- [x] **P1.7 Workspace folder.** Default workspace under the app's user data folder (`workspace/`), overridable in `settings.json`. A lock file prevents a second process from writing it; read-only connections from other processes are allowed (§4.1). SQLite pragmas: WAL, `synchronous = FULL`, foreign keys on, busy timeout. Opening takes an optional key, so P9 adds the lock without changing how the store opens a workspace.
+- [x] **P1.8 Scripts.** `dev`, `dev:web` (renderer only), `typecheck`, `test:unit`, `test:integration`, `test:e2e`, `build`, `package:win`.
+- [x] **P1.9 Test harness.** Vitest projects `unit` and `integration` (integration tests use temp folders). Playwright launching the built app with a temporary `--user-data-dir`, hidden windows on by default, a helper to mock native dialogs. One smoke test: the window opens, the editor accepts text, the worker answers `ping`.
+- [x] **P1.10 Project guide.** `CLAUDE.md` with how to run, build and test, where test and dev workspaces live, commit rules, and known traps as they are found.
 - [ ] **P1.11 Continuous integration.** GitHub Actions on `windows-latest` for every push and pull request: install with the pinned pnpm and Node, then lint (including package boundaries), license check, typecheck, unit, integration, build and the E2E smoke test with hidden windows. Cache the pnpm store; upload Playwright traces when a test fails.
 
 ### Done when
@@ -82,7 +82,39 @@ Goal: a desktop app that opens an editor offline, with the data worker, Drizzle 
 
 ### Evidence
 
-_(not started)_
+**2026-12-07, local run** (Windows 11, Intel Core i5-1240P, 8 GB RAM; Node 22.16 for tooling, Electron 45.6.1 with Node 24.23).
+
+Versions (all exact): Electron 45.6.1, electron-vite 6.0.0, electron-builder 26.18.0, Vite 8.4.1, React 19.3.1, BlockNote 0.57.0 (core/react/mantine; 0.57.1 was a day old and held back by pnpm's minimum release age), Mantine 9.9.0, zod 4.6.7, `better-sqlite3-multiple-ciphers` 13.2.0 (SQLite 3.54.1, SQLite3 Multiple Ciphers 2.7.1), drizzle-orm 0.45.4, drizzle-kit 0.31.11 (stable lines; 1.0 is still a release candidate), TypeScript 6.0.3 (7.0 is out, but typescript-eslint supports < 6.1), Vitest 5.1.2, Playwright 1.65.2, pnpm 11.18.0.
+
+Commands, all exit 0:
+- `pnpm check` (ESLint with boundary rules, Prettier, license check, `tsc -b`). The boundary rules were proven by probe files: React imported in `packages/model` and a value import of `@mynote/store` in the renderer are both reported.
+- `pnpm test:unit`: 2 files, 10 tests (URL policy, bridge payload validation).
+- `pnpm test:integration`: 2 files, 19 tests (workspace open, pragmas, writer lock, P1.6 gate).
+- `pnpm test:e2e`: 6 tests, stable over 4 consecutive runs. They cover: the window opens off-screen, unfocused and visible to the page; the editor accepts Vietnamese text; the worker answers `ping`; no request is attempted while opening and editing; external navigation, new windows and permissions are refused; the renderer has no Node access and sees only `ping`; quitting releases the workspace lock and reopening keeps the workspace ID.
+- `pnpm test:e2e:packaged`: the packaged app (`release/win-unpacked`) opens a workspace through the worker; the driver loads from `app.asar.unpacked`, the worker from inside `app.asar`, migrations from `resources/migrations`.
+- `pnpm dev` (hidden windows) builds, starts and creates the workspace with no blocked request; `pnpm dev:web` renders the editor in a browser with no console errors.
+- A forced reinstall (`pnpm install --frozen-lockfile --force`) leaves the lockfile unchanged.
+
+**P1.6 gate: passed.** Results, all checked by `tests/integration/store/driver-spike.test.ts` unless noted:
+- The driver ships Node-API prebuilds: one binary loads in Node 22 (tests) and in Electron 45 (app and packaged app). No rebuild; `npmRebuild: false`.
+- Drizzle's `better-sqlite3` driver works over the fork when the name `better-sqlite3` is aliased to it (pnpm alias for Node, Vite alias in the app bundle).
+- FTS5 is compiled in, and `unicode61 remove_diacritics 2` folds Vietnamese accents.
+- An encrypted workspace opens with its key and is refused without it (`not-a-workspace`) or with another key (`wrong-key`). Neither the database file nor its WAL file contains the plain text, and WAL works on an encrypted database.
+- `VACUUM INTO` from an encrypted database writes a copy encrypted with the same key.
+- The online backup API (`db.backup`) **refuses** an encrypted source ("incompatible source and target databases"), so it can never write a plain copy. Backups of encrypted workspaces use `VACUUM INTO` (already the §11.4 design).
+- `rekey` **works in WAL mode**: encrypt a plain WAL database, change the key, decrypt again. No switch to DELETE mode is needed.
+- `schema.ts` with `meta` generates `migrations/0000_meta.sql`. The migrator applies it at worker start and again as a no-op.
+- A hand-written migration with a multi-statement trigger and an FTS5 table (fixture `tests/integration/fixtures/trigger-migrations`) is applied intact.
+- Not measured yet: the encryption overhead on the P2 benchmarks (P2.14).
+
+Other decisions taken in P1:
+- Fonts: the renderer uses system fonts (Segoe UI Variable / Segoe UI), not BlockNote's bundled Inter, whose subset has no Vietnamese glyphs. Nothing is fetched.
+- `exactOptionalPropertyTypes` is off for the renderer only, because BlockNote's types do not compile with it.
+- Packaged builds ship only the `win32-${arch}` prebuild of the driver (2.5 MB unpacked instead of 34 MB).
+
+Open:
+- P1.11: CI has not run yet; it runs on the first push to GitHub. P1 is done when it passes on `main`.
+- Seen only through automated checks: no human has yet watched `pnpm dev` open a visible window.
 
 ---
 

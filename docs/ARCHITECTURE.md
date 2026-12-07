@@ -833,7 +833,7 @@ A ZIP with `manifest.json` (format, version, counts, SHA-256 of every file), `bl
 
 ### 11.4 Backup and restore
 
-- **Back up now**: `VACUUM INTO` a new folder while the workspace stays open, copy assets verified by hash, write `backup.json` (with checksums) last.
+- **Back up now**: `VACUUM INTO` a new folder while the workspace stays open (never the online backup API, which refuses an encrypted source; `VACUUM INTO` keeps the copy encrypted with the same key), copy assets verified by hash, write `backup.json` (with checksums) last.
 - **Restore**: verify checksums and SQLite's integrity check, copy into a new folder, open it once (migrating if older), and offer to switch to it. The current workspace is never replaced.
 - A backup of a locked workspace stays encrypted and opens with the same password or recovery key (4.3).
 
@@ -959,7 +959,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 1. Simple tables: keep the whole grid in the table block's `content` (current choice, matches BlockNote's single table block) or store rows as child blocks like Notion? Revisit if row-level links are needed.
 2. ~~Toggle open/closed state: per block or per device?~~ Decided 2026-12-07: per block, as the `open` UI-state prop (6.3, 6.8). It travels with backups and exports, and saving it never bumps `updated_at`.
 3. Purge window for soft-deleted ordinary blocks (30 days proposed).
-4. Exact Drizzle / drizzle-kit versions with the `better-sqlite3` driver over `better-sqlite3-multiple-ciphers`, and migrator behavior at app start (5.2).
+4. ~~Exact Drizzle / drizzle-kit versions and migrator behavior at app start (5.2).~~ Settled by the P1.6 spike on 2026-12-07: drizzle-orm 0.45.4 and drizzle-kit 0.31.11 over `better-sqlite3-multiple-ciphers` 13.2.0; the migrator runs at worker start (PLAN.md P1 Evidence).
 5. Whether the Notion connector import can supply per-block `created_time` (6.8).
 6. Web version: whether MyNote should also run on the web, and what that changes (storage, sync, accounts, hosting). Not designed yet; discussed after the first release.
 7. AI model for the in-app chat: cloud, local, or the user's choice (14.4).
@@ -978,6 +978,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-11-30: Stated the open-source vision and quality bar (goal 8). Editors are rooted at any block (`blocks.loadTree(rootId)`, `ApplyChangesRequest.rootId`), with the one-editor rule per subtree. Only one process writes a workspace; others may read it read-only. `packages/store` has no Electron imports and exposes a read API. Registry entries gain `markdown()`. Pages gain `aiExcluded`. Added future work for the Journal (§14.3), AI access (§14.4) and user-defined blocks (§14.5), and open questions 6–10.
 - 2026-11-30: Added the optional password lock with on-disk encryption, a wrapped data key, a recovery key and automatic locking (§4.3, §2.1). The SQLite driver changes from `node:sqlite` (no encryption) to `better-sqlite3-multiple-ciphers` with Drizzle's better-sqlite3 driver (§5.1, §5.2). One workspace per person instead of user accounts.
 - 2026-12-07: Toggle open/closed state is stored per block as the `open` UI-state prop (§6.3, §15.2). P1.6 also checks `rekey` in WAL mode (§5.2). The worker orders each change batch parents-first and keeps foreign keys checked per statement (§8.4).
+- 2026-12-07: P1.6 spike results: `rekey` works in WAL mode; the online backup API refuses an encrypted source, so backups use `VACUUM INTO` (§11.4); Drizzle versions settled (§15.4). The renderer uses system fonts, since BlockNote's bundled Inter has no Vietnamese glyphs.
 
 ---
 
