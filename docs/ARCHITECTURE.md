@@ -217,7 +217,8 @@ Real Windows clipboard between apps; Telex/VNI composition; dragging several blo
 ```
 
 - SQLite calls are synchronous, so they run in a **worker thread**, never on the main process event loop and never in the renderer.
-- The renderer has `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. It sees only a narrow preload API (e.g. `blocks.applyChanges`, `blocks.loadTree`, `search.query`), each validated in the main process before reaching the worker.
+- The renderer has `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. It sees only a narrow preload API: `call(op, payload)` for a fixed list of named operations (e.g. `blocks.applyChanges`, `blocks.loadTree`, `search.query`), refused in the preload when the name is not on the list, with every payload validated in the main process before it reaches the worker. The main process answers a few operations itself: recovery files, `ui-state.json`, the clipboard for **Copy link to block**, and deep-link readiness.
+- The app has no application menu, so menu accelerators (Ctrl+W closes the window, Ctrl+R reloads) cannot take keys the tab strip uses (§9.2).
 - External navigation, new windows, permissions and remote requests are blocked. The development server origin is allowed only in unpackaged builds.
 - One process **writes** a workspace at a time: the app holds the single-instance lock and a lock file in the workspace folder. Other processes (scripts, the future read-only MCP server in section 14.4) may open the database **read-only**; WAL gives them a consistent snapshot while the app writes. They never write, migrate or checkpoint.
 
@@ -419,7 +420,8 @@ Sibling order uses string keys from the `fractional-indexing` library: `generate
   - Undo after a delete re-inserts the same IDs, which simply clears `deleted_at`.
   - A page deleted inside its parent is in the **trash**. Restoring clears `deleted_at`; it reappears where it was. If its old container was deleted too, it is restored to the end of the nearest live page above it.
 - **The trash list** shows deleted pages whose ancestors are all live (the page the user deleted, not each subpage).
-- **Purge.** Emptying the trash, or soft-deleted ordinary blocks older than 30 days, are deleted for real, deepest first, in one transaction. Purged IDs are gone; links to them show as missing.
+- **Restore** applies to pages (what the trash lists); ordinary blocks come back through undo in their editor.
+- **Purge.** Emptying the trash, or soft-deleted ordinary blocks older than 30 days (purged when the workspace opens), are deleted for real, deepest first, in one transaction. Purged IDs are gone; links to them show as missing. A page inside an expired ordinary block is not purged with it: it moves to the end of the nearest live page above and into the trash, so a page is only ever deleted for good from the trash.
 
 ### 6.7 Databases and records
 
@@ -744,7 +746,7 @@ On failure the batch is rolled back, the dirty set is kept, the status shows **N
 
 ### 8.5 Changes from outside the editor
 
-Some operations change a page that is open in an editor: moving a page from the sidebar, creating a subpage from the sidebar, restoring from the trash, duplicating. The worker returns the affected rows; the renderer applies them to any open editor as **patches that do not enter undo history**, and updates its `sort_key` map.
+Some operations change a page that is open in an editor: moving a page from the sidebar, creating a subpage from the sidebar, restoring from the trash, duplicating. The worker returns the affected rows (rows now placed, IDs no longer live); the renderer applies them to any open editor as **patches that do not enter undo history**, and updates its `sort_key` map. A block placed by a patch goes before the first saved sibling that sorts after it; an ordinary block moved in from another page arrives with its subtree. The open editors are saved before such an operation, so a patch never races a pending edit of the same block.
 
 To keep things simple, **one page is open in at most one editor at a time**. Only the active tab has live editors (at most two: main view and side peek, 9.2), so the rule holds however many tabs are open. Within that tab, opening a page that is already open in the other editor focuses that editor instead. Two tabs may name the same page: they never have editors at the same time, and the page is loaded fresh when its tab becomes active. Because an editor can be rooted at any block (8.1), the rule is per subtree: if the requested root is inside, or contains, a subtree already open in the other editor, that editor is focused instead.
 
@@ -760,7 +762,8 @@ Undo and redo stay inside BlockNote (ProseMirror history). An undo produces ordi
 | Rename page | 1 |
 | Move page or block (sidebar drag, **Move to…**) | 1 |
 | Trash / restore page | 1 |
-| Duplicate page | 1 per copied block; mentions inside the copy that point into the copy are remapped to the new IDs |
+| Duplicate page | 1 per copied block (the live subtree, subpages included); mentions inside the copy that point into the copy are remapped to the new IDs; the copy goes right after the original as `Title (n)`, n being the first number no sibling uses |
+| Turn into → Page | 1 (same ID and place; the plain text, trimmed, becomes the title; mentions in it are not kept) |
 | Add record | 1 |
 | Set record value | 1 |
 | Change database schema or view | 1 (the database block) |
@@ -772,11 +775,11 @@ Undo and redo stay inside BlockNote (ProseMirror history). An undo produces ordi
 
 ### 9.1 Pages and links
 
-- **Sidebar**: children of the root, then of each expanded page, only blocks with `isPage` that sit directly on a page (pages inside toggles stay on their page). Drag (top/bottom edge: beside; middle: inside), **⋯** menu: rename, duplicate, move up/down, **Move to…**, open in side peek, move to trash. A move from the sidebar shows a notice with **Undo**.
+- **Sidebar**: children of the root, then of each expanded page, only blocks with `isPage` that sit directly on a page (pages inside toggles stay on their page). Drag (top/bottom quarter: beside; middle: inside), **⋯** menu: rename, duplicate, move up/down, **Move to…**, open in side peek, open in new tab, move to trash. A move from the sidebar shows a notice with **Undo**, which puts the page back with its old key.
 - **Side peek**: a second editor for another page, with its own save queue.
 - **Opening a block link**: load the target's page, open collapsed ancestor toggles, scroll to the block and highlight it for two seconds. Returning to a page restores its scroll position.
-- **Deep links** `mynote://workspace/<workspaceId>/block/<blockId>`: parsed strictly (two UUIDs, nothing else, never a path); delivered through the single-instance handoff or launch arguments, queued until the window is ready, refused when they name another workspace. The protocol is registered by the installer only; development runs never write to the registry.
-- **Copy link to block** puts the `mynote://` link on the clipboard (plus an internal format); pasting a link for this workspace inserts a mention.
+- **Deep links** `mynote://workspace/<workspaceId>/block/<blockId>`: parsed strictly (two UUIDs, nothing else, never a path); delivered through the single-instance handoff or launch arguments, queued in the main process until the renderer says it is ready (again after a reload), and refused with a notice when they name another workspace (the main process compares the workspace ID). The protocol is registered by the installer only (`protocols` in `electron-builder.yml`); the app never calls `setAsDefaultProtocolClient`, so development runs never write to the registry.
+- **Copy link to block** asks the main process to put the `mynote://` link on the clipboard as text (the link names the workspace and the block, so no internal format is needed); pasting a link for this workspace inserts a mention, and a link for another workspace pastes as plain text.
 
 ### 9.2 Tabs and views
 
@@ -802,9 +805,9 @@ interface TabSession { tabs: Tab[]; activeTabId: string; peekWidth: number }
 - **A tab is one view, not one page.** Opening, closing or switching the side peek changes the current tab's view. Navigating to another page pushes the old view onto `back` and clears `forward`. Opening and closing the side peek replaces the current view instead of adding history steps, so Back leaves the page rather than stepping through peeks.
 - **Only the active tab is live.** Inactive tabs are plain `View` data with no editors and no loaded documents. Switching tabs: flush both save queues (8.3), wait for the acknowledgements, unmount the editors, then load the new tab's pages and restore scroll positions. While a flush fails, the switch still happens; the dirty set and the retry stay with the save queue, which outlives the editor (8.4).
 - **Titles and icons** on the tab strip come from the store and update with renames, like mentions.
-- **Missing pages.** If a tab's page goes to the trash or is purged, that tab shows a notice ("This page is in the trash" with **Restore**, or "This page was deleted") instead of an empty editor. A trashed side-peek page just closes the peek.
+- **Missing pages.** If a tab's page goes to the trash or is purged, that tab shows a notice ("This page is in the trash" with **Restore**, or "This page was deleted") instead of an empty editor. A trashed side-peek page just closes the peek. Pages and blocks shown by reference (tab titles, page blocks, mentions, breadcrumbs) read their label and state from one renderer cache that refreshes whenever the store changes.
 - **Opening in a new tab**: Ctrl+click or middle-click on a page link, mention, sidebar row, page block or database record; **Open in new tab** in the ⋯ menu. Ctrl+Shift+click opens the new tab in front. New tabs open to the right of the current one.
-- **Keys**: Ctrl+T new tab (shows the search dialog to pick a page), Ctrl+W close tab (closing the last tab opens the workspace's first page), Ctrl+Shift+T reopen the last closed tab (last 10 kept), Ctrl+Tab / Ctrl+Shift+Tab next and previous, Ctrl+1…8 tab by position, Ctrl+9 last tab, Alt+Left / Alt+Right and the mouse back/forward buttons for history.
+- **Keys**: Ctrl+T new tab (shows the search dialog to pick a page; until search exists in P7, a page picker that filters titles), Ctrl+W close tab (closing the last tab opens the workspace's first page), Ctrl+Shift+T reopen the last closed tab (last 10 kept, in memory only), Ctrl+Tab / Ctrl+Shift+Tab next and previous, Ctrl+1…8 tab by position, Ctrl+9 last tab, Alt+Left / Alt+Right and the mouse back/forward buttons for history.
 - **Tab strip**: drag to reorder; middle-click closes; at most ~20 tabs shrink to fit, then the strip scrolls. Duplicate tab copies the view and history.
 - **Persistence.** The `TabSession` is saved, debounced by 500 ms and on quit, to `ui-state.json` in the app's user-data folder, keyed by workspace ID. It is UI state for this device, so it is **not** stored in the workspace database and never travels with backups or exports. On start, missing pages are dropped from history; a tab whose current page is gone shows the notice above.
 - One window only in the first release. Tearing a tab off into a second window is On demand (it would need the one-page-one-editor rule to span windows).
@@ -987,6 +990,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-11-30: Added the optional password lock with on-disk encryption, a wrapped data key, a recovery key and automatic locking (§4.3, §2.1). The SQLite driver changes from `node:sqlite` (no encryption) to `better-sqlite3-multiple-ciphers` with Drizzle's better-sqlite3 driver (§5.1, §5.2). One workspace per person instead of user accounts.
 - 2026-12-07: Toggle open/closed state is stored per block as the `open` UI-state prop (§6.3, §15.2). P1.6 also checks `rekey` in WAL mode (§5.2). The worker orders each change batch parents-first and keeps foreign keys checked per statement (§8.4).
 - 2026-12-07: P2 block store: registry gains `pages` containment (the workspace root), `placementOnly` and the editor codec (§7.2); link content is styled text only, and only non-default values are stored (§6.3); table IDs are carried over by position until P4 (§7.2); the worker refuses changes outside the editor's root and writes nothing for unchanged blocks (§8.4); save retries, permanent failures and recovery files are specified (§8.4); the Drizzle gate keeps Drizzle on every path (§5.2); "no visible typing delay" is given a measurable meaning (§12.2).
+- 2026-12-07: P3 pages and links: the 30-day purge window is settled; purge runs at open, and pages inside expired blocks move to the trash instead of being purged (§6.6); restore is for pages (§6.6); patches go before the first saved sibling that sorts after them, and editors are saved before an operation (§8.5); duplicate and Turn into → Page rows are specified (§8.7); the preload exposes `call` with an allow-list, the main process answers recovery, ui-state, clipboard and deep-link operations, and there is no application menu (§4.1); Copy link to block writes text only, deep links are checked against the workspace in the main process, and the protocol is registered by the installer (§9.1); Ctrl+T uses a title picker until P7, and closed tabs are kept in memory only (§9.2).
 - 2026-12-07: P1.6 spike results: `rekey` works in WAL mode; the online backup API refuses an encrypted source, so backups use `VACUUM INTO` (§11.4); Drizzle versions settled (§15.4). The renderer uses system fonts, since BlockNote's bundled Inter has no Vietnamese glyphs.
 
 ---

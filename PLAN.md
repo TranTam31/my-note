@@ -19,7 +19,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 |---|---|---|---|
 | P1 | Bootstrap | Empty desktop app with editor, data worker, Drizzle and test harness | In progress: all tasks done locally; CI not yet run |
 | P2 | Block store core | One page edited and saved per block in the `blocks` table | In progress: all tasks done locally; CI not yet run (P1.11) |
-| P3 | Pages and links | Nested pages, sidebar, trash, side peek, tabs, mentions, backlinks, deep links | Not started |
+| P3 | Pages and links | Nested pages, sidebar, trash, side peek, tabs, mentions, backlinks, deep links | In progress: all tasks done locally; CI not yet run (P1.11) |
 | P4 | Editing parity | Notion-like selection, menus, keyboard rules, simple tables, Notion paste | Not started |
 | P5 | Databases | Database block, Table and List views, records as pages | Not started |
 | P6 | Media | Local images and files, link previews, bookmarks, embeds | Not started |
@@ -36,7 +36,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 | Question (§15) | Settle before |
 |---|---|
 | Encrypting SQLite driver in Electron; Drizzle and drizzle-kit versions; migrator at app start | During P1 (task P1.6) |
-| Purge window for soft-deleted ordinary blocks (30 days proposed) | P3 |
+| Purge window for soft-deleted ordinary blocks: settled in P3 at 30 days (§6.6) | Done |
 | Simple table storage: whole grid in one block, or rows as child blocks | P4 |
 | Whether the Notion connector import can supply per-block `created_time` | P8 |
 | Web version: whether and how (§15.6) | After the first release |
@@ -203,15 +203,15 @@ Goal: many pages in a tree, with navigation, trash and links that never break.
 
 ### Tasks
 
-- [ ] **P3.1 Page block.** Model and editor halves (§7.4): title and icon from the store, placement-only saves, `/page`, click and Shift+click, Turn into → Page (same ID, text becomes title, children become the body).
-- [ ] **P3.2 Page operations in the worker.** Create, rename, move (cycle and containment checks), duplicate (new IDs, remapped internal mentions, "Title (1)"), trash and restore (§6.6), purge, trash list.
-- [ ] **P3.3 Patches to open editors.** Worker results applied to open editors without undo entries; one page in at most one editor (§8.5).
-- [ ] **P3.4 Sidebar.** Root's pages and expanded children (pages sitting directly on a page); drag (beside or inside), ⋯ menu (rename, duplicate, move up/down, Move to…, open in side peek, move to trash), Undo notice after a move; Trash view.
-- [ ] **P3.5 Page view.** Editable title, breadcrumb, side peek with its own save queue, restored reading position.
-- [ ] **P3.6 Mentions and links.** Inline `mention` (current title or text; struck through when in trash or missing); `/link to page`; Copy link to block; pasting a `mynote://` link inserts a mention; opening a block reveals collapsed ancestors, scrolls and highlights.
-- [ ] **P3.7 Backlinks.** "Linked from" section per page.
-- [ ] **P3.8 Deep links.** Strict parsing, single-instance handoff, queue until ready, refuse other workspaces (§9.1).
-- [ ] **P3.9 Tabs.** Tab strip, `View` history per tab, only the active tab live (flush before switching), open in new tab (Ctrl/middle-click, ⋯ menu), keys, missing-page notice, `ui-state.json` persistence (§9.2).
+- [x] **P3.1 Page block.** Model and editor halves (§7.4): title and icon from the store, placement-only saves, `/page`, click and Shift+click, Turn into → Page (same ID, text becomes title, children become the body).
+- [x] **P3.2 Page operations in the worker.** Create, rename, move (cycle and containment checks), duplicate (new IDs, remapped internal mentions, "Title (1)"), trash and restore (§6.6), purge, trash list.
+- [x] **P3.3 Patches to open editors.** Worker results applied to open editors without undo entries; one page in at most one editor (§8.5).
+- [x] **P3.4 Sidebar.** Root's pages and expanded children (pages sitting directly on a page); drag (beside or inside), ⋯ menu (rename, duplicate, move up/down, Move to…, open in side peek, move to trash), Undo notice after a move; Trash view.
+- [x] **P3.5 Page view.** Editable title, breadcrumb, side peek with its own save queue, restored reading position.
+- [x] **P3.6 Mentions and links.** Inline `mention` (current title or text; struck through when in trash or missing); `/link to page`; Copy link to block; pasting a `mynote://` link inserts a mention; opening a block reveals collapsed ancestors, scrolls and highlights.
+- [x] **P3.7 Backlinks.** "Linked from" section per page.
+- [x] **P3.8 Deep links.** Strict parsing, single-instance handoff, queue until ready, refuse other workspaces (§9.1).
+- [x] **P3.9 Tabs.** Tab strip, `View` history per tab, only the active tab live (flush before switching), open in new tab (Ctrl/middle-click, ⋯ menu), keys, missing-page notice, `ui-state.json` persistence (§9.2).
 
 ### Done when
 
@@ -222,7 +222,24 @@ Goal: many pages in a tree, with navigation, trash and links that never break.
 
 ### Evidence
 
-_(not started)_
+**2026-12-07, local run** (same machine as P2: Windows 11, Intel Core i5-1240P, 8 GB RAM; Node 22.16 for tooling, Electron 45.6.1).
+
+Commands, all exit 0:
+- `pnpm check` (lint with boundary rules, Prettier, license check, `tsc -b`).
+- `pnpm test:unit`: 11 files, 81 tests. New: block links (format, strict parsing that refuses queries, fragments, paths, surrounding text and other schemes; launch-argument lookup), mention remapping in rich text and table grids, duplicate titles, the page block decoding to no props and saving as `place` only, toggles holding pages; the tab reducer (history, peek replacing the view, scroll positions, 50-step cap, new tab behind or in front, close and reopen with 10 kept, last tab falling back to a page, Ctrl+1…9 and cycling, move and duplicate, dropping purged pages, peek width); patch planning for open editors (insert by key, unsaved siblings, only child, removal, moves, Turn into replacement); the change tracker's adopt and forget; the deep-link router (queue until ready, foreign workspace refused, malformed ignored, re-queue after reload); the `ui-state.json` store (one session per workspace, invalid or unreadable content ignored); bridge validation of sessions, positions, icons and IDs.
+- `pnpm test:integration`: 5 files, 58 tests. New (17): create at end, before and after; containment (no page in a paragraph, pages in toggles); taken IDs refused; rename and icon with `updated_at`; move with subtree as one row, `updated_at` kept, Undo by exact key; moves into itself or its subpage refused (A15); a linked toggle moved to another page, then its page trashed and restored, then the toggle deleted and re-inserted, with links intact throughout; duplicate copying the live subtree (subpages included, deleted blocks skipped) with internal mentions remapped, outside mentions kept, `Title (1)`, `(2)`, `(3)`; trash list shows only what the user deleted; restore in place, to the nearest live page, to the top level; purge of a trashed subtree with links left as missing; empty trash; the 30-day purge with a page rescued into the trash; Turn into → Page (same ID and key, children become the body; refused outside the editor's root and where pages cannot go); sidebar lists, page paths, breadcrumbs, backlinks (other pages and subpages only, deleted sources excluded). `checkWorkspace()` reports nothing after each.
+- `pnpm test:e2e`: 20 tests, stable over 3 consecutive runs. New (6): tree operations in the sidebar (new page, subpage, drag inside, Undo notice, drop into its own subpage refused, duplicate, move up, trash, rename) survive a restart, and Restore from the Trash view; A13 (mentions pasted from `mynote://` links show current labels, follow a rename, a move into the open page appears there as a page block, the block mention opens its page and reveals the block, "Linked from" lists the source, trash strikes mentions through and removes the page block, Restore brings both back with the same IDs, all still there after a restart); `/page` creates and opens a subpage; Copy link to block then paste gives a mention; Turn into page keeps the ID and moves the children into the page; side peek with its own editor and save queue, closing it keeps the main reading position, Back restores it; A18 (three tabs opened behind and in front, one with a side peek, edits in each, Ctrl+Tab and Ctrl+1/2/9, restart: the same tabs, active tab, forward history, peek, scroll position and every edit; a page trashed while its tab is inactive shows the notice, Restore reloads it; Ctrl+W and Ctrl+Shift+T); deep links from a second process (the second instance hands the link over and exits 0; the first opens the block), a link to another workspace refused with a notice, and a link passed at launch opened once the window is ready.
+- `pnpm test:e2e:packaged`: passes with the installer's `protocols` entry in place.
+
+Decisions taken in P3 are in ARCHITECTURE.md (changelog 2026-12-07). Not covered by a budget here: P3 adds no §12.2 budget; page operations are single transactions of one row (duplicate: one per copied block).
+
+Open:
+- Nobody has watched the app with a visible window yet (all runs hide it); a manual pass over the sidebar, drag indicators and the side peek resizer belongs in the P10 checklist.
+- The protocol registration is only configured; the installer has not been run to see `mynote://` open from another app.
+- Electron 45's clipboard API is asynchronous and reading it from an unfocused window returns nothing, so the E2E test checks Copy link by pasting.
+- Not tested: restoring a page whose page block was deleted in an editor and then pressing undo in that editor may put a second copy of the block there (undo re-inserts an ID the patch already added). P4's block menu work revisits delete and undo of page blocks.
+- From the code, not tested: turning a toggle that holds a page into a list item or paragraph makes the store refuse the batch (the save fails and a recovery file is written). P4's Turn into must move such pages out first (§6.5).
+- CI has not run (P1.11).
 
 ---
 
