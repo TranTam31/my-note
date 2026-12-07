@@ -322,7 +322,7 @@ The goal is a schema file that is easy to read, without giving up speed or SQLit
 
 **Performance gate (phase P2 in PLAN.md):** benchmark three operations with Drizzle and with raw prepared statements on the same data, unencrypted and encrypted: apply one block update, load a 2,000-block page, list 1,000 pages. If Drizzle is slower than raw by more than 1.5× *and* the result misses the budget in section 12.2, that path switches to raw SQL; the schema file stays.
 
-**To confirm at bootstrap (P1.6):** `better-sqlite3-multiple-ciphers` loads in the Electron build (prebuild or rebuild); FTS5 is compiled in; WAL, `VACUUM INTO` and the online backup work on an encrypted database; `key`/`rekey` turn encryption on, change it and turn it off; the encryption overhead on the P2 benchmarks; exact Drizzle and drizzle-kit versions and running migrations at app start with this driver. If the encrypting driver is a blocker, stop and revisit 4.3 before P2: the lock is not shipped as a screen without encryption.
+**To confirm at bootstrap (P1.6):** `better-sqlite3-multiple-ciphers` loads in the Electron build (prebuild or rebuild); FTS5 is compiled in; WAL, `VACUUM INTO` and the online backup work on an encrypted database; `key`/`rekey` turn encryption on, change it and turn it off, including whether `rekey` works in WAL mode (if not, turning the lock on or off leaves WAL for the rekey and returns to it afterwards); the encryption overhead on the P2 benchmarks; exact Drizzle and drizzle-kit versions and running migrations at app start with this driver. If the encrypting driver is a blocker, stop and revisit 4.3 before P2: the lock is not shipped as a screen without encryption.
 
 ---
 
@@ -365,7 +365,7 @@ Ordering ties (two siblings with the same key, possible after restore) are broke
 | Block | `content` | `props` (examples) | Children (rows with `parent_id` = this block) |
 |---|---|---|---|
 | Paragraph, heading, list item, to-do | Rich text array | `{ level, color, checked }` | Nested blocks |
-| Toggle list / toggle heading | Rich text | `{ level, color }` | Hidden content of the toggle |
+| Toggle list / toggle heading | Rich text | `{ level, color, open }` (`open` is UI state, 6.8) | Hidden content of the toggle |
 | Simple table | Grid: columns (id, width), rows (id), cells (id, rich text), header flags | `{ color }` | None (rows and cells live in `content`) |
 | Page | null | `{ title, icon, aiExcluded? }` | The page's body |
 | Database | null | `{ title, properties[], views[] }` | Its records (page rows) |
@@ -726,10 +726,11 @@ interface ApplyChangesRequest { batchId: string; rootId: string; changes: BlockC
 In one `BEGIN IMMEDIATE` transaction:
 
 1. **Idempotency:** a `batchId` already applied returns the stored result (a resent batch after a lost acknowledgement does nothing twice).
-2. **Validate** every change against the registry: type, schemas, containment; parents exist (in the database or earlier in the batch); moves create no cycle.
-3. **Write**: insert or update rows; set `created_at` on insert, `updated_at` when content changed (6.8); a re-inserted deleted ID clears `deleted_at`; deletes set `deleted_at`.
-4. **Index** only the changed rows: `block_links` for blocks whose content changed; FTS via triggers.
-5. Commit with `synchronous = FULL`, then acknowledge. The UI shows **Saved** only after the acknowledgement.
+2. **Order** the changes parents-first. The renderer's dirty set has no order, so the worker sorts `upsert` and `place` changes topologically by `parentId` (a parent that is new in the batch comes before its children; deletes go last). Foreign keys stay checked per statement, so an ordering bug fails loudly instead of leaving orphan rows. Bulk loads (import, opening an archive) follow the same rule for now; deferring foreign-key checks there (`PRAGMA defer_foreign_keys`) is an option if sorting proves awkward.
+3. **Validate** every change against the registry: type, schemas, containment; parents exist (in the database or in the batch); moves create no cycle.
+4. **Write**: insert or update rows; set `created_at` on insert, `updated_at` when content changed (6.8); a re-inserted deleted ID clears `deleted_at`; deletes set `deleted_at`.
+5. **Index** only the changed rows: `block_links` for blocks whose content changed; FTS via triggers.
+6. Commit with `synchronous = FULL`, then acknowledge. The UI shows **Saved** only after the acknowledgement.
 
 On failure the batch is rolled back, the dirty set is kept, the status shows **Not saved · Retry**, and the queue retries with backoff. If the worker is unreachable or the error is permanent, the renderer writes the page tree to a recovery file; on the next start MyNote offers to restore it.
 
@@ -956,7 +957,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 ## 15. Open questions
 
 1. Simple tables: keep the whole grid in the table block's `content` (current choice, matches BlockNote's single table block) or store rows as child blocks like Notion? Revisit if row-level links are needed.
-2. Toggle open/closed state: persist per block (a UI-state prop that does not bump `updated_at`) or keep it per device?
+2. ~~Toggle open/closed state: per block or per device?~~ Decided 2026-12-07: per block, as the `open` UI-state prop (6.3, 6.8). It travels with backups and exports, and saving it never bumps `updated_at`.
 3. Purge window for soft-deleted ordinary blocks (30 days proposed).
 4. Exact Drizzle / drizzle-kit versions with the `better-sqlite3` driver over `better-sqlite3-multiple-ciphers`, and migrator behavior at app start (5.2).
 5. Whether the Notion connector import can supply per-block `created_time` (6.8).
@@ -976,6 +977,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-11-30: Added tabs: a tab holds a view (main page + optional side peek) with its own history; only the active tab has editors, which keeps one page in at most one editor; tab state lives in `ui-state.json`, not in the workspace (§2.1, §8.3, §8.5, §9.2, A18).
 - 2026-11-30: Stated the open-source vision and quality bar (goal 8). Editors are rooted at any block (`blocks.loadTree(rootId)`, `ApplyChangesRequest.rootId`), with the one-editor rule per subtree. Only one process writes a workspace; others may read it read-only. `packages/store` has no Electron imports and exposes a read API. Registry entries gain `markdown()`. Pages gain `aiExcluded`. Added future work for the Journal (§14.3), AI access (§14.4) and user-defined blocks (§14.5), and open questions 6–10.
 - 2026-11-30: Added the optional password lock with on-disk encryption, a wrapped data key, a recovery key and automatic locking (§4.3, §2.1). The SQLite driver changes from `node:sqlite` (no encryption) to `better-sqlite3-multiple-ciphers` with Drizzle's better-sqlite3 driver (§5.1, §5.2). One workspace per person instead of user accounts.
+- 2026-12-07: Toggle open/closed state is stored per block as the `open` UI-state prop (§6.3, §15.2). P1.6 also checks `rekey` in WAL mode (§5.2). The worker orders each change batch parents-first and keeps foreign keys checked per statement (§8.4).
 
 ---
 
@@ -986,7 +988,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - Encryption: [better-sqlite3-multiple-ciphers](https://github.com/m4heshd/better-sqlite3-multiple-ciphers), [SQLite3 Multiple Ciphers](https://utelle.github.io/SQLite3MultipleCiphers/)
 - Notion custom blocks: [Overview](https://developers.notion.com/custom-blocks/overview), [Security](https://developers.notion.com/custom-blocks/guides/security)
 - BlockNote: [Custom blocks](https://www.blocknotejs.org/docs/custom-schemas/custom-blocks), [Custom inline content](https://www.blocknotejs.org/docs/custom-schemas/custom-inline-content), [Editor events (`onChange`, `getChanges`)](https://www.blocknotejs.org/docs/reference/editor/events), [Paste handling](https://www.blocknotejs.org/docs/reference/editor/paste-handling), [Cursor and selections](https://www.blocknotejs.org/docs/reference/editor/cursor-selections), [License](https://github.com/TypeCellOS/BlockNote/blob/main/LICENSE.txt)
-- Drizzle: [Drizzle with node:sqlite](https://orm.drizzle.team/docs/connect-node-sqlite), [Get started with SQLite](https://orm.drizzle.team/docs/get-started-sqlite), [Releases](https://github.com/drizzle-team/drizzle-orm/releases)
+- Drizzle: [Get started with SQLite](https://orm.drizzle.team/docs/get-started-sqlite), [Releases](https://github.com/drizzle-team/drizzle-orm/releases)
 - Prisma: [Database drivers](https://www.prisma.io/docs/orm/v6/overview/databases/database-drivers), [Prisma 7 changes (AMA)](https://www.prisma.io/blog/prisma-7-ama-clearing-up-the-why-behind-the-changes), [Prisma ORM 7.3.0](https://www.prisma.io/blog/prisma-orm-7-3-0)
 - [fractional-indexing](https://github.com/rocicorp/fractional-indexing)
 - SQLite: [FTS5](https://www.sqlite.org/fts5.html), [Application file format](https://www.sqlite.org/appfileformat.html)

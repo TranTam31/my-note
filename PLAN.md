@@ -36,7 +36,6 @@ The order of work, what "done" means for each phase, and progress. The design it
 | Question (§15) | Settle before |
 |---|---|
 | Encrypting SQLite driver in Electron; Drizzle and drizzle-kit versions; migrator at app start | During P1 (task P1.6) |
-| Toggle open/closed state: per block or per device | P2 |
 | Purge window for soft-deleted ordinary blocks (30 days proposed) | P3 |
 | Simple table storage: whole grid in one block, or rows as child blocks | P4 |
 | Whether the Notion connector import can supply per-block `created_time` | P8 |
@@ -53,7 +52,7 @@ Goal: a desktop app that opens an editor offline, with the data worker, Drizzle 
 
 ### Tasks
 
-- [ ] **P1.1 Workspace setup.** pnpm workspace with `apps/desktop`, `packages/model`, `packages/store`, `packages/import`. Pin Node (22.16+ or 24) and pnpm through `packageManager`. Strict TypeScript project references. Prettier. Lint rules that enforce the package boundaries (§4.2): `model` has no React or SQLite, `store` has no React or Electron, the renderer imports only types from `store`. A license check that fails on dependencies outside the allowed list (§1 goal 8). `.gitignore` for build output, test results and workspaces created by tests.
+- [ ] **P1.1 Workspace setup.** pnpm workspace with `apps/desktop`, `packages/model`, `packages/store`, `packages/import`. Pin Node 24 LTS for tooling (`engines` and `.nvmrc`; the app itself runs on Electron's bundled Node) and pnpm through `packageManager`. Strict TypeScript project references. Prettier. Lint rules that enforce the package boundaries (§4.2): `model` has no React or SQLite, `store` has no React or Electron, the renderer imports only types from `store`. A license check that fails on dependencies outside the allowed list (§1 goal 8). `.gitignore` for build output, test results and workspaces created by tests.
 - [ ] **P1.2 Electron shell.** electron-vite app on the current stable Electron (exact version). One window with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, no webview. Block external navigation, new windows, permissions and every remote request (allow the dev server origin only in unpackaged runs). Single-instance lock.
 - [ ] **P1.3 Test-friendly windows.** When `MYNOTE_HIDDEN_WINDOW=1` (ignored in packaged builds), windows open off-screen, transparent, outside the taskbar and without taking focus, with background throttling off so the page still counts as visible.
 - [ ] **P1.4 Editor.** BlockNote core, react and mantine at one exact version (no `xl-*` packages). Render an editor with the default schema. Bundle fonts and UI assets; nothing is fetched at startup.
@@ -62,6 +61,7 @@ Goal: a desktop app that opens an editor offline, with the data worker, Drizzle 
   - the driver loads (Node-API prebuild or electron-builder rebuild) and Drizzle's `better-sqlite3` driver opens a database through it;
   - FTS5 is available; WAL, `VACUUM INTO` and the online backup work on an encrypted database;
   - `key`/`rekey` encrypt a plain database, change the key and decrypt it again;
+  - `rekey` on a database in WAL mode: if it is refused, record that turning the lock on or off switches to `journal_mode = DELETE`, rekeys, then switches back to WAL, and test that sequence;
   - `schema.ts` with the `meta` table generates a SQL migration;
   - the migrator applies migrations at worker start;
   - a hand-written custom migration containing a multi-statement trigger is applied intact.
@@ -70,6 +70,7 @@ Goal: a desktop app that opens an editor offline, with the data worker, Drizzle 
 - [ ] **P1.8 Scripts.** `dev`, `dev:web` (renderer only), `typecheck`, `test:unit`, `test:integration`, `test:e2e`, `build`, `package:win`.
 - [ ] **P1.9 Test harness.** Vitest projects `unit` and `integration` (integration tests use temp folders). Playwright launching the built app with a temporary `--user-data-dir`, hidden windows on by default, a helper to mock native dialogs. One smoke test: the window opens, the editor accepts text, the worker answers `ping`.
 - [ ] **P1.10 Project guide.** `CLAUDE.md` with how to run, build and test, where test and dev workspaces live, commit rules, and known traps as they are found.
+- [ ] **P1.11 Continuous integration.** GitHub Actions on `windows-latest` for every push and pull request: install with the pinned pnpm and Node, then lint (including package boundaries), license check, typecheck, unit, integration, build and the E2E smoke test with hidden windows. Cache the pnpm store; upload Playwright traces when a test fails.
 
 ### Done when
 
@@ -77,6 +78,7 @@ Goal: a desktop app that opens an editor offline, with the data worker, Drizzle 
 - The smoke E2E runs without any window appearing on screen.
 - The app opens and edits with all network access blocked (automated check).
 - The P1.6 gate result is recorded.
+- CI passes on `main`.
 
 ### Evidence
 
@@ -91,14 +93,14 @@ Goal: one page loads from and saves to the `blocks` table one block at a time, d
 ### Tasks
 
 **Model (`packages/model`)**
-- [ ] **P2.1 Inline content and block types.** `Inline` type (§6.3); `BlockTypeDefinition` registry interface (§7.2); definitions for paragraph, headings 1–3, bulleted/numbered/check list items, toggle list item, toggle heading, simple table, and the `workspace` root. Each has zod schemas, `contentProps`, `text()`, `links()`, `markdown()`, `canContain`, `loadChildrenWithParent`, `version`. Page props include `aiExcluded` (§6.3).
+- [ ] **P2.1 Inline content and block types.** `Inline` type (§6.3); `BlockTypeDefinition` registry interface (§7.2); definitions for paragraph, headings 1–3, bulleted/numbered/check list items, toggle list item, toggle heading, simple table, and the `workspace` root. Each has zod schemas, `contentProps`, `text()`, `links()`, `markdown()`, `canContain`, `loadChildrenWithParent`, `version`. Page props include `aiExcluded` (§6.3). Toggle list items and toggle headings carry an `open` UI-state prop that is saved but never bumps `updated_at` (§6.8).
 - [ ] **P2.2 Codecs.** Editor block ⇄ row for every built-in type. Round-trip tests: rich text with all styles and links, nested children, simple table with row/column/cell IDs, widths and header flags.
 - [ ] **P2.3 Ordering.** Wrapper over `fractional-indexing`: key between neighbors, N keys for bulk insert, sibling reconciliation (keep a key if it still sorts between neighbors, otherwise generate). Tests: insert at start/middle/end, many inserts at one spot, bulk paste, ties broken by ID.
 
 **Store (`packages/store`)**
 - [ ] **P2.4 Schema and migrations.** `blocks`, `block_links`, `applied_batches`, `meta` in `schema.ts` (§6.10); generated migration; custom migration for `blocks_fts` and its triggers (used in P7, created now so the schema is final). Workspace initialization creates the root block and a starter page.
 - [ ] **P2.5 Load tree.** `loadTree(rootId)`: recursive query (§8.1) returning the live descendants of any root block, stopping below page and database blocks; tree builder sorted by `sort_key` then `id`. Tests load a page and a non-page root.
-- [ ] **P2.6 Apply changes.** `ApplyChangesRequest` carries the editor's `rootId` (§8.3). One `BEGIN IMMEDIATE` transaction per batch (§8.4): idempotency through `applied_batches`; registry validation (type, schemas, containment); parents exist; no cycles; insert/update with `created_at` / `updated_at` rules (§6.8); soft delete and undelete on re-insert; `block_links` rebuilt for changed blocks only; `text` and `search_text` written by the codec.
+- [ ] **P2.6 Apply changes.** `ApplyChangesRequest` carries the editor's `rootId` (§8.3). One `BEGIN IMMEDIATE` transaction per batch (§8.4): idempotency through `applied_batches`; changes ordered parents-first by the worker, whatever order the renderer sent (§8.4), with foreign keys still checked per statement as a safety net; registry validation (type, schemas, containment); parents exist; no cycles; insert/update with `created_at` / `updated_at` rules (§6.8); soft delete and undelete on re-insert; `block_links` rebuilt for changed blocks only; `text` and `search_text` written by the codec.
 - [ ] **P2.7 Workspace check.** A `checkWorkspace()` function verifying the invariants (§6.11) and reporting problems; also run at the end of every integration test.
 
 **Renderer (`apps/desktop`)**
@@ -108,7 +110,7 @@ Goal: one page loads from and saves to the `blocks` table one block at a time, d
 - [ ] **P2.11 Failure and recovery.** Keep the dirty set on failure and retry with backoff. On a permanent failure, write the page tree to a recovery file; on the next start, offer to restore it.
 
 **Quality**
-- [ ] **P2.12 Integration tests.** Idempotent resend; resend with different content refused; invalid props/content refused; containment refused; cycle refused; soft delete then re-insert restores the same ID; `updated_at` unchanged by moves and UI-state props; links rebuilt per block; an acknowledged batch survives killing the worker.
+- [ ] **P2.12 Integration tests.** Idempotent resend; a batch listing new children before their new parent (paste, and Tab under a new block) saves intact; resend with different content refused; invalid props/content refused; containment refused; cycle refused; soft delete then re-insert restores the same ID; `updated_at` unchanged by moves and UI-state props; links rebuilt per block; an acknowledged batch survives killing the worker.
 - [ ] **P2.13 E2E tests.** Type, reload, content is back; A01 and A02 (§3.6) through save and reload (IDs as specified in §3.1); close right after typing loses nothing; force-kill after **Saved** loses nothing; recovery prompt after a forced save failure.
 - [ ] **P2.14 Benchmarks and Drizzle gate.** Synthetic fixtures (one 2,000-block page, one 10,000-block page). Measure with Drizzle and with raw prepared statements: apply one changed block, load the 2,000-block page, list 1,000 page rows. Apply the §5.2 rule and record the decision.
 
