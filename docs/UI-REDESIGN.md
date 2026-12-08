@@ -2,7 +2,7 @@
 
 Bring the desktop app's look in line with the prototype in [design/ui-prototype.html](../design/ui-prototype.html), and give the renderer a folder structure that says what each file is for.
 
-Status: **stages 0–6 done** (folders and import rules; tokens and theme; building blocks; shell layout; sidebar; page; side peek); stages 7–9 not started. When a stage starts, record it in [PLAN.md](../PLAN.md) and in the changelog of [ARCHITECTURE.md](ARCHITECTURE.md), as for any phase.
+Status: **stages 0–7 done** (folders and import rules; tokens and theme; building blocks; shell layout; sidebar; page; side peek; dialogs); stages 8–9 not started. When a stage starts, record it in [PLAN.md](../PLAN.md) and in the changelog of [ARCHITECTURE.md](ARCHITECTURE.md), as for any phase.
 
 ## 1. Decisions
 
@@ -175,10 +175,11 @@ Each stage ends with `pnpm check` and all three test layers green, and with scre
 - The page makes room instead of being covered; the separator is focusable and resizable with the keyboard; double-click resets the width.
 - As built: the peek has been a flex sibling of the main column since stage 3, so the page already makes room; it now uses `--shadow-peek` instead of a border. The bar's status is the peek editor's own (`peek-save-status`); the main view's bar keeps the combined status, which the test helper `waitForSaved` relies on. The separator is `role="separator"` with `aria-valuenow`; arrows move it 16 px (64 with Shift), Home / End go to 280 / 1600 px, Enter or a double-click goes back to 520 px, and a badge shows the width while dragging. Esc does not close the peek: the editor and block selection use it. New E2E test `peek.spec.ts`.
 
-### Stage 7: dialogs
+### Stage 7: dialogs — done
 
 - Search: results grouped into Pages and Blocks, footer with key hints (↑↓, Enter, Shift+Enter, Ctrl+Enter), prototype empty state.
 - Trash, page picker and paste report on the shared `Dialog`.
+- As built: `ui/dialog/Dialog.module.css` holds the shared parts: the search field (icon and a borderless 16 px input), group labels, result rows (icon, title, where it is, an Enter hint on the selected row), key hints and a plain line for notes. Search lists pages first and then blocks, each in the store's order, under "Pages" and "Blocks"; with nothing typed it lists pages under "Pages" (there is no recent-pages history yet). The empty state names the query. The picker uses the same field and rows, with 🏠 for the top level. Trash rows show Restore and Delete on hover or focus and "Deleted 2 days ago"; `relativeTime` moved to `ui/when.ts` so dialogs can use it. The four dialogs were already on `Dialog` since stage 2. `search.spec.ts` checks the group labels and the empty state.
 
 ### Stage 8: database and media
 

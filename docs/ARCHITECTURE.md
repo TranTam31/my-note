@@ -1103,6 +1103,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-12-08: Sidebar from the prototype: workspace header, Search and New page at the top, trash count, Ctrl+\ closes it, and the left edge shows it floating while closed (§9.1).
 - 2026-12-08: Page layout from the prototype: loading a page answers its created and edited times, shown under the title; a 760 px column that widens for a database; record properties with type icons; "Linked from" folds away (§8.1).
 - 2026-12-08: Side peek bar with its own save status and page menu; the separator is focusable and resizable with the keyboard, and a double-click resets the width (§9.1).
+- 2026-12-08: Search results grouped into Pages and Blocks with the keys in a footer; the page picker, trash and paste report share the same rows (§6.9).
 
 ---
 
