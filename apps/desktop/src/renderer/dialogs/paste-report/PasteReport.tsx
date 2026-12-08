@@ -52,7 +52,7 @@ export function PasteReport() {
     <Dialog label="Paste report" heading onClose={close} testId="paste-report">
       <ul className={styles.list}>
         {items.map((item, index) => (
-          <li key={index} className={styles.empty} data-testid="paste-issue" data-code={item.code}>
+          <li key={index} className={styles.note} data-testid="paste-issue" data-code={item.code}>
             {item.message}
           </li>
         ))}

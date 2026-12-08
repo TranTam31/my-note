@@ -9,11 +9,13 @@ import { Dialog } from '../../ui/dialog/Dialog';
 import styles from '../../ui/dialog/Dialog.module.css';
 import own from './TrashDialog.module.css';
 import { useRevision } from '../../services/workspace';
+import { relativeTime } from '../../ui/when';
 
 export function TrashDialog({ onClose }: { onClose(): void }) {
   const revision = useRevision();
   const [entries, setEntries] = useState<TrashEntry[] | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [now] = useState(() => Date.now());
 
   useEffect(() => {
     let cancelled = false;
@@ -47,12 +49,15 @@ export function TrashDialog({ onClose }: { onClose(): void }) {
                 onClose();
               }}
             >
-              <span>
-                {entry.icon ?? '📄'} {entry.title || 'Untitled'}
+              <span className={styles.optionIcon} aria-hidden="true">
+                {entry.icon ?? '📄'}
               </span>
-              <span className={styles.path}>
-                {entry.parentTitle !== null ? `In ${entry.parentTitle || 'Untitled'} · ` : ''}
-                {new Date(entry.deletedAt).toLocaleString()}
+              <span className={styles.optionMain}>
+                <span className={styles.optionTitle}>{entry.title || 'Untitled'}</span>
+                <span className={styles.path}>
+                  {entry.parentTitle !== null ? `In ${entry.parentTitle || 'Untitled'} · ` : ''}
+                  Deleted {relativeTime(entry.deletedAt, now)}
+                </span>
               </span>
             </button>
             <Button

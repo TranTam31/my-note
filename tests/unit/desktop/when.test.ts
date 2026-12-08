@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { relativeTime } from '../../../apps/desktop/src/renderer/page/when';
+import { relativeTime } from '../../../apps/desktop/src/renderer/ui/when';
 
 const now = Date.UTC(2026, 11, 8, 12, 0, 0);
 const MINUTE = 60_000;

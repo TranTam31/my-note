@@ -2,4 +2,22 @@
   display: flex;
   gap: 6px;
   align-items: center;
+  padding-right: 6px;
+  border-radius: 6px;
+}
+
+.trashRow:hover {
+  background: var(--bg-hover);
+}
+
+/* Restore and Delete show on the row under the pointer or with the focus. */
+.trashRow > :not(:first-child) {
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.trashRow:hover > *,
+.trashRow:focus-within > *,
+.trashRow:has([data-testid='trash-purge-confirm']) > * {
+  opacity: 1;
 }

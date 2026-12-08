@@ -10,7 +10,7 @@ import { PageEditor, type Reveal } from '../editor/PageEditor';
 import { call, errorMessage } from '../services/bridge';
 import { GoneView } from './GoneView';
 import { IconPicker } from './IconPicker';
-import { exactTime, relativeTime } from './when';
+import { exactTime, relativeTime } from '../ui/when';
 import { useSavedAt } from '../editor/saving/save-status';
 import { Button } from '../ui/button/Button';
 import { Icon } from '../ui/icon/Icon';

@@ -1,4 +1,4 @@
-// "Created 3 days ago" for the page's meta line (docs/UI-REDESIGN.md stage 5). Pure, so it is
+// "Created 3 days ago" for the page's meta line and "Deleted yesterday" in the trash. Pure, so it is
 // unit-tested; `now` is passed in.
 
 const MINUTE = 60_000;

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PageListEntry } from '../../../shared/bridge';
 import { call } from '../../services/bridge';
 import { Dialog } from '../../ui/dialog/Dialog';
+import { Icon } from '../../ui/icon/Icon';
 import styles from '../../ui/dialog/Dialog.module.css';
 import { usePickRequest, type PickRequest } from './picker';
 
@@ -61,31 +62,33 @@ function PickerDialog({ request }: { request: PickRequest }) {
 
   return (
     <Dialog label={request.title} onClose={() => request.resolve(null)} testId="page-picker">
-      <div className={styles.caption}>{request.title}</div>
-      <input
-        className={styles.input}
-        autoFocus
-        placeholder="Search page titles"
-        value={query}
-        data-testid="page-picker-input"
-        onChange={(event) => {
-          setQuery(event.target.value);
-          setSelected(0);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowDown') {
-            event.preventDefault();
-            setSelected((s) => Math.min(s + 1, options.length - 1));
-          } else if (event.key === 'ArrowUp') {
-            event.preventDefault();
-            setSelected((s) => Math.max(s - 1, 0));
-          } else if (event.key === 'Enter') {
-            event.preventDefault();
-            choose(options[selected]);
-          }
-        }}
-      />
-      <ul className={styles.list} ref={listRef}>
+      <div className={styles.field}>
+        <Icon name="move" size={18} />
+        <input
+          autoFocus
+          placeholder={`${request.title}…`}
+          aria-label={request.title}
+          value={query}
+          data-testid="page-picker-input"
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setSelected(0);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown') {
+              event.preventDefault();
+              setSelected((s) => Math.min(s + 1, options.length - 1));
+            } else if (event.key === 'ArrowUp') {
+              event.preventDefault();
+              setSelected((s) => Math.max(s - 1, 0));
+            } else if (event.key === 'Enter') {
+              event.preventDefault();
+              choose(options[selected]);
+            }
+          }}
+        />
+      </div>
+      <ul className={styles.list} ref={listRef} role="listbox" aria-label="Pages">
         {pages === null && <li className={styles.empty}>Loading…</li>}
         {pages !== null && options.length === 0 && <li className={styles.empty}>No pages</li>}
         {options.map((option, index) => (
@@ -98,18 +101,24 @@ function PickerDialog({ request }: { request: PickRequest }) {
               onMouseEnter={() => setSelected(index)}
               onClick={() => choose(option)}
             >
-              {option.kind === 'top' ? (
-                <span>Top level of the workspace</span>
-              ) : (
-                <>
-                  <span>
-                    {option.page.icon ?? '📄'} {option.page.title || 'Untitled'}
-                  </span>
-                  {option.page.path.length > 0 && (
-                    <span className={styles.path}>{option.page.path.join(' / ')}</span>
-                  )}
-                </>
-              )}
+              <span className={styles.optionIcon} aria-hidden="true">
+                {option.kind === 'top' ? '🏠' : (option.page.icon ?? '📄')}
+              </span>
+              <span className={styles.optionMain}>
+                {option.kind === 'top' ? (
+                  <span className={styles.optionTitle}>Top level of the workspace</span>
+                ) : (
+                  <>
+                    <span className={styles.optionTitle}>{option.page.title || 'Untitled'}</span>
+                    {option.page.path.length > 0 && (
+                      <span className={styles.path}>{option.page.path.join(' / ')}</span>
+                    )}
+                  </>
+                )}
+              </span>
+              <span className={styles.enter} aria-hidden="true">
+                <Icon name="enter" size={14} />
+              </span>
             </button>
           </li>
         ))}

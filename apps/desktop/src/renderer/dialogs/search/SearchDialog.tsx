@@ -1,11 +1,22 @@
 // The search dialog (ARCHITECTURE.md §6.9): Ctrl+P / Ctrl+K, the sidebar's Search, and Ctrl+T for
 // a new tab. Searches page titles and block text as you type; a result opens its page scrolled to
 // the block, which is briefly highlighted. With nothing typed it lists pages, like the picker.
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+// Results are grouped into Pages and Blocks, with the keys in the footer (design/ui-prototype.html).
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import type { PageListEntry, SearchHit } from '../../../shared/bridge';
 import { call } from '../../services/bridge';
 import { howFromEvent, nav, type OpenHow } from '../../services/navigation';
+import { Kbd } from '../../ui/button/Kbd';
 import { Dialog } from '../../ui/dialog/Dialog';
+import { Icon } from '../../ui/icon/Icon';
 import styles from '../../ui/dialog/Dialog.module.css';
 import { closeSearch, useSearchRequest, type SearchRequest } from './search';
 import own from './SearchDialog.module.css';
@@ -104,7 +115,9 @@ function SearchPanel({ request }: { request: SearchRequest }) {
   const typed = query.trim() !== '';
   const items = useMemo<Item[]>(() => {
     if (!typed) return (pages ?? []).slice(0, EMPTY_LIST).map(fromPage);
-    return (hits?.hits ?? []).map(fromHit);
+    // Pages first, then blocks, each in the order the store ranked them.
+    const found = (hits?.hits ?? []).map(fromHit);
+    return [...found.filter((item) => item.isPage), ...found.filter((item) => !item.isPage)];
   }, [typed, pages, hits]);
   const loading = typed ? hits === null : pages === null;
   const stale = typed && hits !== null && hits.query !== query;
@@ -146,66 +159,110 @@ function SearchPanel({ request }: { request: SearchRequest }) {
   };
 
   const title = request.newTab ? 'Open in new tab' : 'Search';
+  const pageCount = items.filter((item) => item.isPage).length;
   return (
     <Dialog label={title} onClose={closeSearch} testId="search-dialog">
-      <div className={styles.caption}>{title}</div>
-      <input
-        className={styles.input}
-        autoFocus
-        placeholder="Search pages and text"
-        aria-label="Search"
-        value={query}
-        data-testid="search-input"
-        onChange={(event) => {
-          setQuery(event.target.value);
-          setSelected(0);
-        }}
-        onKeyDown={onKeyDown}
-      />
+      <div className={styles.field}>
+        <Icon name={request.newTab ? 'tab' : 'search'} size={18} />
+        <input
+          autoFocus
+          placeholder={request.newTab ? 'Open a page in a new tab…' : 'Search pages and blocks…'}
+          aria-label={title}
+          value={query}
+          data-testid="search-input"
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setSelected(0);
+          }}
+          onKeyDown={onKeyDown}
+        />
+      </div>
       <ul
         className={`${styles.list} ${stale ? own.stale : ''}`}
         ref={listRef}
+        role="listbox"
+        aria-label="Results"
         data-testid="search-results"
         data-query={typed ? (hits?.query ?? '') : ''}
       >
         {loading && <li className={styles.empty}>Searching…</li>}
         {!loading && items.length === 0 && (
-          <li className={styles.empty}>{typed ? 'No results' : 'No pages'}</li>
-        )}
-        {!typed && items.length > 0 && <li className={own.group}>Pages</li>}
-        {items.map((item, index) => (
-          <li key={item.id}>
-            <button
-              type="button"
-              data-index={index}
-              data-testid="search-result"
-              data-kind={item.isPage ? 'page' : 'block'}
-              data-block-id={item.id}
-              className={`${styles.option} ${index === selected ? styles.selected : ''}`}
-              onMouseEnter={() => setSelected(index)}
-              onClick={(event) => choose(item, howFromEvent(event))}
-              onAuxClick={(event) => {
-                if (event.button === 1) choose(item, 'newTab');
-              }}
-            >
-              <span className={item.isPage ? own.title : own.snippet}>
-                {item.isPage && <span aria-hidden="true">{item.icon ?? '📄'} </span>}
-                {item.text === '' ? (
-                  'Untitled'
-                ) : (
-                  <Highlighted text={item.text} ranges={item.ranges} />
-                )}
-              </span>
-              {item.where && <span className={styles.path}>{item.where}</span>}
-            </button>
+          <li className={styles.empty} data-testid="search-empty">
+            {typed ? `No results for “${query.trim()}”` : 'No pages yet'}
           </li>
+        )}
+        {items.map((item, index) => (
+          <Fragment key={item.id}>
+            {index === 0 && pageCount > 0 && (
+              <li className={styles.group} role="presentation" data-testid="search-group">
+                Pages
+              </li>
+            )}
+            {index === pageCount && (
+              <li className={styles.group} role="presentation" data-testid="search-group">
+                Blocks
+              </li>
+            )}
+            <li role="presentation">
+              <button
+                type="button"
+                role="option"
+                aria-selected={index === selected}
+                data-index={index}
+                data-testid="search-result"
+                data-kind={item.isPage ? 'page' : 'block'}
+                data-block-id={item.id}
+                className={`${styles.option} ${index === selected ? styles.selected : ''}`}
+                onMouseEnter={() => setSelected(index)}
+                onClick={(event) => choose(item, howFromEvent(event))}
+                onAuxClick={(event) => {
+                  if (event.button === 1) choose(item, 'newTab');
+                }}
+              >
+                <span className={styles.optionIcon} aria-hidden="true">
+                  {item.icon ?? (item.isPage ? '📄' : '¶')}
+                </span>
+                <span className={styles.optionMain}>
+                  <span className={item.isPage ? styles.optionTitle : own.snippet}>
+                    {item.text === '' ? (
+                      'Untitled'
+                    ) : (
+                      <Highlighted text={item.text} ranges={item.ranges} />
+                    )}
+                  </span>
+                  {item.where && <span className={styles.path}>{item.where}</span>}
+                </span>
+                <span className={styles.enter} aria-hidden="true">
+                  <Icon name="enter" size={14} />
+                </span>
+              </button>
+            </li>
+          </Fragment>
         ))}
       </ul>
-      <div className={own.hints}>
-        <span>↑↓ to choose</span>
-        <span>Enter to open</span>
-        {!request.newTab && <span>Ctrl+Enter in a new tab</span>}
-        {!request.newTab && <span>Shift+Enter in the side peek</span>}
+      <div className={styles.hints}>
+        <span>
+          <Icon name="updown" size={13} /> Select
+        </span>
+        <span>
+          <Icon name="enter" size={13} /> Open
+        </span>
+        {!request.newTab && (
+          <span>
+            <Kbd>Shift ↵</Kbd> Side peek
+          </span>
+        )}
+        {!request.newTab && (
+          <span>
+            <Kbd>Ctrl ↵</Kbd> New tab
+          </span>
+        )}
+        <span>
+          <Kbd>Esc</Kbd> Close
+        </span>
+        <span className={styles.hintAside} title="“tieng viet” finds “tiếng Việt”">
+          Accents optional
+        </span>
       </div>
     </Dialog>
   );

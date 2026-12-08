@@ -132,14 +132,18 @@ test('the search dialog finds Vietnamese text with or without accents and opens 
     expect(await resultIds(page)).toEqual([seeded.deadline]);
     await searchFor(page, 'ban');
     expect(new Set(await resultIds(page))).toEqual(new Set([seeded.deadline, seeded.shopping]));
+    await expect(page.getByTestId('search-group')).toHaveText(['Blocks']);
 
     // Page titles come first.
     await searchFor(page, 'du an');
     await expect(results(page).first()).toHaveAttribute('data-kind', 'page');
     await expect(results(page).first()).toContainText('Dự án mới');
+    await expect(page.getByTestId('search-group').first()).toHaveText('Pages');
     await searchFor(page, 'không có gì như vậy');
     await expect(results(page)).toHaveCount(0);
-    await expect(page.getByTestId('search-results')).toContainText('No results');
+    await expect(page.getByTestId('search-empty')).toHaveText(
+      'No results for “không có gì như vậy”',
+    );
 
     // Escape closes and gives the focus back to the editor.
     await page.keyboard.press('Escape');
