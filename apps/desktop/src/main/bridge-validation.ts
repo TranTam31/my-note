@@ -1,6 +1,11 @@
 import { applyChangesRequestSchema, MAX_ASSET_BYTES, parseWebUrl } from '@mynote/model';
 import { z } from 'zod';
-import { THEME_CHOICES, type BridgeResult, type OperationName } from '../shared/bridge';
+import {
+  CSV_COLUMN_TYPES,
+  THEME_CHOICES,
+  type BridgeResult,
+  type OperationName,
+} from '../shared/bridge';
 
 const empty = z.object({}).strict();
 const id = z.uuid();
@@ -154,6 +159,17 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'assets.describe': z.object({ ids: z.array(id).max(1_000) }).strict(),
   'assets.choose': z.object({ kind: z.enum(['image', 'file']) }).strict(),
   'import.notion': z.object({}).strict(),
+  'import.markdown': z.object({ from: z.enum(['files', 'folder']) }).strict(),
+  'import.csvChoose': z.object({}).strict(),
+  'import.csv': z
+    .object({
+      token: z.string().min(1).max(100),
+      titleColumn: z.number().int().min(0).max(1_000),
+      types: z.array(z.enum(CSV_COLUMN_TYPES)).max(1_000),
+      dateOrder: z.enum(['dmy', 'mdy']),
+      decimal: z.enum(['.', ',']),
+    })
+    .strict(),
   'assets.saveCopy': z.object({ id, name: fileName.optional() }).strict(),
   'assets.showInFolder': z.object({ id }).strict(),
   'previews.fetch': z

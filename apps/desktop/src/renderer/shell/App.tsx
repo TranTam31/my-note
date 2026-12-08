@@ -12,6 +12,7 @@ import { PagePicker } from '../dialogs/page-picker/PagePicker';
 import { openSearch } from '../dialogs/search/search';
 import { SearchDialog } from '../dialogs/search/SearchDialog';
 import { PasteReport } from '../dialogs/paste-report/PasteReport';
+import { CsvImport } from '../dialogs/import-report/CsvImport';
 import { ImportReport } from '../dialogs/import-report/ImportReport';
 import { PageView } from '../page/PageView';
 import { setPendingReveal } from '../page/reveal';
@@ -423,6 +424,7 @@ function Workbench({
       <SearchDialog />
       <PasteReport />
       <ImportReport />
+      <CsvImport />
       <Notices />
     </div>
   );

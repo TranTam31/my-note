@@ -1,14 +1,24 @@
 // Data worker: owns the SQLite connection and answers named operations (ARCHITECTURE.md §4.1).
 // SQLite calls are synchronous, so they run here and never block the main process.
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { parentPort, workerData } from 'node:worker_threads';
 import {
+  CsvError,
+  FolderSourceError,
   HtmlLimitError,
   openFileSource,
+  openFilesSource,
+  openFolderSource,
   openZip,
+  planCsvImport,
+  planMarkdownImport,
   planNotionImport,
+  previewCsv,
+  readCsv,
   zipExportSource,
   ZipError,
+  type ImportPlan,
 } from '@mynote/import/files';
 import {
   addRecord,
@@ -49,6 +59,8 @@ import {
   type Workspace,
 } from '@mynote/store';
 import type {
+  CsvChoices,
+  CsvPreview,
   InternalOperationName,
   InternalOperations,
   BridgeError,
@@ -176,19 +188,109 @@ async function importNotionExport(
         'The file has no Notion pages. Choose the ZIP that Notion’s Export (HTML) makes.',
       );
     }
-    const written = writeImport(ws.db, {
-      runId,
-      source: 'notion-html',
-      name: input.name.slice(0, 1_000),
-      parentId: ws.rootId,
-      roots: plan.roots,
-      origins: plan.origins,
-      report: plan.report,
-    });
-    return { runId, rootIds: written.rootIds, report: plan.report, change: written.change };
+    return writePlan(ws, runId, 'notion-html', input.name, plan);
   } finally {
     await source.close();
   }
+}
+
+/** Writes a plan at the end of the workspace's top level, in one transaction. */
+function writePlan(
+  ws: Workspace,
+  runId: string,
+  source: string,
+  name: string,
+  plan: ImportPlan,
+): ImportResult {
+  const written = writeImport(ws.db, {
+    runId,
+    source,
+    name: name.slice(0, 1_000),
+    parentId: ws.rootId,
+    roots: plan.roots,
+    origins: plan.origins,
+    report: plan.report,
+  });
+  return { runId, rootIds: written.rootIds, report: plan.report, change: written.change };
+}
+
+const storeImportAsset = (ws: Workspace) => (bytes: Uint8Array) =>
+  storeAssetBytes(ws, { bytes, source: 'import' }).id;
+
+/** Markdown (§11.2): a folder, one ZIP, or files chosen together; pages nest by folder. */
+async function importMarkdown(
+  ws: Workspace,
+  input: { paths: string[]; kind: 'files' | 'folder' | 'zip'; name: string },
+): Promise<ImportResult> {
+  const runId = randomUUID();
+  const title = input.name.replace(/\.zip$/i, '') || 'Markdown import';
+  const options = { runId, title, storeAsset: storeImportAsset(ws) };
+  let plan: ImportPlan;
+  if (input.kind === 'zip') {
+    let file;
+    try {
+      file = await openFileSource(input.paths[0]!);
+    } catch (error) {
+      throw new StoreError('not-found', 'The file could not be read.', { cause: error });
+    }
+    try {
+      plan = await planMarkdownImport(zipExportSource(await openZip(file)), options);
+    } finally {
+      await file.close();
+    }
+  } else {
+    const source =
+      input.kind === 'folder'
+        ? await openFolderSource(input.paths[0]!)
+        : openFilesSource(input.paths);
+    plan = await planMarkdownImport(source, options);
+    if (source.truncated) {
+      plan.report.issues.push({
+        code: 'file-skipped',
+        message: 'The folder has too many files; only the first 20,000 were looked at.',
+        count: 1,
+        examples: [],
+      });
+    }
+  }
+  if (plan.roots.length === 0) {
+    throw new ImportFileError(
+      'no-pages',
+      input.kind === 'folder'
+        ? 'The folder has no Markdown files (.md).'
+        : 'There are no Markdown files (.md) to import.',
+    );
+  }
+  return writePlan(ws, runId, 'markdown', input.name, plan);
+}
+
+async function readCsvFile(path: string) {
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(await readFile(path));
+  } catch (error) {
+    throw new StoreError('not-found', 'The file could not be read.', { cause: error });
+  }
+  return readCsv(bytes);
+}
+
+/** CSV, step 1: the columns and first rows, for the dialog. */
+async function csvPreview(input: { path: string }): Promise<CsvPreview> {
+  return previewCsv(await readCsvFile(input.path));
+}
+
+/** CSV, step 2: a page holding a database, one record per row, with the person's types. */
+async function importCsvFile(
+  ws: Workspace,
+  input: { path: string; name: string; choices: CsvChoices },
+): Promise<ImportResult> {
+  const table = await readCsvFile(input.path);
+  if (input.choices.titleColumn >= table.columns.length) {
+    throw new ImportFileError('changed', 'The file changed since it was chosen. Choose it again.');
+  }
+  const runId = randomUUID();
+  const plan = planCsvImport(table, { runId, name: input.name, choices: input.choices });
+  return writePlan(ws, runId, 'csv', input.name, plan);
 }
 
 /** A chosen file that is not a usable export; the message is shown as is. */
@@ -204,6 +306,9 @@ class ImportFileError extends Error {
 /** Operations the main process calls for itself (asset protocol, file dialog, previews). */
 const internalHandlers: { [K in InternalOperationName]: InternalHandler<K> } = {
   'import.notionExport': (ws, input) => importNotionExport(ws, input),
+  'import.markdownFiles': (ws, input) => importMarkdown(ws, input),
+  'import.csvPreview': (_ws, input) => csvPreview(input),
+  'import.csvFile': (ws, input) => importCsvFile(ws, input),
   'assets.import': (ws, input) => importAssetFile(ws, input),
   'assets.store': (ws, input) => storeAssetBytes(ws, input),
   'assets.locate': (ws, { id }) => {
@@ -246,6 +351,13 @@ function toBridgeError(error: unknown): BridgeError {
   }
   if (error instanceof ImportFileError) return { code: 'invalid-file', message: error.message };
   if (error instanceof HtmlLimitError) return { code: 'invalid-file', message: error.message };
+  if (error instanceof CsvError) return { code: 'invalid-file', message: error.message };
+  if (error instanceof FolderSourceError) {
+    return {
+      code: error.code === 'not-found' ? 'not-found' : 'invalid-file',
+      message: error.message,
+    };
+  }
   if (error instanceof StoreError) {
     if (error.cause) console.error(`[worker] ${error.code}`, error.cause);
     else if (error.code === 'invalid-change' || error.code === 'batch-conflict') {

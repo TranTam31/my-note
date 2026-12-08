@@ -10,7 +10,7 @@ import {
   type WorkerOperationName,
 } from '../shared/bridge';
 import { validateRequest } from './bridge-validation';
-import { chooseNotionExport } from './imports';
+import { chooseCsv, chooseMarkdown, chooseNotionExport, importCsv } from './imports';
 import type { ClipboardSampleStore } from './clipboard-samples';
 import type { DeepLinkRouter } from './deep-links';
 import { chooseAsset, openPlayer, openWebLink, saveAssetCopy, showAssetInFolder } from './media';
@@ -131,6 +131,16 @@ async function handleMain(
         );
       case 'import.notion':
         return await chooseNotionExport(options.host, options.window());
+      case 'import.markdown':
+        return await chooseMarkdown(
+          options.host,
+          options.window(),
+          (payload as Payload<'import.markdown'>).from,
+        );
+      case 'import.csvChoose':
+        return await chooseCsv(options.host, options.window());
+      case 'import.csv':
+        return await importCsv(options.host, payload as Payload<'import.csv'>);
       case 'assets.saveCopy':
         return await saveAssetCopy(
           options.host,

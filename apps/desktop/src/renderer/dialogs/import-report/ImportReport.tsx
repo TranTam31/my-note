@@ -38,15 +38,21 @@ export function importSummary(report: Report): string {
   return parts.join(', ');
 }
 
-/** Import → Notion export: asks for the ZIP, imports it, opens its first page and reports. */
-export async function importNotionExport(): Promise<ImportResult | null> {
+/**
+ * Runs an import while a notice says so, then opens its first page and sums it up; Details opens
+ * the report. `start` returns null when the person cancelled the file dialog.
+ */
+export async function runImport(
+  progressMessage: string,
+  start: () => Promise<ImportResult | null>,
+): Promise<ImportResult | null> {
   if (busy) return null;
   busy = true;
   let progress: number | null = null;
   try {
     // The notice stays until the call returns: right away when the dialog is cancelled.
-    const pending = call('import.notion', {});
-    progress = notify({ message: 'Importing the Notion export…' }, 30 * 60 * 1000);
+    const pending = start();
+    progress = notify({ message: progressMessage }, 30 * 60 * 1000);
     const result = await pending;
     if (!result) return null;
     bumpRevision();
@@ -68,6 +74,16 @@ export async function importNotionExport(): Promise<ImportResult | null> {
     if (progress !== null) dismiss(progress);
     busy = false;
   }
+}
+
+/** Import → Notion export: asks for the ZIP, imports it, opens its first page and reports. */
+export function importNotionExport(): Promise<ImportResult | null> {
+  return runImport('Importing the Notion export…', () => call('import.notion', {}));
+}
+
+/** Import → Markdown files or folder. */
+export function importMarkdown(from: 'files' | 'folder'): Promise<ImportResult | null> {
+  return runImport('Importing Markdown…', () => call('import.markdown', { from }));
 }
 
 export function ImportReport() {

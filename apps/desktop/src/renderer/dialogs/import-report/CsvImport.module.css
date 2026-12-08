@@ -1,0 +1,65 @@
+/* Import → CSV: one row per column, its name and a few values, and its type. */
+.columns {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.column {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+
+.column:hover {
+  background: var(--bg-hover);
+}
+
+.name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select {
+  flex: none;
+  width: 140px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+}
+
+.dateOrder {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+}
+
+.warning {
+  margin-right: auto;
+  align-self: center;
+  color: var(--danger);
+  font-size: 12.5px;
+}
+
+.dateOrder .select {
+  width: auto;
+}

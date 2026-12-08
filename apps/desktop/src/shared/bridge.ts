@@ -88,6 +88,42 @@ export interface ImportResult {
   change: TreeChange;
 }
 
+/** Column types offered when a CSV becomes a database (§11.2); `skip` leaves the column out. */
+export const CSV_COLUMN_TYPES = [
+  'text',
+  'number',
+  'select',
+  'multiSelect',
+  'date',
+  'checkbox',
+  'url',
+  'skip',
+] as const;
+export type CsvColumnType = (typeof CSV_COLUMN_TYPES)[number];
+
+/** What a CSV holds, for the dialog where the person picks the title column and the types. */
+export interface CsvPreview {
+  columns: string[];
+  /** The first rows, as text. */
+  sample: string[][];
+  rowCount: number;
+  /** Suggested decimal separator (from the delimiter); the person confirms it. */
+  decimal: '.' | ',';
+}
+
+/** A CSV chosen in the system dialog, waiting for its column choices; `token` names it. */
+export interface CsvChosen extends CsvPreview {
+  token: string;
+  name: string;
+}
+
+export interface CsvChoices {
+  titleColumn: number;
+  types: CsvColumnType[];
+  dateOrder: 'dmy' | 'mdy';
+  decimal: '.' | ',';
+}
+
 export interface PingResult {
   workspaceId: string;
   database: {
@@ -244,6 +280,12 @@ export interface Operations {
   };
   /** Import → Notion export: a ZIP chosen in the system dialog, imported; null when cancelled. */
   'import.notion': { payload: Record<string, never>; result: ImportResult | null };
+  /** Import → Markdown: files (or a ZIP of them) or a folder chosen in the system dialog. */
+  'import.markdown': { payload: { from: 'files' | 'folder' }; result: ImportResult | null };
+  /** Import → CSV, step 1: a file chosen in the system dialog and read for its columns. */
+  'import.csvChoose': { payload: Record<string, never>; result: CsvChosen | null };
+  /** Import → CSV, step 2: the chosen file (by its token) imported with the person's choices. */
+  'import.csv': { payload: CsvChoices & { token: string }; result: ImportResult };
   /** Save a copy…: writes the asset to a place chosen in the system dialog. */
   'assets.saveCopy': { payload: { id: string; name?: string }; result: { saved: boolean } };
   /** Show in folder: the asset's file in the system file manager. */
@@ -307,6 +349,9 @@ export const OPERATION_NAMES = [
   'assets.describe',
   'assets.choose',
   'import.notion',
+  'import.markdown',
+  'import.csvChoose',
+  'import.csv',
   'assets.saveCopy',
   'assets.showInFolder',
   'previews.fetch',
@@ -349,6 +394,9 @@ export const MAIN_OPERATIONS = [
   'dev.saveClipboardSample',
   'assets.choose',
   'import.notion',
+  'import.markdown',
+  'import.csvChoose',
+  'import.csv',
   'assets.saveCopy',
   'assets.showInFolder',
   'previews.fetch',
@@ -372,6 +420,18 @@ export interface InternalOperations {
   };
   /** Imports the Notion export at `path` (a ZIP) at the end of the workspace's top level. */
   'import.notionExport': { payload: { path: string; name: string }; result: ImportResult };
+  /** Imports Markdown: a folder, one ZIP, or files from one folder. */
+  'import.markdownFiles': {
+    payload: { paths: string[]; kind: 'files' | 'folder' | 'zip'; name: string };
+    result: ImportResult;
+  };
+  /** Reads the CSV at `path` for its columns and first rows. */
+  'import.csvPreview': { payload: { path: string }; result: CsvPreview };
+  /** Imports the CSV at `path` as a page holding a database. */
+  'import.csvFile': {
+    payload: { path: string; name: string; choices: CsvChoices };
+    result: ImportResult;
+  };
 }
 export type InternalOperationName = keyof InternalOperations;
 

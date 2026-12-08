@@ -5,7 +5,6 @@
 //      resolved against the inventory.
 // Local IDs derive from the import run and the Notion ID, so references resolve in any order.
 // Nothing here writes: the plan goes to the store's `writeImport` in one transaction.
-import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import {
   checkValueForWrite,
@@ -36,75 +35,17 @@ import {
   type HtmlElement,
 } from './html';
 import { inlineOf, linkedNotionId, notionColor, type InlineContext } from './notion-inline';
-import type { ZipArchive } from './zip';
+import {
+  deriveId,
+  parseNumberText,
+  ReportBuilder,
+  type ExportSource,
+  type ImportBlock,
+  type ImportOrigin,
+  type ImportPlan,
+} from './plan';
 
-/** A block to import, with its final ID and whole subtree; the store's `ImportBlock`. */
-export interface ImportBlock {
-  id: string;
-  type: string;
-  props: unknown;
-  content: unknown;
-  children: ImportBlock[];
-  createdAt?: number | undefined;
-}
-
-export interface ImportOrigin {
-  sourceSystem: string;
-  sourceId: string;
-  localId: string;
-}
-
-export type ImportIssueCode =
-  | 'unsupported-type'
-  | 'columns-flattened'
-  | 'property-as-text'
-  | 'value-simplified'
-  | 'invalid-value'
-  | 'missing-file'
-  | 'missing-page'
-  | 'unresolved-link'
-  | 'file-skipped'
-  | 'page-unreadable';
-
-export interface ImportIssue {
-  code: ImportIssueCode;
-  message: string;
-  count: number;
-  /** Up to ten page titles, property or file names it concerns. */
-  examples: string[];
-}
-
-export interface ImportReport {
-  pages: number;
-  databases: number;
-  records: number;
-  blocks: number;
-  files: number;
-  issues: ImportIssue[];
-}
-
-export interface NotionImportPlan {
-  roots: ImportBlock[];
-  origins: ImportOrigin[];
-  report: ImportReport;
-}
-
-/** The files of an export: a ZIP, or (later) a folder. Names use `/`. */
-export interface ExportSource {
-  readonly names: readonly string[];
-  read(name: string): Promise<Uint8Array>;
-}
-
-export function zipExportSource(zip: ZipArchive): ExportSource {
-  return {
-    names: zip.entries.filter((e) => !e.isDirectory).map((e) => e.name),
-    read: (name) => {
-      const entry = zip.get(name);
-      if (!entry) throw new Error(`No ${name} in the archive.`);
-      return zip.read(entry);
-    },
-  };
-}
+export type NotionImportPlan = ImportPlan;
 
 export interface NotionImportOptions {
   /** The import run's ID: local IDs derive from it. */
@@ -121,18 +62,6 @@ export const NOTION_EXPORT_LIMITS = {
 
 const SOURCE = 'notion';
 const decoder = new TextDecoder('utf-8');
-
-/** A version 8 UUID from the run and a source key (the same shape as `migrationId`). */
-export function deriveId(runId: string, key: string): string {
-  const bytes = createHash('sha256')
-    .update(`mynote-import\u0000${runId}\u0000${key}`)
-    .digest()
-    .subarray(0, 16);
-  bytes[6] = (bytes[6]! & 0x0f) | 0x80;
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-  const hex = bytes.toString('hex');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
 
 // ---------------------------------------------------------------------------------------------
 // Pass 1: inventory
@@ -304,38 +233,6 @@ function inventoryPage(entry: string, html: string): PageInfo | null {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Report
-
-class Report {
-  private readonly issues = new Map<string, ImportIssue>();
-  pages = 0;
-  databases = 0;
-  records = 0;
-  blocks = 0;
-  files = 0;
-
-  add(code: ImportIssueCode, message: string, example?: string): void {
-    const key = `${code}\u0000${message}`;
-    const issue = this.issues.get(key) ?? { code, message, count: 0, examples: [] };
-    issue.count++;
-    if (example && issue.examples.length < 10 && !issue.examples.includes(example))
-      issue.examples.push(example);
-    this.issues.set(key, issue);
-  }
-
-  result(): ImportReport {
-    return {
-      pages: this.pages,
-      databases: this.databases,
-      records: this.records,
-      blocks: this.blocks,
-      files: this.files,
-      issues: [...this.issues.values()],
-    };
-  }
-}
-
-// ---------------------------------------------------------------------------------------------
 // Databases
 
 const NOTION_TYPES: Record<string, PropertyType> = {
@@ -356,23 +253,6 @@ function statusGroup(color: Color): StatusGroup {
   return 'inProgress';
 }
 
-/** "$1,200.00", "1.200,5", "12 %" → a number, or null. */
-export function parseNumberText(text: string): number | null {
-  let s = text.replace(/[^\d.,\-−]/g, '').replace('−', '-');
-  if (!/\d/.test(s)) return null;
-  const lastComma = s.lastIndexOf(',');
-  const lastDot = s.lastIndexOf('.');
-  if (lastComma >= 0 && lastDot >= 0) {
-    s = lastComma > lastDot ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
-  } else if (lastComma >= 0) {
-    s = /^-?\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, '') : s.replace(',', '.');
-  } else if ((s.match(/\./g) ?? []).length > 1) {
-    s = s.replace(/\./g, '');
-  }
-  const value = Number(s);
-  return Number.isFinite(value) ? value : null;
-}
-
 interface BuiltDatabase {
   props: DatabaseProps;
   /** Property by column name. */
@@ -383,7 +263,7 @@ function buildDatabase(
   runId: string,
   info: DatabaseInfo,
   records: PageInfo[],
-  report: Report,
+  report: ReportBuilder,
 ): BuiltDatabase {
   const cellsByName = new Map<string, PropertyCell[]>();
   for (const record of records) {
@@ -456,7 +336,7 @@ function buildDatabase(
 function recordValues(
   built: BuiltDatabase,
   record: PageInfo,
-  report: Report,
+  report: ReportBuilder,
 ): { values: RecordValues; createdAt?: number } {
   const values: RecordValues = {};
   let createdAt: number | undefined;
@@ -566,7 +446,7 @@ class Converter {
   private readonly names: Map<string, string>;
   /** Every block ID in the export's page bodies. */
   private readonly blocks = new Set<string>();
-  readonly report = new Report();
+  readonly report = new ReportBuilder();
   private blockCount = 0;
 
   constructor(

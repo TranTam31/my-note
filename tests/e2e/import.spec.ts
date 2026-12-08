@@ -1,6 +1,6 @@
-// Import → Notion export (ARCHITECTURE.md §11.2): a ZIP chosen in the file dialog arrives as pages
-// at the end of the sidebar, opens, survives a restart, and reports what it changed.
-import { rmSync, writeFileSync } from 'node:fs';
+// Import (ARCHITECTURE.md §11.2): a Notion export, Markdown files and folders, and CSV files chosen
+// in the file dialog arrive as pages at the end of the sidebar, open, and report what they changed.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -18,9 +18,29 @@ test.afterEach(async () => {
   launched = null;
 });
 
-async function chooseImport(page: LaunchedApp['page']): Promise<void> {
+async function chooseImport(
+  page: LaunchedApp['page'],
+  item = 'Notion export (HTML, ZIP)',
+): Promise<void> {
   await page.getByTestId('open-import').click();
-  await page.getByRole('menuitem', { name: 'Notion export (HTML, ZIP)' }).click();
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
+const folders: string[] = [];
+test.afterEach(() => {
+  for (const dir of folders.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+/** A folder of files for one test, removed when it ends. */
+function scratchFolder(files: Record<string, string | Uint8Array>): string {
+  const dir = mkdtempSync(join(tmpdir(), 'mynote-e2e-import-'));
+  folders.push(dir);
+  for (const [name, data] of Object.entries(files)) {
+    const path = join(dir, name);
+    mkdirSync(join(path, '..'), { recursive: true });
+    writeFileSync(path, data);
+  }
+  return dir;
 }
 
 test('a Notion export imports as pages with databases, files and a report', async () => {
@@ -88,5 +108,103 @@ test('a file that is not a Notion export is refused with a reason, and nothing i
   await mockDialogs(app, {});
   await chooseImport(page);
   await expect(page.getByTestId('notice').filter({ hasText: 'Importing' })).toHaveCount(0);
+  expect(await sidebarTitles(page)).toEqual(before);
+});
+
+test('a Markdown folder imports as nested pages with links between them', async () => {
+  launched = await launchApp();
+  const { app, page } = launched;
+  await waitForWorkspace(page);
+  const dir = scratchFolder({
+    'Sổ tay/Dự án.md': '# Dự án\n\nXem [Ghi chú](Dự%20án/Ghi%20chú.md).\n\n- [x] Việc đã xong',
+    'Sổ tay/Dự án/Ghi chú.md': '# Ghi chú\n\nQuay lại [[Dự án]].',
+    'Sổ tay/Nhật ký.md': '## Thứ hai\n\n| A | B |\n| - | - |\n| 1 | 2 |',
+  });
+  await mockDialogs(app, { open: [join(dir, 'Sổ tay')] });
+  await chooseImport(page, 'Markdown folder');
+
+  // The chosen folder becomes the page that holds the rest, and opens.
+  await expectMainPage(page, 'Sổ tay');
+  expect((await sidebarTitles(page)).at(-1)).toBe('Sổ tay');
+  await expect(page.getByTestId('notice').filter({ hasText: 'Imported 4 pages' })).toBeVisible();
+  const view = mainView(page);
+  await view.getByTestId('page-block').filter({ hasText: 'Dự án' }).click();
+  await expectMainPage(page, 'Dự án');
+  await expect(view.locator('[data-content-type="checkListItem"] input')).toBeChecked();
+  // The link is a mention of the subpage; following it opens that page.
+  await view.locator('[data-content-type="paragraph"]').getByText('Ghi chú').click();
+  await expectMainPage(page, 'Ghi chú');
+});
+
+test('Markdown files chosen together import with the images next to them', async () => {
+  launched = await launchApp();
+  const { app, page } = launched;
+  await waitForWorkspace(page);
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+    'base64',
+  );
+  const dir = scratchFolder({ 'Ảnh.md': '# Có ảnh\n\n![Một điểm](diem.png)', 'diem.png': png });
+  await mockDialogs(app, { open: [join(dir, 'Ảnh.md')] });
+  await chooseImport(page, 'Markdown files (.md, ZIP)');
+  await expectMainPage(page, 'Có ảnh');
+  await expect(mainView(page).getByTestId('image-block')).toHaveCount(1);
+  await expect(page.getByTestId('notice').filter({ hasText: '1 page, 1 file' })).toBeVisible();
+});
+
+test('a CSV imports as a database after choosing the title column and the types', async () => {
+  launched = await launchApp();
+  const { app, page } = launched;
+  await waitForWorkspace(page);
+  const dir = scratchFolder({
+    'Chi tiêu.csv':
+      'Ngày;Món;Giá;Loại\n08/12/2026;Cà phê;45.000;Đồ uống\n07/12/2026;Bánh mì;25.000;Đồ ăn\n;Trà;abc;Đồ uống\n',
+  });
+  await mockDialogs(app, { open: [join(dir, 'Chi tiêu.csv')] });
+  await chooseImport(page, 'CSV as a database');
+
+  const dialog = page.getByTestId('csv-import');
+  await expect(dialog).toContainText('3 rows');
+  const column = (n: number) => dialog.locator(`[data-testid="csv-column"][data-column="${n}"]`);
+  await expect(column(1)).toContainText('Cà phê, Bánh mì, Trà');
+  // Nothing is guessed: the first column is the title and every other column is text.
+  await expect(column(0).getByTestId('csv-type')).toHaveValue('title');
+  await expect(column(2).getByTestId('csv-type')).toHaveValue('text');
+  await column(1).getByTestId('csv-type').selectOption('title');
+  await expect(column(0).getByTestId('csv-type')).toHaveValue('text');
+  await column(0).getByTestId('csv-type').selectOption('date');
+  await column(2).getByTestId('csv-type').selectOption('number');
+  await column(3).getByTestId('csv-type').selectOption('select');
+  // Semicolons suggest a decimal comma: 45.000 is forty-five thousand.
+  await expect(dialog.getByTestId('csv-decimal')).toHaveValue(',');
+  await expect(dialog.getByTestId('csv-date-order')).toHaveValue('dmy');
+  await dialog.getByTestId('csv-import-confirm').click();
+  await expect(dialog).toHaveCount(0);
+
+  await expectMainPage(page, 'Chi tiêu');
+  const database = mainView(page).getByTestId('database');
+  await expect(database.getByTestId('database-row')).toHaveCount(3);
+  // Titles and numbers are edited in place, so their cells are named by the field's value.
+  const first = database.getByTestId('database-row').first();
+  for (const value of ['Cà phê', '2026-12-08', '45000', 'Đồ uống'])
+    await expect(first.getByRole('cell', { name: value, exact: true })).toBeVisible();
+  const notice = page.getByTestId('notice').filter({ hasText: '1 database with 3 records' });
+  await notice.getByTestId('notice-action').click();
+  await expect(
+    page.getByTestId('import-report').locator('[data-code="invalid-value"]'),
+  ).toContainText('Giá: abc');
+});
+
+test('cancelling the CSV dialog imports nothing', async () => {
+  launched = await launchApp();
+  const { app, page } = launched;
+  await waitForWorkspace(page);
+  const before = await sidebarTitles(page);
+  const dir = scratchFolder({ 'a.csv': 'Name\nOne\n' });
+  await mockDialogs(app, { open: [join(dir, 'a.csv')] });
+  await chooseImport(page, 'CSV as a database');
+  await expect(page.getByTestId('csv-import')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('csv-import')).toHaveCount(0);
   expect(await sidebarTitles(page)).toEqual(before);
 });

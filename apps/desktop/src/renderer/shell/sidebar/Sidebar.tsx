@@ -15,7 +15,8 @@ import {
   updatePage,
 } from '../../services/page-actions';
 import { pickPage } from '../../dialogs/page-picker/picker';
-import { importNotionExport } from '../../dialogs/import-report/ImportReport';
+import { importCsv } from '../../dialogs/import-report/CsvImport';
+import { importMarkdown, importNotionExport } from '../../dialogs/import-report/ImportReport';
 import styles from './Sidebar.module.css';
 import { ThemeSwitch } from './ThemeSwitch';
 import { useRevision } from '../../services/workspace';
@@ -359,6 +360,21 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
                 label: 'Notion export (HTML, ZIP)',
                 icon: 'import',
                 run: () => void importNotionExport(),
+              },
+              {
+                label: 'Markdown files (.md, ZIP)',
+                icon: 'file',
+                run: () => void importMarkdown('files'),
+              },
+              {
+                label: 'Markdown folder',
+                icon: 'file',
+                run: () => void importMarkdown('folder'),
+              },
+              {
+                label: 'CSV as a database',
+                icon: 'db',
+                run: () => void importCsv(),
               },
             ]}
           >
