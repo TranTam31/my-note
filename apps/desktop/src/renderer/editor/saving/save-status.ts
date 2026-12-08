@@ -79,3 +79,16 @@ export function useSavedAt(key: string): number | null {
     () => entries.get(key)?.savedAt ?? null,
   );
 }
+
+const IDLE: Snapshot = { status: { state: 'idle' }, retry: null };
+
+/** One editor's own status and retry (key `<role>:<pageId>`), for the side peek's bar. */
+export function useEditorStatus(key: string): Snapshot {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => entries.get(key) ?? IDLE,
+  );
+}

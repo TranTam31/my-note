@@ -6,6 +6,8 @@ import type { Tab, TabSession, View } from '../../../shared/bridge';
 export const MAX_HISTORY = 50;
 export const MAX_CLOSED = 10;
 export const DEFAULT_PEEK_WIDTH = 520;
+export const MIN_PEEK_WIDTH = 280;
+export const MAX_PEEK_WIDTH = 1600;
 
 export interface TabsState {
   session: TabSession;
@@ -215,7 +217,10 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
         };
       });
     case 'peekWidth': {
-      const peekWidth = Math.max(280, Math.min(1600, Math.round(action.width)));
+      const peekWidth = Math.max(
+        MIN_PEEK_WIDTH,
+        Math.min(MAX_PEEK_WIDTH, Math.round(action.width)),
+      );
       return peekWidth === session.peekWidth
         ? state
         : { ...state, session: { ...session, peekWidth } };

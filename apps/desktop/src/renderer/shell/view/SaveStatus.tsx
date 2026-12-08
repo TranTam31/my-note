@@ -1,14 +1,40 @@
 // Whether the open editors' changes are saved (ARCHITECTURE.md §8.3): a dot and a word in the
-// view bar. Nothing shows before the first change; a failure offers Retry.
-import { useSaveStatus } from '../../editor/saving/save-status';
+// view bar, or one editor's in the side peek's bar. Nothing shows before the first change; a
+// failure offers Retry.
+import { useEditorStatus, useSaveStatus } from '../../editor/saving/save-status';
 import styles from './View.module.css';
 
-export function SaveStatus() {
-  const { status, retry } = useSaveStatus();
+export function SaveStatus({ statusKey, testId = 'save-status' }: SaveStatusProps) {
+  return statusKey ? (
+    <EditorSaveStatus statusKey={statusKey} testId={testId} />
+  ) : (
+    <AllSaveStatus testId={testId} />
+  );
+}
+
+export interface SaveStatusProps {
+  /** One editor (`<role>:<pageId>`); every open editor when left out. */
+  statusKey?: string;
+  testId?: string;
+}
+
+function AllSaveStatus({ testId }: { testId: string }) {
+  return <StatusView {...useSaveStatus()} testId={testId} />;
+}
+
+function EditorSaveStatus({ statusKey, testId }: { statusKey: string; testId: string }) {
+  return <StatusView {...useEditorStatus(statusKey)} testId={testId} />;
+}
+
+function StatusView({
+  status,
+  retry,
+  testId,
+}: ReturnType<typeof useSaveStatus> & { testId: string }) {
   return (
     <div
       className={styles.saveStatus}
-      data-testid="save-status"
+      data-testid={testId}
       data-state={status.state}
       role="status"
       title={status.state === 'error' ? status.error.message : undefined}

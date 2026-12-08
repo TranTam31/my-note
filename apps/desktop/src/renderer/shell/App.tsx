@@ -389,6 +389,7 @@ function Workbench({
           </div>
           {view.peek !== undefined && (
             <SidePeek
+              pageId={view.peek}
               width={session.peekWidth}
               onResize={(width) => dispatch({ type: 'peekWidth', width })}
               onClose={closePeek}
