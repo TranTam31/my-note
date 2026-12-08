@@ -29,6 +29,13 @@
       "when": 1796663765342,
       "tag": "0003_assets",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796695977689,
+      "tag": "0004_search_prefixes",
+      "breakpoints": true
     }
   ]
 }

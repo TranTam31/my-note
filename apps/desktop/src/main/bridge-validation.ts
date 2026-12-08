@@ -147,6 +147,9 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'records.update': z.object({ id, values: recordValues }).strict(),
   'records.get': z.object({ id }).strict(),
   'pages.backlinks': z.object({ id }).strict(),
+  'search.query': z
+    .object({ query: z.string().max(1_000), limit: z.number().int().min(1).max(200).optional() })
+    .strict(),
   'assets.add': z.object({ bytes, source: z.enum(['paste', 'drop']) }).strict(),
   'assets.describe': z.object({ ids: z.array(id).max(1_000) }).strict(),
   'assets.choose': z.object({ kind: z.enum(['image', 'file']) }).strict(),

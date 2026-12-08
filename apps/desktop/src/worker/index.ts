@@ -28,6 +28,7 @@ import {
   purgeExpired,
   queryDatabase,
   resolveTargets,
+  searchBlocks,
   restoreBlock,
   StoreError,
   trashBlock,
@@ -124,6 +125,8 @@ const handlers: { [K in WorkerOperationName]: Handler<K> } = {
   'records.update': (ws, input) => updateRecord(ws.db, input),
   'records.get': (ws, input) => getRecord(ws.db, input),
   'pages.backlinks': (ws, { id }) => listBacklinks(ws.db, id),
+  'search.query': (ws, { query, limit }) =>
+    searchBlocks(ws.sqlite, query, limit === undefined ? {} : { limit }),
   'trash.list': (ws) => listTrash(ws.db),
   'trash.purge': (ws, input) => purgeBlocks(ws.db, input),
   'assets.add': (ws, input) => storeAssetBytes(ws, input),

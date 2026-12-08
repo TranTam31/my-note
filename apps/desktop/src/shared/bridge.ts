@@ -21,6 +21,7 @@ import type {
   PageSummary,
   Position,
   ResolvedTarget,
+  SearchHit,
   SidebarPage,
   TrashEntry,
   TreeChange,
@@ -28,6 +29,7 @@ import type {
 
 export type {
   AssetInfo,
+  SearchHit,
   Backlink,
   BlockLocation,
   DatabaseDetails,
@@ -200,6 +202,8 @@ export interface Operations {
   /** The record's database and values, or null when the page is not a record. */
   'records.get': { payload: { id: string }; result: RecordDetails | null };
   'pages.backlinks': { payload: { id: string }; result: Backlink[] };
+  /** Page titles, then block text, matching a query (§6.9); at most `limit` (default 50). */
+  'search.query': { payload: { query: string; limit?: number }; result: SearchHit[] };
   /** Stores pasted or dropped bytes as an asset (§6.9); identical bytes are stored once. */
   'assets.add': { payload: { bytes: Uint8Array; source: 'paste' | 'drop' }; result: AssetInfo };
   /** Size and media type of stored assets (unknown IDs are left out). */
@@ -261,6 +265,7 @@ export const OPERATION_NAMES = [
   'pages.duplicate',
   'pages.path',
   'pages.backlinks',
+  'search.query',
   'assets.add',
   'assets.describe',
   'assets.choose',

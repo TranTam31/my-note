@@ -184,7 +184,14 @@ function styledMarkdown(item: TextInline): string {
   return text;
 }
 
-/** `text` with Vietnamese đ/Đ folded to d/D; FTS5 folds the other diacritics (§6.2). */
+/**
+ * `text` in NFC with Vietnamese đ/Đ folded to d/D; FTS5 folds the other diacritics (§6.2). NFC
+ * keeps decomposed text (pasted from some sources) in whole words: FTS5 splits words at a lone
+ * combining mark.
+ */
 export function foldForSearch(text: string): string {
-  return text.replace(/đ/g, 'd').replace(/Đ/g, 'D');
+  return text.normalize('NFC').replace(/đ/g, 'd').replace(/Đ/g, 'D');
 }
+
+/** Version of `foldForSearch`; rows written under an older one are refreshed at open. */
+export const SEARCH_TEXT_VERSION = 2;

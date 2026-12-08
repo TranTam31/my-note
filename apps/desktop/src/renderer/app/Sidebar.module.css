@@ -7,6 +7,32 @@
   font-size: 14px;
 }
 
+.search {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 10px 4px 0;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.search:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.shortcut {
+  color: var(--text-3);
+  font-family: inherit;
+  font-size: 12px;
+}
+
 .heading {
   padding: 14px 14px 6px;
   color: var(--text-2);

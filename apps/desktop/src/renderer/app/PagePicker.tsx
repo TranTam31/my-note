@@ -1,5 +1,5 @@
-// The page picker dialog behind Move to…, Link to page and New tab. Filters titles as you type
-// (full-text search arrives in P7).
+// The page picker dialog behind Move to… and Link to page. Filters titles as you type; New tab and
+// full-text search use the search dialog (SearchDialog.tsx).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PageListEntry } from '../../shared/bridge';
 import { call } from './bridge';

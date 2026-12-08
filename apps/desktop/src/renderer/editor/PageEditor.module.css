@@ -25,12 +25,6 @@
   position: relative;
 }
 
-.highlight {
-  border-radius: 4px;
-  background: var(--highlight);
-  transition: background 0.4s;
-}
-
 /* Blocks are selected as blocks: no caret, no text selection drawn. */
 .blockMode {
   outline: none;

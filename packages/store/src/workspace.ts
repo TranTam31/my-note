@@ -8,6 +8,7 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { cleanAssetStaging } from './assets';
 import { ensureWorkspaceContent } from './blocks';
 import { StoreError } from './errors';
+import { refreshSearchText } from './search';
 import { acquireWriterLock, type WriterLock } from './lock';
 import * as schema from './schema';
 
@@ -90,6 +91,8 @@ export function openWorkspace(options: OpenWorkspaceOptions): Workspace {
     }
     // What an interrupted asset write left behind is removed (§6.9).
     if (!readonly) cleanAssetStaging(options.dir);
+    // Search text written by an older version is brought up to date, once (§6.2).
+    if (!readonly) refreshSearchText(db, sqlite);
     const workspaceId = readOrCreateWorkspaceId(db, readonly);
     const rootId = readonly
       ? readRootId(db)

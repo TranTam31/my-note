@@ -5,6 +5,7 @@ import type { SidebarPage } from '../../shared/bridge';
 import { call } from './bridge';
 import { Menu, type MenuItem } from './Menu';
 import { howFromEvent, nav } from './navigation';
+import { openSearch } from './search';
 import { createPage, duplicatePage, movePage, trashPage, updatePage } from './page-actions';
 import { pickPage } from './picker';
 import styles from './Sidebar.module.css';
@@ -242,6 +243,16 @@ export function Sidebar({ rootId, activePageId, onOpenTrash }: SidebarProps) {
 
   return (
     <nav className={styles.sidebar} data-testid="sidebar" aria-label="Pages">
+      <button
+        type="button"
+        className={styles.search}
+        data-testid="open-search"
+        title="Search (Ctrl+P)"
+        onClick={() => openSearch()}
+      >
+        <span>🔍 Search</span>
+        <kbd className={styles.shortcut}>Ctrl+P</kbd>
+      </button>
       <div className={styles.heading}>Pages</div>
       <div className={styles.tree}>{renderList(rootId, 0)}</div>
       <div className={styles.footer}>

@@ -11,4 +11,5 @@ export * from './links';
 export * from './fragment';
 export * from './database/index';
 export * from './media';
+export * from './search';
 export { newId } from './uuid';

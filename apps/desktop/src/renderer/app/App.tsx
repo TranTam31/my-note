@@ -10,9 +10,10 @@ import styles from './App.module.css';
 import { nav, setNavigator, type OpenHow } from './navigation';
 import { dismiss, notify, useNotices } from './notices';
 import { PagePicker } from './PagePicker';
+import { openSearch } from './search';
+import { SearchDialog } from './SearchDialog';
 import { PasteReport } from './PasteReport';
 import { PageView } from './PageView';
-import { pickPage } from './picker';
 import { setPendingReveal } from './reveal';
 import { Sidebar } from './Sidebar';
 import { TabStrip } from './TabStrip';
@@ -256,11 +257,6 @@ function Workbench({
     [go, rootId],
   );
 
-  const newTabFromPicker = useCallback(async () => {
-    const choice = await pickPage({ title: 'Open in new tab' });
-    if (choice && choice !== 'top') await go({ type: 'newTab', pageId: choice.id, front: true });
-  }, [go]);
-
   // Keyboard and mouse shortcuts for tabs and history (§9.2).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -270,7 +266,9 @@ function Workbench({
       let handled = true;
       if (ctrl && !event.altKey && event.key.toLowerCase() === 't') {
         if (event.shiftKey) void go({ type: 'reopenClosed' });
-        else void newTabFromPicker();
+        else openSearch({ newTab: true });
+      } else if (ctrl && !event.altKey && !event.shiftKey && /^[pk]$/i.test(event.key)) {
+        openSearch();
       } else if (ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'w') {
         void closeTab(current.activeTabId);
       } else if (ctrl && event.key === 'Tab') {
@@ -303,7 +301,7 @@ function Workbench({
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('mouseup', onMouse);
     };
-  }, [go, closeTab, newTabFromPicker]);
+  }, [go, closeTab]);
 
   const onRecoveryHandled = useCallback(
     (pageId: string) => setRecoveries((list) => list.filter((r) => r.pageId !== pageId)),
@@ -346,7 +344,7 @@ function Workbench({
             onClose={(tabId) => void closeTab(tabId)}
             onMove={(tabId, toIndex) => dispatch({ type: 'moveTab', tabId, toIndex })}
             onDuplicate={(tabId) => void go({ type: 'duplicateTab', tabId })}
-            onNewTab={() => void newTabFromPicker()}
+            onNewTab={() => openSearch({ newTab: true })}
           />
         </div>
         <div className={styles.views}>
@@ -385,6 +383,7 @@ function Workbench({
       </div>
       {trashOpen && <TrashDialog onClose={() => setTrashOpen(false)} />}
       <PagePicker />
+      <SearchDialog />
       <PasteReport />
       <Notices />
     </div>

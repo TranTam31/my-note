@@ -172,11 +172,16 @@ export function checkWorkspace(
     });
   }
 
-  // 5. The full-text index matches its content table.
-  try {
-    sqlite.prepare("INSERT INTO blocks_fts(blocks_fts, rank) VALUES ('integrity-check', 1)").run();
-  } catch (error) {
-    problems.push({ kind: 'search-index', message: `Search index check failed: ${String(error)}` });
+  // 5. Both full-text indexes match their content table.
+  for (const table of ['blocks_fts', 'blocks_fts_exact']) {
+    try {
+      sqlite.prepare(`INSERT INTO ${table}(${table}, rank) VALUES ('integrity-check', 1)`).run();
+    } catch (error) {
+      problems.push({
+        kind: 'search-index',
+        message: `Search index ${table} check failed: ${String(error)}`,
+      });
+    }
   }
   return problems;
 }

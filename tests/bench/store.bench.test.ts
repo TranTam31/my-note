@@ -21,6 +21,7 @@ import {
   loadTree,
   openWorkspace,
   queryDatabase,
+  searchBlocks,
   updateDatabase,
   type Workspace,
 } from '@mynote/store';
@@ -165,6 +166,8 @@ function rawApplyOne(
 }
 
 const results: string[] = [];
+/** Lines printed under the table (sizes and other facts that are not timings). */
+const notes: string[] = [];
 const row = (label: string, drizzle: Timing, raw: Timing | null, budget?: number) => {
   const ratio = raw ? (drizzle.median / raw.median).toFixed(2) : '–';
   const fmt = (t: Timing | null) => (t ? `${t.median.toFixed(2)} / ${t.p95.toFixed(2)}` : '–');
@@ -181,6 +184,8 @@ function writeReport(): void {
     '| Operation | Drizzle median / p95 (ms) | Raw median / p95 (ms) | Drizzle ÷ raw | Budget (ms) |',
     '|---|---|---|---|---|',
     ...results,
+    '',
+    ...notes.map((note) => `- ${note}`),
     '',
   ].join('\n');
   mkdirSync(dirname(REPORT), { recursive: true });
@@ -281,6 +286,51 @@ describe.each([
       const answer = queryDatabase(ws.db, { id: database.id, limit: 50 });
       expect(answer.total).toBe(167);
       expect(answer.records).toHaveLength(50);
+      writeReport();
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  it('measures search over 100,000 blocks', () => {
+    const fixture = makeFixture(key);
+    try {
+      const { ws } = fixture;
+      // The fixture holds about 13,000 blocks; nine more 10,000-block pages bring it past 100,000.
+      insertPages(ws, ws.rootId, 9);
+      const pages = listChildPages(ws.db, ws.rootId).slice(-9);
+      for (const page of pages) fillPage(ws, page.id, 10_000);
+      const total = ws.sqlite.prepare<[], { n: number }>('SELECT count(*) AS n FROM blocks').get()!;
+      expect(total.n).toBeGreaterThan(100_000);
+      // Common words match nearly every block (the fixture repeats 20 words): the worst case.
+      for (const query of [
+        'ghi',
+        'quan trọng',
+        'quan trong',
+        'dự án mới',
+        'trang 5',
+        'zzz',
+        'trống',
+        'dự an',
+        'd',
+      ]) {
+        const timing = measure(() => searchBlocks(ws.sqlite, query), 30);
+        row(
+          `${label}: search "${query}" over ${total.n.toLocaleString('en')} blocks`,
+          timing,
+          null,
+          50,
+        );
+      }
+      const megabytes = (query: string) =>
+        (ws.sqlite.prepare<[], { n: number }>(query).get()!.n / 2 ** 20).toFixed(1);
+      notes.push(
+        `${label}: block text ${megabytes('SELECT sum(length(text)) AS n FROM blocks')} MB, ` +
+          `blocks_fts ${megabytes('SELECT sum(length(block)) AS n FROM blocks_fts_data')} MB, ` +
+          `blocks_fts_exact ${megabytes('SELECT sum(length(block)) AS n FROM blocks_fts_exact_data')} MB`,
+      );
+      expect(searchBlocks(ws.sqlite, 'ghi')).toHaveLength(50);
+      expect(searchBlocks(ws.sqlite, 'zzz')).toHaveLength(0);
       writeReport();
     } finally {
       fixture.cleanup();

@@ -1,4 +1,4 @@
-// A page picker as a promise: Move to…, Link to page and New tab ask for a page this way.
+// A page picker as a promise: Move to… and Link to page ask for a page this way.
 import { useSyncExternalStore } from 'react';
 import type { PageListEntry } from '../../shared/bridge';
 

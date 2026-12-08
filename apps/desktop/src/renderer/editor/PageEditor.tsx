@@ -222,6 +222,8 @@ export function PageEditor({
   const dark = useSyncExternalStore(subscribe, () => darkQuery.matches);
   const migration = useMigrationPaste();
   const containerRef = useRef<HTMLDivElement>(null);
+  /** The block briefly highlighted after a link or search result opened it. */
+  const [revealed, setRevealed] = useState<string | null>(null);
   const queueRef = useRef<SaveQueue | null>(null);
   const commandsRef = useRef<Commands | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -385,6 +387,7 @@ export function PageEditor({
       });
     };
 
+    let revealTimer = 0;
     const reveal = (blockId: string, path: readonly string[]) => {
       // Open collapsed toggles above the block through their own buttons, so the state is saved.
       for (const id of path) {
@@ -399,8 +402,11 @@ export function PageEditor({
         );
         if (!element) return;
         element.scrollIntoView({ block: 'center' });
-        element.classList.add(styles.highlight!);
-        window.setTimeout(() => element.classList.remove(styles.highlight!), HIGHLIGHT_MS);
+        // Drawn by a style rule (below), not a class on the block: ProseMirror redraws a node whose
+        // DOM attributes change, which would drop the highlight at once.
+        setRevealed(blockId);
+        window.clearTimeout(revealTimer);
+        revealTimer = window.setTimeout(() => setRevealed(null), HIGHLIGHT_MS);
       });
     };
 
@@ -789,6 +795,7 @@ export function PageEditor({
 
     return () => {
       window.cancelAnimationFrame(ready);
+      window.clearTimeout(revealTimer);
       unsubscribe();
       unsubscribeSelection();
       selection.dispose();
@@ -962,10 +969,14 @@ export function PageEditor({
       className={`${styles.editor} ${selected.length > 0 ? styles.blockMode : ''}`}
       data-role={role}
       data-block-selection={selected.length > 0 ? selected.join(' ') : undefined}
+      data-revealed={revealed ?? undefined}
       tabIndex={-1}
     >
       {selectionStyle && (
         <style>{`${selectionStyle} { background: var(--block-selected); border-radius: 4px; }`}</style>
+      )}
+      {revealed && (
+        <style>{`[data-role="${role}"] .bn-block-outer[data-id="${CSS.escape(revealed)}"] > .bn-block { background: var(--highlight); border-radius: 4px; }`}</style>
       )}
       {migration && (
         <div className={styles.migration} data-testid="migration-paste">
