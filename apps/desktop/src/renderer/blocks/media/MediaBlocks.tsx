@@ -10,6 +10,7 @@ import { anchorBelow, Popover, type Anchor } from '../../ui/popover/Popover';
 import { TextInput } from '../database/ValueEditor';
 import { useAssetInfo } from './assets';
 import styles from './media.module.css';
+import { Icon } from '../../ui/icon/Icon';
 
 /** Keeps the editor's selection where it is when a button inside a block is pressed. */
 const keepSelection = (event: ReactMouseEvent) => event.preventDefault();
@@ -153,7 +154,7 @@ function FileView({ assetId, name }: { assetId: string; name: string }) {
       data-asset-id={assetId}
     >
       <span className={styles.fileIcon} aria-hidden="true">
-        📎
+        <Icon name="file" size={16} />
       </span>
       <span className={styles.fileName}>{name || 'File'}</span>
       <span className={styles.fileMeta}>
@@ -239,7 +240,7 @@ function RefreshButton({
           .finally(() => setBusy(false));
       }}
     >
-      {busy ? '…' : '↻'}
+      {busy ? '…' : <Icon name="restore" size={14} />}
     </button>
   );
 }
@@ -332,7 +333,7 @@ export const embedBlockSpec = createReactBlockSpec(
                 onMouseDown={keepSelection}
                 onClick={() => void run(() => request('player.open', { url }))}
               >
-                ▶
+                <Icon name="play" size={20} />
               </button>
             </div>
             <div

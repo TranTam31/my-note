@@ -10,9 +10,13 @@ import { useState } from 'react';
 import { anchorBelow, Popover, type Anchor } from '../../ui/popover/Popover';
 import styles from './Database.module.css';
 
-export function OptionChip({ option }: { option: SelectOption }) {
+export function OptionChip({ option, status }: { option: SelectOption; status?: boolean }) {
   return (
-    <span className={styles.chip} data-color={option.color} data-testid="option-chip">
+    <span
+      className={`${styles.chip} ${status ? styles.statusChip : ''}`}
+      data-color={option.color}
+      data-testid="option-chip"
+    >
       {option.name}
     </span>
   );
@@ -33,7 +37,7 @@ export function ValueDisplay({
     return (
       <span className={styles.chips}>
         {options.map((o) => (
-          <OptionChip key={o.id} option={o} />
+          <OptionChip key={o.id} option={o} status={property.type === 'status'} />
         ))}
       </span>
     );

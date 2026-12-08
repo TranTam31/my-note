@@ -1,6 +1,6 @@
 // A record's properties above its body, in the side peek or full width (PLAN.md P5.5). Shows
 // nothing for a page that is not a record.
-import { addOption, type PropertyType } from '@mynote/model';
+import { addOption } from '@mynote/model';
 import { useEffect, useState } from 'react';
 import type { RecordDetails } from '../../../shared/bridge';
 import { request } from '../../services/bridge';
@@ -9,20 +9,7 @@ import { saveDatabase, setRecordValue } from './actions';
 import styles from './Database.module.css';
 import { ValueEditor } from './ValueEditor';
 import { Icon } from '../../ui/icon/Icon';
-import type { IconName } from '../../ui/icon/icons';
-
-/** The icon beside a property's name (design/ui-prototype.html, record properties). */
-const TYPE_ICONS: Record<PropertyType, IconName> = {
-  title: 'text',
-  text: 'text',
-  number: 'text',
-  select: 'status',
-  multiSelect: 'tags',
-  status: 'status',
-  date: 'cal',
-  checkbox: 'checkbox',
-  url: 'link',
-};
+import { PROPERTY_ICONS } from './property-icons';
 
 export function RecordProperties({ pageId }: { pageId: string }) {
   const revision = useRevision();
@@ -45,7 +32,7 @@ export function RecordProperties({ pageId }: { pageId: string }) {
         .map((property) => (
           <div key={property.id} style={{ display: 'contents' }} data-property-id={property.id}>
             <div className={styles.recordLabel}>
-              <Icon name={TYPE_ICONS[property.type]} size={14} />
+              <Icon name={PROPERTY_ICONS[property.type]} size={14} />
               <span>{property.name || 'Untitled'}</span>
             </div>
             <div

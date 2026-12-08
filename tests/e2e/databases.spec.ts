@@ -249,6 +249,7 @@ test('A12: grouping, Status change regroups, filters hide without deleting, layo
   const db = database(page);
   await expect(db.getByTestId('database-row')).toHaveCount(3);
   expect(await rowTitles(db)).toEqual(['Alpha', 'Beta', 'Gamma']);
+  await expect(db.getByTestId('filter-chip')).toHaveCount(0);
 
   // Group by Status.
   await db.getByTestId('database-group-button').click();
@@ -286,6 +287,8 @@ test('A12: grouping, Status change regroups, filters hide without deleting, layo
   await page.getByTestId('filter-value').selectOption({ label: 'Done' });
   await page.keyboard.press('Escape');
   await expect(db.getByTestId('database-row')).toHaveCount(2);
+  // The filter shows as a chip under the tabs.
+  await expect(db.getByTestId('filter-chip')).toHaveText(['Status is not Done']);
   expect(await recordsLive(page, Object.values(s.records))).toEqual([true, true, true]);
   expect((await stored(page, s.databaseId)).total).toBe(2);
 
@@ -318,6 +321,7 @@ test('A12: grouping, Status change regroups, filters hide without deleting, layo
   await page.getByTestId('filter-remove').click();
   await page.keyboard.press('Escape');
   await expect(db.getByTestId('database-row')).toHaveCount(3);
+  await expect(db.getByTestId('filter-chip')).toHaveCount(0);
   await expect.poll(async () => (await stored(page, s.databaseId)).total).toBe(3);
 
   const after = await restart();

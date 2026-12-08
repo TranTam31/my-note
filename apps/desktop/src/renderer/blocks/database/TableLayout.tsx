@@ -18,6 +18,7 @@ import { howFromEvent, nav } from '../../services/navigation';
 import { updatePage } from '../../services/page-actions';
 import { setRecordValue, trashRecord } from './actions';
 import styles from './Database.module.css';
+import { PROPERTY_ICONS } from './property-icons';
 import type { LayoutProps } from './DatabaseView';
 import { GroupLabel, sections } from './groups';
 import { anchorBelow, Popover, type Anchor } from '../../ui/popover/Popover';
@@ -117,6 +118,7 @@ export function TableLayout({ db, view, result, save, createOption, onNew, focus
               nav.openPage(record.id, how === 'replace' ? 'peek' : how);
             }}
           >
+            <Icon name="peek" size={12} />
             Open
           </button>
         </div>
@@ -165,7 +167,8 @@ export function TableLayout({ db, view, result, save, createOption, onNew, focus
                       })
                     }
                   >
-                    {property.name || 'Untitled'}
+                    <Icon name={PROPERTY_ICONS[property.type]} size={14} />
+                    <span>{property.name || 'Untitled'}</span>
                   </button>
                   <div
                     className={`${styles.resizer} ${header.column.getIsResizing() ? styles.resizing : ''}`}
@@ -200,7 +203,7 @@ export function TableLayout({ db, view, result, save, createOption, onNew, focus
                       data-testid="group-add"
                       onClick={() => onNew(section.key)}
                     >
-                      +
+                      <Icon name="plus" size={14} />
                     </button>
                   </td>
                 </tr>
@@ -233,7 +236,8 @@ export function TableLayout({ db, view, result, save, createOption, onNew, focus
                 data-testid="database-new-row"
                 onClick={() => onNew()}
               >
-                + New
+                <Icon name="plus" size={14} />
+                New
               </button>
             </td>
           </tr>

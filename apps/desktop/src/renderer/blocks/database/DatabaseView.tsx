@@ -24,7 +24,7 @@ import { addRecord, saveDatabase } from './actions';
 import styles from './Database.module.css';
 import { ListLayout } from './ListLayout';
 import { TableLayout } from './TableLayout';
-import { Toolbar } from './Toolbar';
+import { FilterChips, Toolbar } from './Toolbar';
 import { TextInput } from './ValueEditor';
 import { Icon } from '../../ui/icon/Icon';
 
@@ -234,11 +234,12 @@ export function DatabaseView({ databaseId }: { databaseId: string }) {
             });
           }}
         >
-          +
+          <Icon name="plus" size={14} />
         </button>
         <span className={styles.tabsFill} />
         <Toolbar db={db} view={view} save={save} onNew={() => onNew()} />
       </div>
+      <FilterChips db={db} view={view} save={save} />
       {result.viewId !== view.id ? (
         // A view just added here: its records come with the next answer.
         <div className={styles.hint}>Loading…</div>

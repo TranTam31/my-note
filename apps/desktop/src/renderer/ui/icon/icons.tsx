@@ -1,5 +1,6 @@
 // The prototype's icons (design/ui-prototype.html), drawn on a 16×16 grid in `currentColor`.
-// Generated from the prototype's <symbol> elements; keep the two in step.
+// Generated from the prototype's <symbol> elements; keep the two in step. The last few are
+// MyNote's own, for things the prototype does not show.
 import type { ReactNode } from 'react';
 
 export const ICONS = {
@@ -517,6 +518,48 @@ export const ICONS = {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+    </>
+  ),
+  // MyNote only: symbols the prototype does not draw, in the same style.
+  'arrow-up': (
+    <>
+      <path
+        d="M8 13V3M4 7l4-4 4 4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  'arrow-down': (
+    <>
+      <path
+        d="M8 3v10M4 9l4 4 4-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  file: (
+    <>
+      <path
+        d="M10.5 5.5l-4.6 4.6a1.4 1.4 0 0 0 2 2l5-5a2.8 2.8 0 0 0-4-4l-5 5a4.2 4.2 0 0 0 6 6l4.1-4.1"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  play: (
+    <>
+      <path d="M5 3.5v9l7.5-4.5z" fill="currentColor" />
     </>
   ),
 } satisfies Record<string, ReactNode>;

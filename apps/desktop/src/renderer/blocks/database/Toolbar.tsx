@@ -444,7 +444,7 @@ function Properties({ db, view, save }: PanelProps) {
             disabled={index === 0}
             onClick={() => save(moveColumn(db, view.id, column.propertyId, index - 1))}
           >
-            ↑
+            <Icon name="arrow-up" size={13} />
           </button>
           <button
             type="button"
@@ -453,7 +453,7 @@ function Properties({ db, view, save }: PanelProps) {
             disabled={index === columns.length - 1}
             onClick={() => save(moveColumn(db, view.id, column.propertyId, index + 1))}
           >
-            ↓
+            <Icon name="arrow-down" size={13} />
           </button>
         </div>
       ))}
@@ -488,6 +488,52 @@ function Properties({ db, view, save }: PanelProps) {
           + New property
         </button>
       )}
+    </div>
+  );
+}
+
+/** What a filter keeps, in words: "Status is Done", "Due is before 2026-12-01". */
+function describeFilter(filter: ViewFilter, property: DatabaseProperty): string {
+  const name = property.name || 'Untitled';
+  const operator = OPERATOR_NAMES[filter.operator];
+  if (!operatorNeedsValue(filter.operator)) return `${name} ${operator}`;
+  if (filter.value === undefined) return `${name} ${operator} …`;
+  let value: string;
+  if (property.type === 'checkbox') value = filter.value === true ? 'checked' : 'unchecked';
+  else if (property.options)
+    value = property.options.find((o) => o.id === filter.value)?.name ?? String(filter.value);
+  else value = String(filter.value);
+  return `${name} ${operator} ${value}`;
+}
+
+/** The view's filters as chips under the tabs, each with a remove button. */
+export function FilterChips({ db, view, save }: Omit<ToolbarProps, 'onNew'>) {
+  if (view.filters.length === 0) return null;
+  const byId = new Map(db.properties.map((p) => [p.id, p]));
+  return (
+    <div className={styles.filterChips} data-testid="filter-chips">
+      {view.filters.map((filter) => {
+        const property = byId.get(filter.propertyId);
+        if (!property) return null;
+        return (
+          <span key={filter.id} className={styles.filterChip} data-testid="filter-chip">
+            {describeFilter(filter, property)}
+            <button
+              type="button"
+              aria-label="Remove filter"
+              onClick={() =>
+                save(
+                  updateView(db, view.id, {
+                    filters: view.filters.filter((f) => f.id !== filter.id),
+                  }),
+                )
+              }
+            >
+              <Icon name="x" size={11} />
+            </button>
+          </span>
+        );
+      })}
     </div>
   );
 }

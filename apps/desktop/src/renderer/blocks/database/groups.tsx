@@ -55,7 +55,11 @@ export function GroupLabel({
     label = <span className={styles.empty}>No {property.name}</span>;
   } else {
     const option = property.options?.find((o) => o.id === groupKey);
-    label = option ? <OptionChip option={option} /> : <span>{groupKey}</span>;
+    label = option ? (
+      <OptionChip option={option} status={property.type === 'status'} />
+    ) : (
+      <span>{groupKey}</span>
+    );
   }
   return (
     <span className={styles.groupLabel}>

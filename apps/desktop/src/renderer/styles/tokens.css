@@ -43,6 +43,15 @@
   --c-red-tx: #b13a35;
   --c-purple-bg: rgba(144, 101, 176, 0.16);
   --c-purple-tx: #7a4f99;
+  /* MyNote's option colours that the prototype has no swatch for. */
+  --c-brown-bg: rgba(140, 90, 60, 0.16);
+  --c-brown-tx: #7a4b2e;
+  --c-orange-bg: rgba(217, 115, 13, 0.16);
+  --c-orange-tx: #a8560c;
+  --c-yellow-bg: rgba(223, 171, 1, 0.22);
+  --c-yellow-tx: #806200;
+  --c-pink-bg: rgba(193, 76, 138, 0.15);
+  --c-pink-tx: #a8336f;
 
   /* MyNote only (not in the prototype). */
   --highlight: rgba(255, 212, 0, 0.3);
@@ -92,6 +101,14 @@
     --c-red-tx: #f08a84;
     --c-purple-bg: rgba(165, 120, 200, 0.24);
     --c-purple-tx: #c7a2e3;
+    --c-brown-bg: rgba(170, 120, 90, 0.24);
+    --c-brown-tx: #d1a487;
+    --c-orange-bg: rgba(230, 130, 40, 0.24);
+    --c-orange-tx: #f0a65e;
+    --c-yellow-bg: rgba(230, 190, 50, 0.22);
+    --c-yellow-tx: #ead27a;
+    --c-pink-bg: rgba(220, 100, 160, 0.24);
+    --c-pink-tx: #eb9ac4;
 
     --highlight: rgba(255, 212, 0, 0.22);
     --block-selected: rgba(59, 147, 234, 0.24);

@@ -131,7 +131,7 @@ export function PropertyMenu({ db, viewId, propertyId, save, onClose }: Property
                 disabled={index === 0}
                 onClick={() => save(moveOption(db, propertyId, option.id, index - 1))}
               >
-                ↑
+                <Icon name="arrow-up" size={13} />
               </button>
               <button
                 type="button"

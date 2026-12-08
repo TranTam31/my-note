@@ -29,7 +29,7 @@ export function ListLayout({ db, view, result, onNew }: LayoutProps) {
                 data-testid="group-add"
                 onClick={() => onNew(section.key)}
               >
-                +
+                <Icon name="plus" size={14} />
               </button>
             </div>
           )}
@@ -97,7 +97,8 @@ export function ListLayout({ db, view, result, onNew }: LayoutProps) {
         data-testid="database-new-row"
         onClick={() => onNew()}
       >
-        + New
+        <Icon name="plus" size={14} />
+        New
       </button>
       {menu && <MenuPopup at={menu.at} items={menu.items} onClose={() => setMenu(null)} />}
     </div>
