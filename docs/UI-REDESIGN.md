@@ -2,7 +2,7 @@
 
 Bring the desktop app's look in line with the prototype in [design/ui-prototype.html](../design/ui-prototype.html), and give the renderer a folder structure that says what each file is for.
 
-Status: **stages 0–7 done** (folders and import rules; tokens and theme; building blocks; shell layout; sidebar; page; side peek; dialogs); stages 8–9 not started. When a stage starts, record it in [PLAN.md](../PLAN.md) and in the changelog of [ARCHITECTURE.md](ARCHITECTURE.md), as for any phase.
+Status: **stages 0–8 done** (folders and import rules; tokens and theme; building blocks; shell layout; sidebar; page; side peek; dialogs; database and media); stage 9 not started. When a stage starts, record it in [PLAN.md](../PLAN.md) and in the changelog of [ARCHITECTURE.md](ARCHITECTURE.md), as for any phase.
 
 ## 1. Decisions
 
@@ -181,10 +181,11 @@ Each stage ends with `pnpm check` and all three test layers green, and with scre
 - Trash, page picker and paste report on the shared `Dialog`.
 - As built: `ui/dialog/Dialog.module.css` holds the shared parts: the search field (icon and a borderless 16 px input), group labels, result rows (icon, title, where it is, an Enter hint on the selected row), key hints and a plain line for notes. Search lists pages first and then blocks, each in the store's order, under "Pages" and "Blocks"; with nothing typed it lists pages under "Pages" (there is no recent-pages history yet). The empty state names the query. The picker uses the same field and rows, with 🏠 for the top level. Trash rows show Restore and Delete on hover or focus and "Deleted 2 days ago"; `relativeTime` moved to `ui/when.ts` so dialogs can use it. The four dialogs were already on `Dialog` since stage 2. `search.spec.ts` checks the group labels and the empty state.
 
-### Stage 8: database and media
+### Stage 8: database and media — done
 
 - Database block header, view tabs, toolbar, filter chips, table and list rows, group heads and tag colours as in the prototype.
 - Media blocks, link menu and file cards checked against the tokens in both themes.
+- As built: option chips take `--c-<colour>-bg` / `-tx`; MyNote has nine option colours and the prototype six, so `tokens.css` adds brown, orange, yellow and pink in both themes. Status options are round pills with a dot. The view's filters show as chips under the tabs ("Status is not Done", with a remove button); clicking a chip does nothing yet, the Filter panel edits them. Table headers show the type's icon (`property-icons.ts`, shared with the record properties), the row's Open button is the prototype's chip (bordered, with the peek icon), checkboxes use the accent colour, and + buttons use the plus icon. The last characters used as icons are gone: sort and order arrows, 📎, ↻ and ▶ are `Icon`s; `icons.tsx` gains four MyNote-only symbols (`arrow-up`, `arrow-down`, `file`, `play`). The video's play button turns accent-coloured on hover instead of red. `databases.spec.ts` checks the filter chip.
 
 ### Stage 9: motion and final pass
 
