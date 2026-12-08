@@ -830,7 +830,7 @@ Undo and redo stay inside BlockNote (ProseMirror history). An undo produces ordi
 ### 9.1 Pages and links
 
 - **Sidebar**: children of the root, then of each expanded page, only blocks with `isPage` that sit directly on a page (pages inside toggles stay on their page). Drag (top/bottom quarter: beside; middle: inside), **⋯** menu: rename, duplicate, move up/down, **Move to…**, open in side peek, open in new tab, move to trash. A move from the sidebar shows a notice with **Undo**, which puts the page back with its old key. The sidebar opens with Search and New page, ends with the trash (with its count) and the theme switch, and closes with Ctrl+\ or its header button; while closed, the left edge of the window shows it floating over the page. Whether it is open is kept per device in localStorage, like which pages are expanded.
-- **Side peek**: a second editor for another page, with its own save queue.
+- **Side peek**: a second editor for another page, with its own save queue. It sits beside the main view, which makes room for it. Its bar has Close, Open as full page, the peek editor's own save status and the page menu. Its left edge is a focusable separator: drag it, or use the arrow keys (Shift for bigger steps, Home / End for the limits, Enter or a double-click for the default 520 px). The width is kept in the tab session (§9.2).
 - **Opening a block link**: load the target's page, open collapsed ancestor toggles, scroll to the block and highlight it for two seconds. Returning to a page restores its scroll position.
 - **Deep links** `mynote://workspace/<workspaceId>/block/<blockId>`: parsed strictly (two UUIDs, nothing else, never a path); delivered through the single-instance handoff or launch arguments, queued in the main process until the renderer says it is ready (again after a reload), and refused with a notice when they name another workspace (the main process compares the workspace ID). The protocol is registered by the installer only (`protocols` in `electron-builder.yml`); the app never calls `setAsDefaultProtocolClient`, so development runs never write to the registry.
 - **Copy link to block** asks the main process to put the `mynote://` link on the clipboard as text (the link names the workspace and the block, so no internal format is needed); pasting a link for this workspace inserts a mention, and a link for another workspace pastes as plain text.
@@ -1102,6 +1102,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-12-08: Shell layout from the prototype: tab strip on top, a bar per main view with the breadcrumb, save status, backlink count and page menu; no status bar; a page in the trash or deleted is explained in its tab with Restore / Go back / Close tab (§9.2).
 - 2026-12-08: Sidebar from the prototype: workspace header, Search and New page at the top, trash count, Ctrl+\ closes it, and the left edge shows it floating while closed (§9.1).
 - 2026-12-08: Page layout from the prototype: loading a page answers its created and edited times, shown under the title; a 760 px column that widens for a database; record properties with type icons; "Linked from" folds away (§8.1).
+- 2026-12-08: Side peek bar with its own save status and page menu; the separator is focusable and resizable with the keyboard, and a double-click resets the width (§9.1).
 
 ---
 

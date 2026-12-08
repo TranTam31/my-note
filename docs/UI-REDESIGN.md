@@ -2,7 +2,7 @@
 
 Bring the desktop app's look in line with the prototype in [design/ui-prototype.html](../design/ui-prototype.html), and give the renderer a folder structure that says what each file is for.
 
-Status: **stages 0–5 done** (folders and import rules; tokens and theme; building blocks; shell layout; sidebar; page); stages 6–9 not started. When a stage starts, record it in [PLAN.md](../PLAN.md) and in the changelog of [ARCHITECTURE.md](ARCHITECTURE.md), as for any phase.
+Status: **stages 0–6 done** (folders and import rules; tokens and theme; building blocks; shell layout; sidebar; page; side peek); stages 7–9 not started. When a stage starts, record it in [PLAN.md](../PLAN.md) and in the changelog of [ARCHITECTURE.md](ARCHITECTURE.md), as for any phase.
 
 ## 1. Decisions
 
@@ -169,10 +169,11 @@ Each stage ends with `pnpm check` and all three test layers green, and with scre
 - Content width 760 px; full width for pages that hold a wide database.
 - As built: `blocks.loadTree` answers `createdAt` and `editedAt` (the page row and its own content; a page inside does not count, a deletion does not move it). The meta line hides Edited until it is a minute after Created, and moves it to now when the save queue for that editor reports Saved (`useSavedAt`). Add icon is the only hover hint: there are no covers or descriptions. The column is 760 px with BlockNote's 54 px inline padding, 1080 px when the page contains a database (a `:has()` rule, so it widens as soon as one is inserted); the side peek uses its full width. Container queries for narrow views were left out: containment on the scroller would change where BlockNote's menus are positioned. "Linked from" starts open; the view bar's count opens it before scrolling. New E2E test `page.spec.ts`; `pages.spec.ts` folds and reopens "Linked from".
 
-### Stage 6: side peek
+### Stage 6: side peek — done
 
 - Icon bar: close, open as full page, save status for the peek, ⋯ menu.
 - The page makes room instead of being covered; the separator is focusable and resizable with the keyboard; double-click resets the width.
+- As built: the peek has been a flex sibling of the main column since stage 3, so the page already makes room; it now uses `--shadow-peek` instead of a border. The bar's status is the peek editor's own (`peek-save-status`); the main view's bar keeps the combined status, which the test helper `waitForSaved` relies on. The separator is `role="separator"` with `aria-valuenow`; arrows move it 16 px (64 with Shift), Home / End go to 280 / 1600 px, Enter or a double-click goes back to 520 px, and a badge shows the width while dragging. Esc does not close the peek: the editor and block selection use it. New E2E test `peek.spec.ts`.
 
 ### Stage 7: dialogs
 
