@@ -173,3 +173,21 @@
   background: var(--bg-hover);
   color: var(--text);
 }
+
+/* A tab opened while the app runs grows in (design/ui-prototype.html, `.wtab.opening`). */
+.opening {
+  animation: tabIn 260ms var(--ease-out);
+}
+
+@keyframes tabIn {
+  from {
+    min-width: 0;
+    max-width: 0;
+    padding: 0;
+    opacity: 0;
+  }
+
+  to {
+    max-width: 210px;
+  }
+}

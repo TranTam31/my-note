@@ -44,7 +44,7 @@ export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: 
           onClick={onForward}
         />
       </div>
-      <Breadcrumbs pageId={pageId} />
+      <Breadcrumbs key={pageId} pageId={pageId} />
       <SaveStatus />
       <div className={styles.actions}>
         {live && <BacklinkCount pageId={pageId} />}

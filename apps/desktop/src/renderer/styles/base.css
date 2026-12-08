@@ -41,3 +41,15 @@ body {
   --bn-colors-side-menu: var(--text-3);
   --bn-border-radius: var(--radius);
 }
+
+/* Reduced motion: every animation and transition ends at once, BlockNote's and Mantine's too. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

@@ -24,6 +24,14 @@
   min-width: 0;
   overflow: hidden;
   font-size: 14px;
+  /* A new page in the view: the breadcrumb fades in (ViewBar keys it by page). */
+  animation: crumbsIn 220ms var(--ease-out);
+}
+
+@keyframes crumbsIn {
+  from {
+    opacity: 0;
+  }
 }
 
 .crumbItem {

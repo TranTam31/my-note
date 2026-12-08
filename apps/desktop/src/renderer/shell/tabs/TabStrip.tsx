@@ -20,6 +20,8 @@ export interface TabStripProps {
 export function TabStrip(props: TabStripProps) {
   const dragged = useRef<string | null>(null);
   const [menu, setMenu] = useState<{ tabId: string; x: number; y: number } | null>(null);
+  // Tabs restored at start appear at once; tabs opened later grow in.
+  const [restored] = useState(() => new Set(props.tabs.map((tab) => tab.id)));
   const items = (tabId: string): MenuItem[] => [
     { label: 'Duplicate tab', run: () => props.onDuplicate(tabId) },
     { label: 'Close tab', run: () => props.onClose(tabId) },
@@ -31,6 +33,7 @@ export function TabStrip(props: TabStripProps) {
           key={tab.id}
           tab={tab}
           active={tab.id === props.activeTabId}
+          opening={!restored.has(tab.id)}
           onClick={() => props.onActivate(tab.id)}
           onClose={() => props.onClose(tab.id)}
           onContextMenu={(x, y) => setMenu({ tabId: tab.id, x, y })}
@@ -61,6 +64,7 @@ export function TabStrip(props: TabStripProps) {
 function TabButton({
   tab,
   active,
+  opening,
   onClick,
   onClose,
   onContextMenu,
@@ -69,6 +73,8 @@ function TabButton({
 }: {
   tab: Tab;
   active: boolean;
+  /** Opened while the app runs: it grows in. */
+  opening: boolean;
   onClick(): void;
   onClose(): void;
   onContextMenu(x: number, y: number): void;
@@ -82,7 +88,14 @@ function TabButton({
     <div
       role="tab"
       aria-selected={active}
-      className={`${styles.tab} ${active ? styles.active : ''} ${gone ? styles.gone : ''}`}
+      className={[
+        styles.tab,
+        active ? styles.active : '',
+        gone ? styles.gone : '',
+        opening ? styles.opening : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       data-testid="tab"
       data-tab-id={tab.id}
       data-page-id={tab.current.main}

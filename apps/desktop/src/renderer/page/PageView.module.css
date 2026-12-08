@@ -8,6 +8,14 @@
   max-width: 760px;
   margin: 0 auto;
   padding: 56px 0 160px;
+  animation: pageIn 360ms var(--ease-out);
+}
+
+@keyframes pageIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 /* A page that holds a database gets room for its columns, as soon as one is inserted. */
@@ -248,5 +256,18 @@
   .chevronOpen,
   .backlinksBody {
     transition: none;
+  }
+}
+
+/* Small windows: a smaller title and icon, as the prototype does for narrow views. */
+@media (max-width: 1000px) {
+  .title {
+    font-size: 30px;
+  }
+
+  .icon {
+    width: 60px;
+    height: 60px;
+    font-size: 48px;
   }
 }

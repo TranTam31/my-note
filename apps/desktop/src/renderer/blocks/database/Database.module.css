@@ -170,6 +170,7 @@
 }
 
 .filterChip {
+  animation: chipIn 220ms var(--ease-out);
   display: inline-flex;
   gap: 6px;
   align-items: center;
@@ -180,6 +181,13 @@
   color: var(--accent);
   font-size: 12.5px;
   font-weight: 500;
+}
+
+@keyframes chipIn {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
 }
 
 .filterChip button {
