@@ -4,10 +4,10 @@
 import { youTubeVideoId, type EditorBlock, type LinkPreview } from '@mynote/model';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { request } from '../../app/bridge';
-import { notify } from '../../app/notices';
+import { request } from '../../services/bridge';
+import { notify } from '../../services/notices';
 import type { MyNoteEditor } from '../../editor/schema';
-import { Popover, type Anchor } from '../database/Popover';
+import { Popover, type Anchor } from '../../ui/popover/Popover';
 import { previewProps } from './MediaBlocks';
 import styles from './media.module.css';
 

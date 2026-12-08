@@ -1,8 +1,8 @@
 // Inline mention of a page or block by ID (ARCHITECTURE.md §6.3, §7.4): the label is the current
 // title or text, looked up when rendering; struck through when the target is in the trash or gone.
 import { createReactInlineContentSpec } from '@blocknote/react';
-import { howFromEvent, nav } from '../../app/navigation';
-import { displayTitle, useTarget } from '../../app/targets';
+import { howFromEvent, nav } from '../../services/navigation';
+import { displayTitle, useTarget } from '../../services/targets';
 import styles from '../blocks.module.css';
 
 /** Longest block text shown in a mention label. */

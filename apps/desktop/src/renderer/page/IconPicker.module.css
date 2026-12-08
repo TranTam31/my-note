@@ -1,0 +1,41 @@
+.removeIcon {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.iconPicker {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 40;
+  width: 300px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+}
+
+.iconGrid {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  margin-bottom: 8px;
+}
+
+.iconGrid button {
+  padding: 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.iconGrid button:hover {
+  background: var(--hover);
+}

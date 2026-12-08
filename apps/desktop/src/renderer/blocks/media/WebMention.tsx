@@ -3,8 +3,8 @@
 import { assetUrl } from '@mynote/model';
 import { createReactInlineContentSpec } from '@blocknote/react';
 import { useState } from 'react';
-import { request } from '../../app/bridge';
-import { notify } from '../../app/notices';
+import { request } from '../../services/bridge';
+import { notify } from '../../services/notices';
 import styles from './media.module.css';
 
 function WebMentionLabel(props: {

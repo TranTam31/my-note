@@ -1,14 +1,14 @@
 // The List layout (PLAN.md P5.3): one line per record with its icon, title and visible property
 // values. A record opens in the side peek; Ctrl+click opens it in a new tab.
 import { viewColumns } from '@mynote/model';
-import { MenuPopup, type MenuItem } from '../../app/Menu';
-import { howFromEvent, nav } from '../../app/navigation';
+import { MenuPopup, type MenuItem } from '../../ui/menu/Menu';
+import { howFromEvent, nav } from '../../services/navigation';
 import { useState } from 'react';
 import { trashRecord } from './actions';
 import styles from './Database.module.css';
 import type { LayoutProps } from './DatabaseView';
 import { GroupLabel, sections } from './groups';
-import { anchorBelow, type Anchor } from './Popover';
+import { anchorBelow, type Anchor } from '../../ui/popover/Popover';
 import { ValueDisplay } from './ValueEditor';
 
 export function ListLayout({ db, view, result, onNew }: LayoutProps) {

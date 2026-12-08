@@ -3,8 +3,8 @@
 import { formatBytes, isImageType, MAX_ASSET_BYTES } from '@mynote/model';
 import { useEffect, useState } from 'react';
 import type { AssetInfo } from '../../../shared/bridge';
-import { call, errorMessage } from '../../app/bridge';
-import { notify } from '../../app/notices';
+import { call, errorMessage } from '../../services/bridge';
+import { notify } from '../../services/notices';
 
 export interface StoredFile {
   asset: AssetInfo;

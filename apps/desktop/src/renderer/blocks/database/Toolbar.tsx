@@ -21,7 +21,7 @@ import {
 } from '@mynote/model';
 import { useState } from 'react';
 import styles from './Database.module.css';
-import { anchorBelow, Popover, type Anchor } from './Popover';
+import { anchorBelow, Popover, type Anchor } from '../../ui/popover/Popover';
 import { PropertyMenu } from './PropertyMenu';
 import { TextInput } from './ValueEditor';
 

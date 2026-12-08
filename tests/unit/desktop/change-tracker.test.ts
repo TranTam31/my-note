@@ -1,6 +1,6 @@
 import type { BlockRow, EditorBlock } from '@mynote/model';
 import { describe, expect, it } from 'vitest';
-import { ChangeTracker } from '../../../apps/desktop/src/renderer/editor/change-tracker';
+import { ChangeTracker } from '../../../apps/desktop/src/renderer/editor/saving/change-tracker';
 
 const ROOT = '00000000-0000-4000-8000-000000000000';
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;

@@ -15,11 +15,11 @@ import {
 } from '@mynote/model';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DatabaseQueryResult } from '../../../shared/bridge';
-import { request } from '../../app/bridge';
-import { MenuPopup, type MenuItem } from '../../app/Menu';
-import { nav } from '../../app/navigation';
-import { useRevision } from '../../app/workspace';
-import { ISLAND_ATTRIBUTE } from '../../editor/islands';
+import { request } from '../../services/bridge';
+import { MenuPopup, type MenuItem } from '../../ui/menu/Menu';
+import { nav } from '../../services/navigation';
+import { useRevision } from '../../services/workspace';
+import { ISLAND_ATTRIBUTE } from '../../ui/islands';
 import { addRecord, saveDatabase } from './actions';
 import styles from './Database.module.css';
 import { ListLayout } from './ListLayout';

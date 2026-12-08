@@ -8,7 +8,7 @@ import {
   tabsReducer,
   type TabsAction,
   type TabsState,
-} from '../../../apps/desktop/src/renderer/app/tabs';
+} from '../../../apps/desktop/src/renderer/shell/tabs/tabs';
 
 const run = (state: TabsState, ...actions: TabsAction[]) => actions.reduce(tabsReducer, state);
 const current = (state: TabsState) => activeTab(state.session).current;

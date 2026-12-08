@@ -5,7 +5,7 @@ import {
   type Clock,
   type PreparedBatch,
   type SaveStatus,
-} from '../../../apps/desktop/src/renderer/editor/save-queue';
+} from '../../../apps/desktop/src/renderer/editor/saving/save-queue';
 import type { BridgeResult } from '../../../apps/desktop/src/shared/bridge';
 
 /** A clock whose timers run only when the test advances time. */

@@ -2,10 +2,10 @@
 // the worker; afterwards everything that shows store data reloads (`bumpRevision`).
 import type { BlockRow, DatabaseProps, RecordValue } from '@mynote/model';
 import type { DatabaseDetails, Position } from '../../../shared/bridge';
-import { call, errorMessage } from '../../app/bridge';
-import { notify } from '../../app/notices';
-import { restorePage } from '../../app/page-actions';
-import { bumpRevision } from '../../app/workspace';
+import { call, errorMessage } from '../../services/bridge';
+import { notify } from '../../services/notices';
+import { restorePage } from '../../services/page-actions';
+import { bumpRevision } from '../../services/workspace';
 
 function report(error: unknown): void {
   notify({ message: errorMessage(error), tone: 'error' });

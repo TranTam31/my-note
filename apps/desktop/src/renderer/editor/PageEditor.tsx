@@ -33,28 +33,28 @@ import {
 import { TextSelection } from 'prosemirror-state';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { RecoveryEntry, TreeChange } from '../../shared/bridge';
-import { call, errorMessage, request } from '../app/bridge';
-import { nav } from '../app/navigation';
-import { notify } from '../app/notices';
-import { restorePage } from '../app/page-actions';
-import { pickPage } from '../app/picker';
-import { bumpRevision, getWorkspace } from '../app/workspace';
+import { call, errorMessage, request } from '../services/bridge';
+import { nav } from '../services/navigation';
+import { notify } from '../services/notices';
+import { restorePage } from '../services/page-actions';
+import { pickPage } from '../dialogs/page-picker/picker';
+import { bumpRevision, getWorkspace } from '../services/workspace';
 import { filesToStore, mediaBlock, storeFiles } from '../blocks/media/assets';
 import { LinkMenu, type PastedLink } from '../blocks/media/link-menu';
 import { turnInto, type TurnIntoTarget } from './block-commands';
-import { ChangeTracker, type EditorChange } from './change-tracker';
-import { encodePayload, MYNOTE_BLOCKS_MIME } from './clipboard';
-import { registerFlush } from './flush-registry';
-import { insertFragment, type InsertAnchor, type InsertContext } from './fragment-insert';
-import { inIsland } from './islands';
-import { insertMediaBlocks } from './media-insert';
+import { ChangeTracker, type EditorChange } from './saving/change-tracker';
+import { encodePayload, MYNOTE_BLOCKS_MIME } from './clipboard/clipboard';
+import { registerFlush } from './saving/flush-registry';
+import { insertFragment, type InsertAnchor, type InsertContext } from './clipboard/fragment-insert';
+import { inIsland } from '../ui/islands';
+import { insertMediaBlocks } from './clipboard/media-insert';
 import { BlockActionItem, MenuItem, MyTableHandleMenu, TurnIntoMenu, useMenuBlock } from './menus';
 import {
   applyChangeEverywhere,
   registerEditor,
   type EditorHandle,
   type EditorRole,
-} from './open-editors';
+} from './saving/open-editors';
 import { pageContainmentExtension } from './page-containment';
 import {
   captureNextPaste,
@@ -62,11 +62,11 @@ import {
   setMigrationPaste,
   useMigrationPaste,
   type PasteTarget,
-} from './paste';
-import { alreadyPlaced, planPatch } from './patches';
-import { SaveQueue } from './save-queue';
-import { removeStatus, reportRetry, reportStatus } from './save-status';
-import { BlockSelectionController } from './selection-controller';
+} from './clipboard/paste';
+import { alreadyPlaced, planPatch } from './saving/patches';
+import { SaveQueue } from './saving/save-queue';
+import { removeStatus, reportRetry, reportStatus } from './saving/save-status';
+import { BlockSelectionController } from './selection/selection-controller';
 import styles from './PageEditor.module.css';
 import { isToggle, schema, type MyNoteEditor } from './schema';
 

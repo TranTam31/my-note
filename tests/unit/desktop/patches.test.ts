@@ -1,6 +1,6 @@
 import { blockTypes, documentViewFromBlocks, type BlockRow, type EditorBlock } from '@mynote/model';
 import { describe, expect, it } from 'vitest';
-import { alreadyPlaced, planPatch } from '../../../apps/desktop/src/renderer/editor/patches';
+import { alreadyPlaced, planPatch } from '../../../apps/desktop/src/renderer/editor/saving/patches';
 
 const ROOT = 'root';
 const props = { textColor: 'default', backgroundColor: 'default', textAlignment: 'left' };

@@ -3,8 +3,8 @@
 import { addOption } from '@mynote/model';
 import { useEffect, useState } from 'react';
 import type { RecordDetails } from '../../../shared/bridge';
-import { request } from '../../app/bridge';
-import { useRevision } from '../../app/workspace';
+import { request } from '../../services/bridge';
+import { useRevision } from '../../services/workspace';
 import { saveDatabase, setRecordValue } from './actions';
 import styles from './Database.module.css';
 import { ValueEditor } from './ValueEditor';

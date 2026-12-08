@@ -7,7 +7,7 @@ import {
   type SelectOption,
 } from '@mynote/model';
 import { useState } from 'react';
-import { anchorBelow, Popover, type Anchor } from './Popover';
+import { anchorBelow, Popover, type Anchor } from '../../ui/popover/Popover';
 import styles from './Database.module.css';
 
 export function OptionChip({ option }: { option: SelectOption }) {

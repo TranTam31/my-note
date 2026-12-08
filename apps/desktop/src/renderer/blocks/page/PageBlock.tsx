@@ -1,8 +1,8 @@
 // Editor half of the page block (ARCHITECTURE.md §7.3, §7.4): a link to a subpage with no props.
 // Its title and icon come from the store, so the hosting editor never writes a stale title.
 import { createReactBlockSpec } from '@blocknote/react';
-import { howFromEvent, nav } from '../../app/navigation';
-import { displayTitle, useTarget } from '../../app/targets';
+import { howFromEvent, nav } from '../../services/navigation';
+import { displayTitle, useTarget } from '../../services/targets';
 import styles from '../blocks.module.css';
 
 function PageLink({ id }: { id: string }) {

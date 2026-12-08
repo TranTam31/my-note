@@ -395,20 +395,6 @@ tr.groupRow td {
 
 /* Popovers and menus */
 
-.popover {
-  position: fixed;
-  z-index: 70;
-  max-height: 70vh;
-  padding: 8px;
-  overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
-  color: var(--text);
-  font-size: 14px;
-}
-
 .menuBody {
   display: flex;
   flex-direction: column;

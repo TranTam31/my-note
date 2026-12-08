@@ -13,14 +13,14 @@ import {
   type ColumnSizingState,
 } from '@tanstack/react-table';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { MenuPopup, type MenuItem } from '../../app/Menu';
-import { howFromEvent, nav } from '../../app/navigation';
-import { updatePage } from '../../app/page-actions';
+import { MenuPopup, type MenuItem } from '../../ui/menu/Menu';
+import { howFromEvent, nav } from '../../services/navigation';
+import { updatePage } from '../../services/page-actions';
 import { setRecordValue, trashRecord } from './actions';
 import styles from './Database.module.css';
 import type { LayoutProps } from './DatabaseView';
 import { GroupLabel, sections } from './groups';
-import { anchorBelow, Popover, type Anchor } from './Popover';
+import { anchorBelow, Popover, type Anchor } from '../../ui/popover/Popover';
 import { PropertyMenu } from './PropertyMenu';
 import { TextInput, ValueEditor } from './ValueEditor';
 

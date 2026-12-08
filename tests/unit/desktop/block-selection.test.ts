@@ -9,13 +9,13 @@ import {
   step,
   visibleOrder,
   type SelectionDoc,
-} from '../../../apps/desktop/src/renderer/editor/block-selection';
+} from '../../../apps/desktop/src/renderer/editor/selection/block-selection';
 import {
   isGrid,
   parseTsv,
   pasteIntoTable,
   type TableContentLike,
-} from '../../../apps/desktop/src/renderer/editor/table-paste';
+} from '../../../apps/desktop/src/renderer/editor/clipboard/table-paste';
 
 /**
  * root
