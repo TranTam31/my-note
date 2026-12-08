@@ -135,11 +135,31 @@ export interface ArchiveSummary {
 export type ArchiveExportResult =
   { saved: false } | ({ saved: true; name: string } & ArchiveSummary);
 
-/** An archive opened as a new workspace in a folder; `token` switches to it. */
+/** An archive or backup opened as a new workspace in a folder; `token` switches to it. */
 export interface ArchiveOpened extends ArchiveSummary {
   token: string;
   /** The new workspace folder's name. */
   folder: string;
+  /** The copy got a new workspace ID, because its own was already known on this device. */
+  newWorkspaceId: boolean;
+}
+
+/** Back up now (§11.4): the backup folder's name, or `saved: false` when cancelled. */
+export type BackupResult =
+  { saved: false } | ({ saved: true; name: string; missingAssets: number } & ArchiveSummary);
+
+/** A workspace the person can switch to; `token` names it for `workspace.switch`, once. */
+export interface KnownWorkspace {
+  name: string;
+  /** The workspace in the profile folder (`<profile>/workspace`). */
+  isDefault: boolean;
+  token: string;
+}
+
+/** The open workspace and the others known on this device, most recently opened first. */
+export interface WorkspaceList {
+  current: { name: string; isDefault: boolean };
+  others: KnownWorkspace[];
 }
 
 export interface PingResult {
@@ -308,7 +328,16 @@ export interface Operations {
   'archive.export': { payload: Record<string, never>; result: ArchiveExportResult };
   /** Open a MyNote archive as a new workspace in an empty folder; null when cancelled. */
   'archive.open': { payload: Record<string, never>; result: ArchiveOpened | null };
-  /** Switches to the workspace an opened archive made (by its token); the window reloads. */
+  /** Back up now: a backup folder of the whole workspace, inside a folder the person chooses. */
+  'backup.create': { payload: Record<string, never>; result: BackupResult };
+  /** Restore a backup into an empty folder as a new workspace; null when cancelled. */
+  'backup.restore': { payload: Record<string, never>; result: ArchiveOpened | null };
+  /** The open workspace and the others the person can switch to. */
+  'workspace.list': { payload: Record<string, never>; result: WorkspaceList };
+  /**
+   * Switches to a workspace named by a token (an opened archive or backup, or one from
+   * `workspace.list`); the window reloads.
+   */
   'workspace.switch': { payload: { token: string }; result: null };
   /** Save a copy…: writes the asset to a place chosen in the system dialog. */
   'assets.saveCopy': { payload: { id: string; name?: string }; result: { saved: boolean } };
@@ -378,6 +407,9 @@ export const OPERATION_NAMES = [
   'import.csv',
   'archive.export',
   'archive.open',
+  'backup.create',
+  'backup.restore',
+  'workspace.list',
   'workspace.switch',
   'assets.saveCopy',
   'assets.showInFolder',
@@ -426,6 +458,9 @@ export const MAIN_OPERATIONS = [
   'import.csv',
   'archive.export',
   'archive.open',
+  'backup.create',
+  'backup.restore',
+  'workspace.list',
   'workspace.switch',
   'assets.saveCopy',
   'assets.showInFolder',
@@ -459,10 +494,23 @@ export interface InternalOperations {
   'import.csvPreview': { payload: { path: string }; result: CsvPreview };
   /** Writes the whole workspace as an archive at `path`. */
   'archive.write': { payload: { path: string; app: string }; result: ArchiveSummary };
-  /** Builds a new workspace in the empty folder `dir` from the archive at `path`. */
+  /**
+   * Builds a new workspace in the empty folder `dir` from the archive at `path`. A workspace ID
+   * in `knownWorkspaceIds` is replaced with a new one.
+   */
   'archive.restore': {
-    payload: { path: string; dir: string };
-    result: ArchiveSummary & { workspaceId: string };
+    payload: { path: string; dir: string; knownWorkspaceIds: string[] };
+    result: ArchiveSummary & { workspaceId: string; newWorkspaceId: boolean };
+  };
+  /** Backs the workspace up into a new folder inside `parent`. */
+  'backup.write': {
+    payload: { parent: string; app: string };
+    result: ArchiveSummary & { dir: string; missingAssets: number };
+  };
+  /** Restores the backup folder `source` into the empty folder `dir` as a new workspace. */
+  'backup.restoreFolder': {
+    payload: { source: string; dir: string; knownWorkspaceIds: string[] };
+    result: ArchiveSummary & { workspaceId: string; newWorkspaceId: boolean };
   };
   /** Imports the CSV at `path` as a page holding a database. */
   'import.csvFile': {

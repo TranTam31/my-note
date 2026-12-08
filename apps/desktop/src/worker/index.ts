@@ -28,6 +28,8 @@ import {
   assetFilePath,
   collectWorkspaceRows,
   restoreWorkspace,
+  restoreBackup,
+  writeBackup,
   describeAssets,
   getAsset,
   importAssetFile,
@@ -306,10 +308,10 @@ async function writeWorkspaceArchive(
 }
 
 /** Open an archive as a new workspace (§11.3): checked whole, then built in the empty folder. */
-async function restoreArchive(input: {
-  path: string;
-  dir: string;
-}): Promise<ArchiveSummary & { workspaceId: string }> {
+async function restoreArchive(
+  ws: Workspace,
+  input: { path: string; dir: string; knownWorkspaceIds: string[] },
+): Promise<ArchiveSummary & { workspaceId: string; newWorkspaceId: boolean }> {
   let source;
   try {
     source = await openFileSource(input.path);
@@ -318,13 +320,21 @@ async function restoreArchive(input: {
   }
   try {
     const archive = await openArchive(await openZip(source));
+    // Another copy of a workspace this device knows gets its own ID (§11.3).
+    const known = [ws.workspaceId, ...input.knownWorkspaceIds];
+    const renamed = known.includes(archive.rows.meta.workspace_id ?? '');
     const restored = await restoreWorkspace({
       dir: input.dir,
       migrationsFolder: config.migrationsFolder,
       rows: archive.rows,
       readAsset: archive.readAsset,
+      ...(renamed ? { newWorkspaceId: randomUUID() } : {}),
     });
-    return { ...summary(archive.rows), workspaceId: restored.workspaceId };
+    return {
+      ...summary(archive.rows),
+      workspaceId: restored.workspaceId,
+      newWorkspaceId: renamed,
+    };
   } finally {
     await source.close();
   }
@@ -366,7 +376,15 @@ const internalHandlers: { [K in InternalOperationName]: InternalHandler<K> } = {
   'import.csvPreview': (_ws, input) => csvPreview(input),
   'import.csvFile': (ws, input) => importCsvFile(ws, input),
   'archive.write': (ws, input) => writeWorkspaceArchive(ws, input),
-  'archive.restore': (_ws, input) => restoreArchive(input),
+  'archive.restore': (ws, input) => restoreArchive(ws, input),
+  'backup.write': (ws, input) => writeBackup(ws, input),
+  'backup.restoreFolder': (ws, input) =>
+    restoreBackup({
+      source: input.source,
+      dir: input.dir,
+      migrationsFolder: config.migrationsFolder,
+      knownWorkspaceIds: [ws.workspaceId, ...input.knownWorkspaceIds],
+    }),
   'assets.import': (ws, input) => importAssetFile(ws, input),
   'assets.store': (ws, input) => storeAssetBytes(ws, input),
   'assets.locate': (ws, { id }) => {

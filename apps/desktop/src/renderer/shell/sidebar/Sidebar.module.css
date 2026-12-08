@@ -80,6 +80,18 @@
   align-items: center;
   min-width: 0;
   padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms;
+}
+
+.workspace:hover {
+  background: var(--bg-hover);
 }
 
 .avatar {

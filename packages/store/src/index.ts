@@ -31,3 +31,4 @@ export {
 } from './workspace';
 export * as schema from './schema';
 export * from './archive';
+export * from './backup';

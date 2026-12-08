@@ -83,6 +83,27 @@ const tableRows = (ws: Workspace, table: string, order: string) =>
   ws.sqlite.prepare(`SELECT * FROM ${table} ORDER BY ${order}`).all();
 
 describe('archive round trip', () => {
+  it('gives the copy a new workspace ID when asked, and keeps everything else', async () => {
+    const { ws } = await seeded();
+    const path = join(tempDir(), 'workspace.zip');
+    await exportTo(ws, path);
+    const archive = await openFile(path);
+    const target = join(tempDir(), 'restored');
+    const newId = randomUUID();
+    const restored = await restoreWorkspace({
+      dir: target,
+      migrationsFolder: STORE_MIGRATIONS,
+      rows: archive.rows,
+      readAsset: archive.readAsset,
+      newWorkspaceId: newId,
+    });
+    expect(restored.workspaceId).toBe(newId);
+    const copy = openWorkspace({ dir: target, migrationsFolder: STORE_MIGRATIONS });
+    onTestFinished(() => copy.close());
+    expect(copy.workspaceId).toBe(newId);
+    expect(tableRows(copy, 'blocks', 'seq')).toEqual(tableRows(ws, 'blocks', 'seq'));
+  });
+
   it('reproduces every row, link and asset in a new workspace', async () => {
     const { ws, trashedId } = await seeded();
     const path = join(tempDir(), 'workspace.zip');

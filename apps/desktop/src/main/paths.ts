@@ -20,6 +20,15 @@ const settingsSchema = z
   .object({
     /** Absolute path of the workspace folder; defaults to `<userData>/workspace`. */
     workspaceDir: z.string().refine(isAbsolute, 'workspaceDir must be an absolute path').optional(),
+    /** Workspaces opened on this device, most recent first (the workspace menu, §11.4). */
+    recentWorkspaces: z
+      .array(
+        z.object({
+          dir: z.string().refine(isAbsolute, 'a recent workspace must be an absolute path'),
+          workspaceId: z.string(),
+        }),
+      )
+      .optional(),
   })
   .loose();
 
@@ -37,10 +46,12 @@ export function readSettings(): Settings {
 }
 
 /**
- * Changes keys in `settings.json`, keeping every other key as it is. Written to a temporary
- * file first, so a crash never leaves half a file.
+ * Changes keys in `settings.json`, keeping every other key as it is (`undefined` removes one).
+ * Written to a temporary file first, so a crash never leaves half a file.
  */
-export function updateSettings(change: Partial<Settings>): void {
+export function updateSettings(change: {
+  [K in keyof Settings]?: Settings[K] | undefined;
+}): void {
   const path = join(app.getPath('userData'), 'settings.json');
   const current = existsSync(path)
     ? (JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>)

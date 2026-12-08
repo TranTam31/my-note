@@ -108,6 +108,11 @@ export interface RestoreInput {
   /** An asset's bytes by its hash (already checked by the archive reader; checked again here). */
   readAsset(sha256: string): Promise<Uint8Array>;
   registry?: Registry;
+  /**
+   * A new workspace ID for the copy, when the archive's own is already known on this device
+   * (another copy of the same workspace would share its tabs and links).
+   */
+  newWorkspaceId?: string;
 }
 
 export interface RestoreResult {
@@ -118,6 +123,14 @@ export interface RestoreResult {
 }
 
 const restoreError = (message: string) => new StoreError('invalid-change', message);
+
+/** Undoes a failed restore: the folder is removed if the restore made it, emptied otherwise. */
+export function leaveFolderAsFound(dir: string, created: boolean): void {
+  const remove = (path: string) =>
+    rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  if (created) remove(dir);
+  else for (const name of readdirSync(dir)) remove(join(dir, name));
+}
 
 /**
  * Builds a new workspace in `dir` from archive rows, keeping every ID and timestamp. On any
@@ -148,7 +161,9 @@ export async function restoreWorkspace(input: RestoreInput): Promise<RestoreResu
     connection.transaction(() => {
       // Rows arrive in their original order, not parents first: foreign keys are checked at commit.
       connection.pragma('defer_foreign_keys = ON');
-      for (const [key, value] of Object.entries(rows.meta))
+      const meta = { ...rows.meta };
+      if (input.newWorkspaceId) meta.workspace_id = input.newWorkspaceId;
+      for (const [key, value] of Object.entries(meta))
         db.insert(schema.meta).values({ key, value }).run();
       for (const block of rows.blocks) {
         const definition = registry.get(block.type)!;
@@ -187,7 +202,7 @@ export async function restoreWorkspace(input: RestoreInput): Promise<RestoreResu
     sqlite = null;
     lock.release();
     return {
-      workspaceId: rows.meta.workspace_id!,
+      workspaceId: input.newWorkspaceId ?? rows.meta.workspace_id!,
       rootId: rows.meta.root_block_id!,
       blocks: rows.blocks.length,
       assets: rows.assets.length,
@@ -195,11 +210,7 @@ export async function restoreWorkspace(input: RestoreInput): Promise<RestoreResu
   } catch (error) {
     sqlite?.close();
     lock.release();
-    // Leave the folder as it was: removed if this made it, emptied otherwise.
-    if (created) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-    else
-      for (const name of readdirSync(dir))
-        rmSync(join(dir, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    leaveFolderAsFound(dir, created);
     // SQLite refusing a row (a foreign key, a duplicate) means the rows are not a workspace;
     // anything else (an asset that fails its checksum as it is read) is passed on as it is.
     if (error instanceof Database.SqliteError) {

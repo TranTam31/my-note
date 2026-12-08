@@ -9,7 +9,8 @@ import {
   type Payload,
   type WorkerOperationName,
 } from '../shared/bridge';
-import { exportArchive, openArchive, takeOpenedWorkspace } from './archive';
+import { exportArchive, openArchive } from './archive';
+import { createBackup, restoreBackup } from './backup';
 import { validateRequest } from './bridge-validation';
 import { chooseCsv, chooseMarkdown, chooseNotionExport, importCsv } from './imports';
 import type { ClipboardSampleStore } from './clipboard-samples';
@@ -21,6 +22,7 @@ import { applyTheme } from './theme';
 import type { UiStateStore } from './ui-state';
 import type { UrlPolicy } from './url-policy';
 import type { WorkerHost } from './worker-host';
+import { listWorkspaces, takeWorkspace } from './workspaces';
 
 export interface BridgeOptions {
   host: WorkerHost;
@@ -146,8 +148,14 @@ async function handleMain(
         return await exportArchive(options.host, options.window(), options.flush);
       case 'archive.open':
         return await openArchive(options.host, options.window());
+      case 'backup.create':
+        return await createBackup(options.host, options.window(), options.flush);
+      case 'backup.restore':
+        return await restoreBackup(options.host, options.window());
+      case 'workspace.list':
+        return { ok: true, value: listWorkspaces(options.host.workspaceDir) };
       case 'workspace.switch': {
-        const dir = takeOpenedWorkspace((payload as Payload<'workspace.switch'>).token);
+        const dir = takeWorkspace((payload as Payload<'workspace.switch'>).token);
         if (!dir) {
           return {
             ok: false,

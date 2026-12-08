@@ -24,5 +24,7 @@ export type StoreErrorCode =
   | 'not-found'
   /** A file over the asset size limit (§6.9). */
   | 'asset-too-large'
+  /** A folder chosen as a backup is not one, or fails its checks (§11.4); nothing was written. */
+  | 'invalid-backup'
   /** An unexpected failure; the cause is logged, not shown. */
   | 'internal';

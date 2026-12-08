@@ -21,6 +21,7 @@ import { UiStateStore } from './ui-state';
 import { createUrlPolicy } from './url-policy';
 import { createMainWindow, hiddenWindowsRequested } from './window';
 import { WorkerHost } from './worker-host';
+import { defaultWorkspaceDir, rememberWorkspace } from './workspaces';
 
 applyUserDataOverride();
 registerAssetScheme();
@@ -47,12 +48,23 @@ let windowFlushed = false;
 let flushing: Promise<void> | null = null;
 let workspaceId: Promise<string | null> | null = null;
 
-/** The open workspace's ID, asked of the worker once (deep links name a workspace, §9.1). */
+/**
+ * The open workspace's ID, asked of the worker once (deep links name a workspace, §9.1). The
+ * workspace is remembered for the workspace menu once it answers.
+ */
 function openWorkspaceId(): Promise<string | null> {
   if (!host) return Promise.resolve(null);
-  workspaceId ??= host
-    .request('ping', {})
-    .then((result) => (result.ok ? (result.value as PingResult).workspaceId : null));
+  const dir = host.workspaceDir;
+  workspaceId ??= host.request('ping', {}).then((result) => {
+    if (!result.ok) return null;
+    const id = (result.value as PingResult).workspaceId;
+    try {
+      rememberWorkspace(dir, id);
+    } catch (error) {
+      console.error('[main] could not record the workspace in settings.json', error);
+    }
+    return id;
+  });
   return workspaceId;
 }
 
@@ -87,7 +99,10 @@ async function switchWorkspace(dir: string): Promise<BridgeResult<null>> {
       },
     };
   }
-  updateSettings({ workspaceDir: dir });
+  // Remembered for the workspace menu, with its ID.
+  void openWorkspaceId();
+  // The default workspace is the absence of a setting, so it follows the profile folder.
+  updateSettings({ workspaceDir: dir === defaultWorkspaceDir() ? undefined : dir });
   // After this answer reaches the renderer: the reload starts it fresh on the new workspace.
   setTimeout(() => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload();
@@ -157,6 +172,7 @@ function start(): void {
     workspaceDir: workspaceDir(settings),
     migrationsFolder: migrationsFolder(),
   });
+  void openWorkspaceId();
   const uiState = new UiStateStore(join(app.getPath('userData'), 'ui-state.json'));
   // Before the window exists, so it opens in the right colours.
   applyTheme(uiState.loadTheme());

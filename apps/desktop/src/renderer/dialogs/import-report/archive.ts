@@ -1,6 +1,7 @@
-// The native archive (ARCHITECTURE.md §11.3): export everything, and open an archive as a new
-// workspace, then offer to switch to it. The main process shows the dialogs; this side only
-// says what is happening and what came of it.
+// The native archive and backups (ARCHITECTURE.md §11.3, §11.4): export everything, back up now,
+// and open an archive or restore a backup as a new workspace, then offer to switch to it. The
+// main process shows the dialogs; this side only says what is happening and what came of it.
+import type { ArchiveOpened } from '../../../shared/bridge';
 import { call, errorMessage } from '../../services/bridge';
 import { dismiss, notify } from '../../services/notices';
 
@@ -38,33 +39,73 @@ export async function exportArchive(): Promise<void> {
   }
 }
 
+/** Switches to the workspace a token names; the window reloads when it works. */
+export function switchWorkspace(token: string): void {
+  call('workspace.switch', { token }).catch((error: unknown) =>
+    notify({ message: `Could not switch: ${errorMessage(error)}`, tone: 'error' }, 12_000),
+  );
+}
+
+/** Says where the new workspace is and offers to switch to it. */
+function offerSwitch(what: string, opened: ArchiveOpened): void {
+  const separate = opened.newWorkspaceId
+    ? ' It is kept apart from the copy already on this computer.'
+    : '';
+  notify(
+    {
+      message: `The ${what} is now a new workspace in “${opened.folder}”, with ${plural(opened.pages, 'page')}.${separate}`,
+      action: { label: 'Switch to it', run: () => switchWorkspace(opened.token) },
+    },
+    60_000,
+  );
+}
+
 /** Open a MyNote archive as a new workspace, then offer to switch to it. */
 export async function openArchive(): Promise<void> {
   try {
     const opened = await withProgress('Checking and opening the archive…', () =>
       call('archive.open', {}),
     );
-    if (!opened) return;
-    notify(
-      {
-        message: `The archive is now a new workspace in “${opened.folder}”, with ${plural(opened.pages, 'page')}.`,
-        action: {
-          label: 'Switch to it',
-          run: () => {
-            call('workspace.switch', { token: opened.token }).catch((error: unknown) =>
-              notify(
-                { message: `Could not switch: ${errorMessage(error)}`, tone: 'error' },
-                12_000,
-              ),
-            );
-          },
-        },
-      },
-      60_000,
-    );
+    if (opened) offerSwitch('archive', opened);
   } catch (error) {
     notify(
       { message: `The archive could not be opened: ${errorMessage(error)}`, tone: 'error' },
+      15_000,
+    );
+  }
+}
+
+/** Back up now: a backup folder of the whole workspace. */
+export async function backUpNow(): Promise<void> {
+  try {
+    const result = await withProgress('Backing up the workspace…', () => call('backup.create', {}));
+    if (!result?.saved) return;
+    const missing =
+      result.missingAssets > 0
+        ? ` ${plural(result.missingAssets, 'stored file')} could not be found or were damaged, so ${result.missingAssets === 1 ? 'it is' : 'they are'} not in it.`
+        : '';
+    notify(
+      {
+        message: `Backed up ${plural(result.pages, 'page')} and ${plural(result.assets - result.missingAssets, 'file')} to “${result.name}”.${missing}`,
+        ...(missing ? { tone: 'error' as const } : {}),
+      },
+      missing ? 20_000 : 10_000,
+    );
+  } catch (error) {
+    notify({ message: `Backup failed: ${errorMessage(error)}`, tone: 'error' }, 12_000);
+  }
+}
+
+/** Restore a backup into a new folder as a new workspace, then offer to switch to it. */
+export async function restoreBackup(): Promise<void> {
+  try {
+    const opened = await withProgress('Checking and restoring the backup…', () =>
+      call('backup.restore', {}),
+    );
+    if (opened) offerSwitch('backup', opened);
+  } catch (error) {
+    notify(
+      { message: `The backup could not be restored: ${errorMessage(error)}`, tone: 'error' },
       15_000,
     );
   }

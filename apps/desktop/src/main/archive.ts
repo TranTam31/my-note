@@ -1,14 +1,14 @@
 // The native archive in the main process (ARCHITECTURE.md §11.3): the file dialogs, and switching
 // to the workspace an archive was opened into. The worker writes and reads the archive; the
 // renderer sees file and folder names only, and names a new workspace by a token.
-import { randomUUID } from 'node:crypto';
 import { basename, join } from 'node:path';
 import { app, dialog, type BrowserWindow } from 'electron';
 import type { ArchiveExportResult, ArchiveOpened, BridgeResult } from '../shared/bridge';
 import type { WorkerHost } from './worker-host';
+import { knownWorkspaceIds, offerWorkspace } from './workspaces';
 
 /** A whole workspace takes a while to read, write and check. */
-const ARCHIVE_TIMEOUT_MS = 30 * 60 * 1000;
+export const ARCHIVE_TIMEOUT_MS = 30 * 60 * 1000;
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -38,8 +38,36 @@ export async function exportArchive(
   return { ok: true, value: { saved: true, name: basename(picked.filePath), ...written.value } };
 }
 
-/** Workspaces made from archives, waiting for the person to switch to them. */
-const opened = new Map<string, string>();
+/** Asks for the folder a new workspace goes into (empty, or made in the dialog). */
+export async function chooseNewWorkspaceFolder(
+  window: BrowserWindow | null,
+): Promise<string | null> {
+  const options: Electron.OpenDialogOptions = {
+    title: 'Choose an empty folder for the new workspace',
+    buttonLabel: 'Use this folder',
+    properties: ['openDirectory', 'createDirectory', 'promptToCreate'],
+  };
+  const folder = window
+    ? await dialog.showOpenDialog(window, options)
+    : await dialog.showOpenDialog(options);
+  return folder.canceled ? null : (folder.filePaths[0] ?? null);
+}
+
+/** What the renderer is told about a new workspace, with the token that switches to it. */
+export function newWorkspaceAnswer(
+  dir: string,
+  made: { pages: number; blocks: number; assets: number; newWorkspaceId: boolean },
+): ArchiveOpened {
+  const { pages, blocks, assets, newWorkspaceId } = made;
+  return {
+    token: offerWorkspace(dir),
+    folder: basename(dir),
+    pages,
+    blocks,
+    assets,
+    newWorkspaceId,
+  };
+}
 
 /** Open an archive: asks for the file, then for an empty folder, and builds the workspace there. */
 export async function openArchive(
@@ -58,28 +86,13 @@ export async function openArchive(
   });
   const path = file.filePaths[0];
   if (file.canceled || !path) return { ok: true, value: null };
-  const folder = await show({
-    title: 'Choose an empty folder for the new workspace',
-    buttonLabel: 'Use this folder',
-    properties: ['openDirectory', 'createDirectory', 'promptToCreate'],
-  });
-  const dir = folder.filePaths[0];
-  if (folder.canceled || !dir) return { ok: true, value: null };
+  const dir = await chooseNewWorkspaceFolder(window);
+  if (!dir) return { ok: true, value: null };
   const restored = await worker.requestInternal(
     'archive.restore',
-    { path, dir },
+    { path, dir, knownWorkspaceIds: knownWorkspaceIds() },
     ARCHIVE_TIMEOUT_MS,
   );
   if (!restored.ok) return restored;
-  const token = randomUUID();
-  opened.set(token, dir);
-  const { pages, blocks, assets } = restored.value;
-  return { ok: true, value: { token, folder: basename(dir), pages, blocks, assets } };
-}
-
-/** The folder an opened archive's token names, once. */
-export function takeOpenedWorkspace(token: string): string | null {
-  const dir = opened.get(token) ?? null;
-  opened.delete(token);
-  return dir;
+  return { ok: true, value: newWorkspaceAnswer(dir, restored.value) };
 }

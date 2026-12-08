@@ -15,11 +15,17 @@ import {
   updatePage,
 } from '../../services/page-actions';
 import { pickPage } from '../../dialogs/page-picker/picker';
-import { exportArchive, openArchive } from '../../dialogs/import-report/archive';
+import {
+  backUpNow,
+  exportArchive,
+  openArchive,
+  restoreBackup,
+} from '../../dialogs/import-report/archive';
 import { importCsv } from '../../dialogs/import-report/CsvImport';
 import { importMarkdown, importNotionExport } from '../../dialogs/import-report/ImportReport';
 import styles from './Sidebar.module.css';
 import { ThemeSwitch } from './ThemeSwitch';
+import { WorkspaceMenu } from './WorkspaceMenu';
 import { useRevision } from '../../services/workspace';
 import { Icon } from '../../ui/icon/Icon';
 import { IconButton } from '../../ui/button/IconButton';
@@ -300,13 +306,7 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
     >
       <div className={styles.inner}>
         <div className={styles.head}>
-          {/* The workspace menu (switch, settings) arrives with P8. */}
-          <div className={styles.workspace}>
-            <span className={styles.avatar} aria-hidden="true">
-              M
-            </span>
-            <span className={styles.workspaceName}>MyNote</span>
-          </div>
+          <WorkspaceMenu />
           <IconButton
             icon="dchev-left"
             label={closed ? 'Keep sidebar open' : 'Close sidebar'}
@@ -387,6 +387,17 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
                 label: 'Export everything (MyNote archive)',
                 icon: 'copy',
                 run: () => void exportArchive(),
+              },
+              {
+                label: 'Back up now',
+                icon: 'shield',
+                separated: true,
+                run: () => void backUpNow(),
+              },
+              {
+                label: 'Restore a backup',
+                icon: 'restore',
+                run: () => void restoreBackup(),
               },
             ]}
           >

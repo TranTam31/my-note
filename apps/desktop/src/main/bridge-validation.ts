@@ -163,6 +163,9 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'import.csvChoose': z.object({}).strict(),
   'archive.export': z.object({}).strict(),
   'archive.open': z.object({}).strict(),
+  'backup.create': z.object({}).strict(),
+  'backup.restore': z.object({}).strict(),
+  'workspace.list': z.object({}).strict(),
   'workspace.switch': z.object({ token: z.string().min(1).max(100) }).strict(),
   'import.csv': z
     .object({
