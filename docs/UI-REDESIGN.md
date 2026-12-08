@@ -2,7 +2,7 @@
 
 Bring the desktop app's look in line with the prototype in [design/ui-prototype.html](../design/ui-prototype.html), and give the renderer a folder structure that says what each file is for.
 
-Status: **stages 0 and 1 done** (folders and import rules; tokens and theme); stages 2–9 not started. When a stage starts, record it in [PLAN.md](../PLAN.md) and in the changelog of [ARCHITECTURE.md](ARCHITECTURE.md), as for any phase.
+Status: **stages 0–2 done** (folders and import rules; tokens and theme; building blocks); stages 3–9 not started. When a stage starts, record it in [PLAN.md](../PLAN.md) and in the changelog of [ARCHITECTURE.md](ARCHITECTURE.md), as for any phase.
 
 ## 1. Decisions
 
@@ -35,10 +35,9 @@ src/renderer/
     motion.css                 shared keyframes; prefers-reduced-motion
   ui/                          presentational building blocks: React only, no bridge, no stores
     islands.ts                 marks regions that handle their own input (database cells, popovers)
-    icon/                      Icon.tsx, icons.tsx (the prototype's symbols; sun, moon and
-                               monitor so far, the rest in stage 2)
-    button/                    Button.tsx, IconButton.tsx, Kbd.tsx                      [stage 2]
-    dialog/                    Dialog.module.css today; Dialog.tsx (scrim, focus trap)  [stage 2]
+    icon/                      Icon.tsx, icons.tsx (all 41 of the prototype's symbols)
+    button/                    Button.tsx, IconButton.tsx, Kbd.tsx, Button.module.css
+    dialog/                    Dialog.tsx (scrim, focus trap, Escape), Dialog.module.css
     menu/                      Menu.tsx, Menu.module.css
     popover/                   Popover.tsx, Popover.module.css
   services/                    non-visual modules shared by everything
@@ -137,12 +136,13 @@ Each stage ends with `pnpm check` and all three test layers green, and with scre
 - Tests: unit test for the stored setting; E2E test that switching to dark changes `prefers-color-scheme` and the page background, and that the choice survives a restart.
 - As built: the switch already sits at the foot of the sidebar (the prototype's place), with the first three icons (sun, moon, monitor); `--bg-subtle` is the prototype's lighter value, so the tab row and status bar are a shade lighter until stage 3 restyles them. Playwright pins `prefers-color-scheme` to light, so the theme test launches with `realColorScheme: true`.
 
-### Stage 2: building blocks
+### Stage 2: building blocks — done
 
 - `Icon` with the prototype's symbols; `IconButton`, `Button`, `Kbd`.
 - `Dialog` (scrim, centred panel, focus trap, Escape, focus returned on close) used by all four dialogs.
 - Restyle `Menu`, `Popover` and toasts to the prototype (`--shadow-pop`, radius, separators, labels).
 - Replace emoji and characters used as icons (🔍, 🗑, ←, →, ×, ⤢) with `Icon`.
+- As built: `icons.tsx` is generated from the prototype's `<symbol>` elements. `Dialog` owns Escape (an input inside that takes Escape first calls `preventDefault`), the scrim click and the focus; the search and page picker no longer handle Escape themselves. Menu items can carry an icon and a separator, and arrow keys move between them. Toasts are dark in both themes, as in the prototype. Characters that stay until their stage: page emoji (they are content), sort arrows (↑ ↓) and media symbols (📎 ↻ ▶) in stage 8. New E2E test `ui.spec.ts` covers the focus trap, focus return, scrim click and menu keys.
 
 ### Stage 3: shell layout
 
