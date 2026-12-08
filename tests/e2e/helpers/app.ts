@@ -27,6 +27,11 @@ export interface LaunchOptions {
   env?: Record<string, string>;
   /** Extra command-line arguments, e.g. a `mynote://` link. */
   args?: string[];
+  /**
+   * Let `prefers-color-scheme` follow the app's own theme setting. By default Playwright pins it
+   * to light in every window, which hides what `nativeTheme.themeSource` does.
+   */
+  realColorScheme?: boolean;
 }
 
 /** Launches the built app with a temporary profile and hidden windows. */
@@ -39,6 +44,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
   }
   if (!options.visible) env.MYNOTE_HIDDEN_WINDOW = '1';
   Object.assign(env, options.env);
+  const colorScheme = options.realColorScheme ? { colorScheme: null } : {};
 
   const app = await electron.launch(
     options.packaged
@@ -46,11 +52,13 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
           executablePath: packagedExecutable,
           args: [`--user-data-dir=${userDataDir}`, ...(options.args ?? [])],
           env,
+          ...colorScheme,
         }
       : {
           args: [mainEntry, `--user-data-dir=${userDataDir}`, ...(options.args ?? [])],
           cwd: desktopDir,
           env,
+          ...colorScheme,
         },
   );
   const page = await app.firstWindow();

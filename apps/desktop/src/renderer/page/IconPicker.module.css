@@ -37,5 +37,5 @@
 }
 
 .iconGrid button:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
 }

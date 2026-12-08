@@ -20,3 +20,24 @@ body {
 .bn-editor {
   --bn-font-family: var(--font);
 }
+
+/* BlockNote's editor and menus take the app's colours, in both themes. `:root` outranks its own
+   `.bn-root[data-color-scheme=dark]` rule. Text highlight colours stay BlockNote's. */
+:root .bn-root[data-color-scheme] {
+  --bn-colors-editor-text: var(--text);
+  --bn-colors-editor-background: var(--bg);
+  --bn-colors-menu-text: var(--text);
+  --bn-colors-menu-background: var(--bg-elevated);
+  --bn-colors-tooltip-text: var(--text);
+  --bn-colors-tooltip-background: var(--bg-elevated);
+  --bn-colors-hovered-text: var(--text);
+  --bn-colors-hovered-background: var(--bg-hover);
+  --bn-colors-selected-text: var(--text);
+  --bn-colors-selected-background: var(--bg-active);
+  --bn-colors-disabled-text: var(--text-3);
+  --bn-colors-disabled-background: var(--bg-hover);
+  --bn-colors-shadow: var(--border-strong);
+  --bn-colors-border: var(--border);
+  --bn-colors-side-menu: var(--text-3);
+  --bn-border-radius: var(--radius);
+}

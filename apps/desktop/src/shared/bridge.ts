@@ -233,6 +233,9 @@ export interface Operations {
   'recovery.discard': { payload: { pageId: string }; result: null };
   'uiState.load': { payload: { workspaceId: string }; result: TabSession | null };
   'uiState.save': { payload: { workspaceId: string; session: TabSession }; result: null };
+  /** The theme setting for this device (§9.3): light, dark, or following Windows. */
+  'theme.get': { payload: Record<string, never>; result: ThemeChoice };
+  'theme.set': { payload: { theme: ThemeChoice }; result: null };
   /** Copy link to block (§9.1): the main process writes the `mynote://` link to the clipboard. */
   'clipboard.copyBlockLink': { payload: { blockId: string }; result: { link: string } };
   /** The renderer can take deep links now; queued ones are delivered. */
@@ -245,6 +248,9 @@ export interface Operations {
 }
 
 export type OperationName = keyof Operations;
+
+export const THEME_CHOICES = ['light', 'dark', 'system'] as const;
+export type ThemeChoice = (typeof THEME_CHOICES)[number];
 
 /** Every operation name, for the preload's allow-list. The type check below keeps it complete. */
 export const OPERATION_NAMES = [
@@ -287,6 +293,8 @@ export const OPERATION_NAMES = [
   'recovery.discard',
   'uiState.load',
   'uiState.save',
+  'theme.get',
+  'theme.set',
   'clipboard.copyBlockLink',
   'deepLinks.ready',
   'dev.saveClipboardSample',
@@ -302,6 +310,8 @@ export const MAIN_OPERATIONS = [
   'recovery.discard',
   'uiState.load',
   'uiState.save',
+  'theme.get',
+  'theme.set',
   'clipboard.copyBlockLink',
   'deepLinks.ready',
   'dev.saveClipboardSample',

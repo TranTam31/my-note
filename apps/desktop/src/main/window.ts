@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { app, BrowserWindow } from 'electron';
+import { followThemeBackground, windowBackground } from './theme';
 
 /**
  * Test-friendly windows (PLAN.md P1.3): with MYNOTE_HIDDEN_WINDOW=1 in an unpackaged run, windows
@@ -24,7 +25,7 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
     minHeight: 480,
     show: false,
     title: 'MyNote',
-    backgroundColor: hidden ? '#00000000' : '#ffffff',
+    backgroundColor: hidden ? '#00000000' : windowBackground(),
     ...(hidden ? { x: -32000, y: -32000, transparent: true, frame: false, skipTaskbar: true } : {}),
     webPreferences: {
       preload: options.preload,
@@ -36,6 +37,8 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
       backgroundThrottling: !hidden,
     },
   });
+
+  if (!hidden) followThemeBackground(window);
 
   window.once('ready-to-show', () => {
     if (hidden) window.showInactive();

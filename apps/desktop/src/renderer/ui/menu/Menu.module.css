@@ -25,7 +25,7 @@
 
 .item:hover:not(:disabled),
 .item:focus-visible {
-  background: var(--hover);
+  background: var(--bg-hover);
   outline: none;
 }
 

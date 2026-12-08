@@ -38,7 +38,7 @@
 }
 
 .navButton:hover:not(:disabled) {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .navButton:disabled {

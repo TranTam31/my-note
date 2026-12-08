@@ -67,7 +67,7 @@
 }
 
 .crumb button:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .header {
@@ -107,7 +107,7 @@
 }
 
 .addIcon:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .title {
@@ -161,7 +161,7 @@
 }
 
 .backlinks button:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .backlinkPage {

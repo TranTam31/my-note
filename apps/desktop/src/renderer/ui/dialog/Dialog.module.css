@@ -77,7 +77,7 @@
 
 .option:hover,
 .selected {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .path {
@@ -106,7 +106,7 @@
 }
 
 .small:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .danger {

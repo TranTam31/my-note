@@ -15,6 +15,7 @@ import {
 } from '../../services/page-actions';
 import { pickPage } from '../../dialogs/page-picker/picker';
 import styles from './Sidebar.module.css';
+import { ThemeSwitch } from './ThemeSwitch';
 import { useRevision } from '../../services/workspace';
 
 const EXPANDED_KEY = 'mynote-sidebar-expanded';
@@ -278,6 +279,7 @@ export function Sidebar({ rootId, activePageId, onOpenTrash }: SidebarProps) {
         >
           🗑 Trash
         </button>
+        <ThemeSwitch />
       </div>
     </nav>
   );

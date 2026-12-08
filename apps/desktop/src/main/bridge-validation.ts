@@ -1,6 +1,6 @@
 import { applyChangesRequestSchema, MAX_ASSET_BYTES, parseWebUrl } from '@mynote/model';
 import { z } from 'zod';
-import type { BridgeResult, OperationName } from '../shared/bridge';
+import { THEME_CHOICES, type BridgeResult, type OperationName } from '../shared/bridge';
 
 const empty = z.object({}).strict();
 const id = z.uuid();
@@ -173,6 +173,8 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'recovery.discard': z.object({ pageId: id }).strict(),
   'uiState.load': z.object({ workspaceId: id }).strict(),
   'uiState.save': z.object({ workspaceId: id, session: tabSessionSchema }).strict(),
+  'theme.get': empty,
+  'theme.set': z.object({ theme: z.enum(THEME_CHOICES) }).strict(),
   'clipboard.copyBlockLink': z.object({ blockId: id }).strict(),
   'deepLinks.ready': empty,
   'dev.saveClipboardSample': z

@@ -1,13 +1,17 @@
-// Tab sessions per workspace, in `<userData>/ui-state.json` (ARCHITECTURE.md §9.2). UI state for
-// this device only: never in the workspace database, backups or exports.
+// UI state for this device in `<userData>/ui-state.json`: tab sessions per workspace ID
+// (ARCHITECTURE.md §9.2) and the theme setting under `theme` (§9.3). Never in the workspace
+// database, backups or exports.
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import type { TabSession } from '../shared/bridge';
+import { THEME_CHOICES, type TabSession, type ThemeChoice } from '../shared/bridge';
 import { tabSessionSchema } from './bridge-validation';
 
 const fileSchema = z.record(z.string(), z.unknown());
+const themeSchema = z.enum(THEME_CHOICES);
+/** Workspace IDs are UUIDs, so this key never names a workspace. */
+const THEME_KEY = 'theme';
 
 export class UiStateStore {
   constructor(private readonly file: string) {}
@@ -27,10 +31,25 @@ export class UiStateStore {
     return parsed.success ? (parsed.data as TabSession) : null;
   }
 
-  /** Replaces one workspace's session atomically (temporary file, then rename). */
+  /** Replaces one workspace's session. */
   save(workspaceId: string, session: TabSession): void {
+    this.write(workspaceId, session);
+  }
+
+  /** The theme setting; `system` when none is saved or it no longer validates. */
+  loadTheme(): ThemeChoice {
+    const parsed = themeSchema.safeParse(this.readAll()[THEME_KEY]);
+    return parsed.success ? parsed.data : 'system';
+  }
+
+  saveTheme(theme: ThemeChoice): void {
+    this.write(THEME_KEY, theme);
+  }
+
+  /** Replaces one key atomically (temporary file, then rename), keeping the others. */
+  private write(key: string, value: unknown): void {
     const all = this.readAll();
-    all[workspaceId] = session;
+    all[key] = value;
     mkdirSync(dirname(this.file), { recursive: true });
     const temporary = join(dirname(this.file), `.ui-state-${randomUUID()}.tmp`);
     writeFileSync(temporary, JSON.stringify(all), { flush: true });

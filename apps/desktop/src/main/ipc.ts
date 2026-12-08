@@ -15,6 +15,7 @@ import type { DeepLinkRouter } from './deep-links';
 import { chooseAsset, openPlayer, openWebLink, saveAssetCopy, showAssetInFolder } from './media';
 import { fetchPreview, PreviewError, type PreviewDeps } from './previews';
 import type { RecoveryStore } from './recovery';
+import { applyTheme } from './theme';
 import type { UiStateStore } from './ui-state';
 import type { UrlPolicy } from './url-policy';
 import type { WorkerHost } from './worker-host';
@@ -96,6 +97,14 @@ async function handleMain(
       case 'uiState.save': {
         const { workspaceId, session } = payload as Payload<'uiState.save'>;
         options.uiState.save(workspaceId, session);
+        return { ok: true, value: null };
+      }
+      case 'theme.get':
+        return { ok: true, value: options.uiState.loadTheme() };
+      case 'theme.set': {
+        const { theme } = payload as Payload<'theme.set'>;
+        options.uiState.saveTheme(theme);
+        applyTheme(theme);
         return { ok: true, value: null };
       }
       case 'clipboard.copyBlockLink': {

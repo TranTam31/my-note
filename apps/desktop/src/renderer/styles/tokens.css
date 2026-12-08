@@ -1,42 +1,99 @@
-/* Design tokens: colours and fonts, light and dark.
+/* Design tokens (docs/UI-REDESIGN.md, design/ui-prototype.html): colours, fonts, sizes, motion.
+   Dark values follow `prefers-color-scheme`, which the main process steers with the theme setting
+   (nativeTheme.themeSource), so there is one theme mechanism for the app, BlockNote and Mantine.
    System fonts only: nothing is fetched, and Segoe UI covers Vietnamese (BlockNote's bundled
    Inter subset does not). */
 :root {
   --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'Cascadia Code', Consolas, ui-monospace, monospace;
+
   --bg: #ffffff;
-  --bg-subtle: #f7f7f5;
+  --bg-sidebar: #f7f7f5;
+  --bg-hover: rgba(55, 53, 47, 0.06);
+  --bg-active: rgba(55, 53, 47, 0.1);
+  --bg-elevated: #ffffff;
+  --bg-subtle: #fbfbfa;
   --text: #37352f;
   --text-2: #6b6a66;
+  --text-3: #9b9a97;
   --border: rgba(55, 53, 47, 0.1);
+  --border-strong: rgba(55, 53, 47, 0.18);
+  --accent: #2383e2;
+  --accent-soft: rgba(35, 131, 226, 0.12);
+  --accent-text: #ffffff;
   --danger: #d44c47;
   --success: #448361;
-  --text-3: #a5a49f;
-  --border-strong: rgba(55, 53, 47, 0.3);
-  --hover: rgba(55, 53, 47, 0.06);
-  --sidebar-bg: #f9f9f8;
-  --accent: #2383e2;
-  --accent-soft: rgba(35, 131, 226, 0.14);
+  --shadow-pop:
+    0 0 0 1px rgba(15, 15, 15, 0.05), 0 3px 6px rgba(15, 15, 15, 0.08),
+    0 9px 24px rgba(15, 15, 15, 0.16);
+  --shadow-peek: -1px 0 0 rgba(15, 15, 15, 0.06), -12px 0 32px rgba(15, 15, 15, 0.08);
+  --scrim: rgba(15, 15, 15, 0.38);
+
+  /* Tag and option colours. */
+  --c-gray-bg: rgba(120, 119, 116, 0.16);
+  --c-gray-tx: #6b6a66;
+  --c-blue-bg: rgba(35, 131, 226, 0.14);
+  --c-blue-tx: #1f6fbf;
+  --c-green-bg: rgba(68, 131, 97, 0.16);
+  --c-green-tx: #33714f;
+  --c-amber-bg: rgba(203, 145, 47, 0.18);
+  --c-amber-tx: #8a5f12;
+  --c-red-bg: rgba(212, 76, 71, 0.14);
+  --c-red-tx: #b13a35;
+  --c-purple-bg: rgba(144, 101, 176, 0.16);
+  --c-purple-tx: #7a4f99;
+
+  /* MyNote only (not in the prototype). */
   --highlight: rgba(255, 212, 0, 0.3);
   --block-selected: rgba(35, 131, 226, 0.14);
   --notice-bg: #2f2f2f;
   --notice-text: #ffffff;
+
+  --sidebar-w: 260px;
+  --peek-w: min(560px, 46vw);
+  --radius: 6px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #191919;
-    --bg-subtle: #202020;
+    --bg-sidebar: #202020;
+    --bg-hover: rgba(255, 255, 255, 0.055);
+    --bg-active: rgba(255, 255, 255, 0.09);
+    --bg-elevated: #252525;
+    --bg-subtle: #1e1e1e;
     --text: #e6e6e4;
-    --text-2: #9b9a97;
-    --border: rgba(255, 255, 255, 0.09);
-    --text-3: #5a5a58;
-    --border-strong: rgba(255, 255, 255, 0.3);
-    --hover: rgba(255, 255, 255, 0.06);
-    --sidebar-bg: #202020;
-    --accent-soft: rgba(35, 131, 226, 0.25);
+    --text-2: #a3a29e;
+    --text-3: #6f6e6a;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.15);
+    --accent: #3b93ea;
+    --accent-soft: rgba(59, 147, 234, 0.18);
+    --shadow-pop:
+      0 0 0 1px rgba(255, 255, 255, 0.06), 0 4px 10px rgba(0, 0, 0, 0.35),
+      0 12px 32px rgba(0, 0, 0, 0.45);
+    --shadow-peek: -1px 0 0 rgba(255, 255, 255, 0.06), -14px 0 36px rgba(0, 0, 0, 0.35);
+    --scrim: rgba(0, 0, 0, 0.55);
+
+    --c-gray-bg: rgba(255, 255, 255, 0.1);
+    --c-gray-tx: #b5b4b0;
+    --c-blue-bg: rgba(59, 147, 234, 0.22);
+    --c-blue-tx: #79b8f2;
+    --c-green-bg: rgba(78, 160, 115, 0.22);
+    --c-green-tx: #7fcca0;
+    --c-amber-bg: rgba(214, 158, 58, 0.22);
+    --c-amber-tx: #e5b766;
+    --c-red-bg: rgba(226, 92, 86, 0.22);
+    --c-red-tx: #f08a84;
+    --c-purple-bg: rgba(165, 120, 200, 0.24);
+    --c-purple-tx: #c7a2e3;
+
     --highlight: rgba(255, 212, 0, 0.22);
-    --block-selected: rgba(35, 131, 226, 0.24);
+    --block-selected: rgba(59, 147, 234, 0.24);
     --notice-bg: #e6e6e4;
     --notice-text: #191919;
     color-scheme: dark;

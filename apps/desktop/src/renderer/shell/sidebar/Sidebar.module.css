@@ -3,7 +3,7 @@
   flex-direction: column;
   min-height: 0;
   border-right: 1px solid var(--border);
-  background: var(--sidebar-bg);
+  background: var(--bg-sidebar);
   font-size: 14px;
 }
 
@@ -23,7 +23,7 @@
 }
 
 .search:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
   color: var(--text);
 }
 
@@ -57,11 +57,11 @@
 }
 
 .row:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .active {
-  background: var(--hover);
+  background: var(--bg-hover);
   font-weight: 600;
 }
 
@@ -102,7 +102,7 @@
 
 .expander:hover,
 .action:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .chevron,
@@ -179,5 +179,5 @@
 }
 
 .footerButton:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
 }

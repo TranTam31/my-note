@@ -98,6 +98,27 @@ describe('tab session file (§9.2)', () => {
     expect(store.load(WS)).toBeNull();
   });
 
+  it('keeps the theme setting beside the sessions (§9.3)', () => {
+    dir = mkdtempSync(join(tmpdir(), 'mynote-test-ui-'));
+    const file = join(dir, 'ui-state.json');
+    const store = new UiStateStore(file);
+    expect(store.loadTheme()).toBe('system');
+    store.save(WS, session);
+    store.saveTheme('dark');
+    expect(store.loadTheme()).toBe('dark');
+    expect(store.load(WS)).toEqual(session);
+    store.save(WS, { ...session, peekWidth: 600 });
+    expect(store.loadTheme()).toBe('dark');
+
+    writeFileSync(file, JSON.stringify({ theme: 'sepia' }));
+    expect(store.loadTheme()).toBe('system');
+
+    expect(validateRequest('theme.set', { theme: 'light' }).ok).toBe(true);
+    expect(validateRequest('theme.set', { theme: 'sepia' }).ok).toBe(false);
+    expect(validateRequest('theme.set', { theme: 'dark', extra: 1 }).ok).toBe(false);
+    expect(validateRequest('theme.get', {}).ok).toBe(true);
+  });
+
   it('validates sessions and positions at the bridge', () => {
     expect(validateRequest('uiState.save', { workspaceId: WS, session }).ok).toBe(true);
     const tooMuch = {

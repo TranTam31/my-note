@@ -10,7 +10,7 @@
 }
 
 .pageLink:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .pageIcon {
@@ -36,7 +36,7 @@
 }
 
 .mention:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .mentionIcon {

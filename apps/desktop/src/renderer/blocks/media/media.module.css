@@ -91,7 +91,7 @@
 .fileActions button:hover,
 .refresh:hover:not(:disabled),
 .linkMenuItem:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
   color: var(--text);
 }
 
@@ -114,7 +114,7 @@
 }
 
 .cardText:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .cardTitle {
@@ -221,7 +221,7 @@
 }
 
 .webMention:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .webMentionImage {

@@ -27,6 +27,7 @@ import {
   type TabsState,
 } from './tabs/tabs';
 import { TrashDialog } from '../dialogs/trash/TrashDialog';
+import { loadTheme } from '../services/theme';
 import { setWorkspace } from '../services/workspace';
 
 type Boot =
@@ -51,6 +52,7 @@ async function firstPage(rootId: string): Promise<string> {
 
 async function boot(): Promise<Boot> {
   if (!bridge) return { state: 'no-bridge' };
+  void loadTheme();
   const info = await request('workspace.info', {});
   if (!info.ok) return { state: 'failed', error: info.error };
   const { workspaceId, rootId, missingAssets } = info.value;

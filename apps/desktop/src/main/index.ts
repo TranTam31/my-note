@@ -10,6 +10,7 @@ import { registerBridge } from './ipc';
 import { applyUserDataOverride, migrationsFolder, readSettings, workspaceDir } from './paths';
 import { RecoveryStore } from './recovery';
 import { blockedRequests, installSecurity } from './security';
+import { applyTheme } from './theme';
 import { UiStateStore } from './ui-state';
 import { createUrlPolicy } from './url-policy';
 import { createMainWindow, hiddenWindowsRequested } from './window';
@@ -119,11 +120,14 @@ function start(): void {
     workspaceDir: workspaceDir(settings),
     migrationsFolder: migrationsFolder(),
   });
+  const uiState = new UiStateStore(join(app.getPath('userData'), 'ui-state.json'));
+  // Before the window exists, so it opens in the right colours.
+  applyTheme(uiState.loadTheme());
   registerBridge({
     host,
     policy,
     recovery: new RecoveryStore(join(app.getPath('userData'), 'recovery')),
-    uiState: new UiStateStore(join(app.getPath('userData'), 'ui-state.json')),
+    uiState,
     deepLinks,
     workspaceId: openWorkspaceId,
     clipboardSamples: app.isPackaged

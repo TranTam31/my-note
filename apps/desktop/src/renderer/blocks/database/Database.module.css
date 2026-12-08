@@ -82,7 +82,7 @@
 .optionRow:hover,
 .listTitle:hover,
 .propertyName:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .tabAdd {
@@ -190,7 +190,7 @@
 }
 
 .row:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .titleCell {
