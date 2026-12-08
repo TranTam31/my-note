@@ -39,7 +39,9 @@ export function sidebarTree(page: Page): Promise<SidebarEntry[]> {
       for (let p = item.parentElement; p; p = p.parentElement) {
         if (p.getAttribute('data-testid') === 'sidebar-item') depth += 1;
       }
-      const title = item.querySelector(':scope > div [data-testid="sidebar-title"]');
+      const title = item.querySelector(
+        ':scope > [data-testid="sidebar-row"] [data-testid="sidebar-title"]',
+      );
       return { title: title?.textContent?.trim() ?? '', depth };
     }),
   );
@@ -54,7 +56,7 @@ export async function sidebarTitles(page: Page): Promise<string[]> {
 export function sidebarRow(page: Page, title: string): Locator {
   const exact = new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
   return page
-    .locator('[data-testid="sidebar-item"] > div')
+    .locator('[data-testid="sidebar-item"] > [data-testid="sidebar-row"]')
     .filter({ has: page.getByTestId('sidebar-title').filter({ hasText: exact }) })
     .first();
 }

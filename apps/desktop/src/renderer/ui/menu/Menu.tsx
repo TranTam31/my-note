@@ -39,6 +39,7 @@ export function Menu({ label, items, children, className, testId }: MenuProps) {
         aria-label={label}
         title={label}
         aria-haspopup="menu"
+        aria-expanded={open !== null}
         data-testid={testId}
         onClick={(event) => {
           const rect = event.currentTarget.getBoundingClientRect();

@@ -1,5 +1,6 @@
-// Sidebar (ARCHITECTURE.md §9.1): the root's pages and the subpages of expanded pages (pages that
-// sit directly on a page). Drag beside or inside, ⋯ menu, new page, trash.
+// Sidebar (ARCHITECTURE.md §9.1, design/ui-prototype.html): workspace header with the collapse
+// button, Search and New page, the root's pages and the subpages of expanded pages (pages that sit
+// directly on a page), then the trash and the theme switch. Drag beside or inside, ⋯ menu.
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import type { SidebarPage } from '../../../shared/bridge';
 import { call } from '../../services/bridge';
@@ -18,7 +19,9 @@ import styles from './Sidebar.module.css';
 import { ThemeSwitch } from './ThemeSwitch';
 import { useRevision } from '../../services/workspace';
 import { Icon } from '../../ui/icon/Icon';
+import { IconButton } from '../../ui/button/IconButton';
 import { Kbd } from '../../ui/button/Kbd';
+import type { SidebarState } from './useSidebar';
 
 const EXPANDED_KEY = 'mynote-sidebar-expanded';
 const DRAG_TYPE = 'application/x-mynote-page';
@@ -38,15 +41,27 @@ export interface SidebarProps {
   rootId: string;
   activePageId: string | undefined;
   onOpenTrash(): void;
+  state: SidebarState;
 }
 
-export function Sidebar({ rootId, activePageId, onOpenTrash }: SidebarProps) {
+export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarProps) {
   const revision = useRevision();
   const [expanded, setExpanded] = useState(loadExpanded);
   const [children, setChildren] = useState<Map<string, SidebarPage[]>>(new Map());
   const [renaming, setRenaming] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ id: string; zone: DropZone } | null>(null);
   const dragged = useRef<string | null>(null);
+  const [trashCount, setTrashCount] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    void call('trash.list', {})
+      .then((entries) => !cancelled && setTrashCount(entries.length))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [revision]);
 
   // Load the root's pages and those of every expanded page; reload when the store changes.
   useEffect(() => {
@@ -152,7 +167,7 @@ export function Sidebar({ rootId, activePageId, onOpenTrash }: SidebarProps) {
     if (!list) return null;
     if (list.length === 0 && depth > 0) {
       return (
-        <div className={styles.empty} style={{ paddingLeft: 12 + depth * 14 }}>
+        <div className={styles.empty} style={{ paddingLeft: 30 + depth * 14 }}>
           No pages inside
         </div>
       );
@@ -161,13 +176,23 @@ export function Sidebar({ rootId, activePageId, onOpenTrash }: SidebarProps) {
       const open = expanded.has(page.id);
       const zone = drop?.id === page.id ? drop.zone : null;
       return (
-        <div key={page.id} data-testid="sidebar-item" data-page-id={page.id}>
+        <div
+          key={page.id}
+          data-testid="sidebar-item"
+          data-page-id={page.id}
+          role="treeitem"
+          aria-expanded={open}
+          aria-selected={page.id === activePageId}
+        >
           <div
+            data-testid="sidebar-row"
             className={[
               styles.row,
               page.id === activePageId ? styles.active : '',
               zone ? styles[`drop-${zone}`] : '',
-            ].join(' ')}
+            ]
+              .filter(Boolean)
+              .join(' ')}
             style={{ paddingLeft: 4 + depth * 14 }}
             draggable={renaming !== page.id}
             onDragStart={(event) => {
@@ -195,6 +220,7 @@ export function Sidebar({ rootId, activePageId, onOpenTrash }: SidebarProps) {
               type="button"
               className={styles.expander}
               aria-label={open ? 'Collapse' : 'Expand'}
+              tabIndex={-1}
               data-testid="sidebar-expand"
               onClick={() => toggle(page.id)}
             >
@@ -228,69 +254,119 @@ export function Sidebar({ rootId, activePageId, onOpenTrash }: SidebarProps) {
                 </span>
               </button>
             )}
-            <Menu
-              label="Page actions"
-              testId="sidebar-menu"
-              className={styles.action}
-              items={() => menuFor(page)}
-            >
-              <Icon name="dots" size={14} />
-            </Menu>
-            <button
-              type="button"
-              className={styles.action}
-              aria-label="Add a page inside"
-              title="Add a page inside"
-              onClick={() => void newPage(page.id)}
-            >
-              <Icon name="plus" size={14} />
-            </button>
+            <span className={styles.actions}>
+              <Menu
+                label="Page actions"
+                testId="sidebar-menu"
+                className={styles.action}
+                items={() => menuFor(page)}
+              >
+                <Icon name="dots" size={14} />
+              </Menu>
+              <button
+                type="button"
+                className={styles.action}
+                aria-label="Add a page inside"
+                title="Add a page inside"
+                onClick={() => void newPage(page.id)}
+              >
+                <Icon name="plus" size={14} />
+              </button>
+            </span>
           </div>
-          {open && renderList(page.id, depth + 1)}
+          {open && children.has(page.id) && (
+            <div className={styles.children} role="group">
+              <div>{renderList(page.id, depth + 1)}</div>
+            </div>
+          )}
         </div>
       );
     });
   };
 
+  const closed = !state.open;
   return (
-    <nav className={styles.sidebar} data-testid="sidebar" aria-label="Pages">
-      <button
-        type="button"
-        className={styles.search}
-        data-testid="open-search"
-        title="Search (Ctrl+P)"
-        onClick={() => openSearch()}
-      >
-        <span className={styles.label}>
-          <Icon name="search" />
-          Search
-        </span>
-        <Kbd>Ctrl P</Kbd>
-      </button>
-      <div className={styles.heading}>Pages</div>
-      <div className={styles.tree}>{renderList(rootId, 0)}</div>
-      <div className={styles.footer}>
-        <button
-          type="button"
-          className={styles.footerButton}
-          data-testid="new-page"
-          onClick={() => void newPage(rootId)}
-        >
-          <Icon name="plus" />
-          New page
-        </button>
-        <button
-          type="button"
-          className={styles.footerButton}
-          data-testid="open-trash"
-          onClick={onOpenTrash}
-        >
-          <Icon name="trash" />
-          Trash
-        </button>
-        <ThemeSwitch />
+    <aside
+      className={styles.sidebar}
+      data-testid="sidebar"
+      data-state={state.open ? 'open' : state.floating ? 'floating' : 'closed'}
+      aria-label="Sidebar"
+      inert={closed && !state.floating}
+      onMouseEnter={closed ? state.enter : undefined}
+      onMouseLeave={closed ? state.leave : undefined}
+    >
+      <div className={styles.inner}>
+        <div className={styles.head}>
+          {/* The workspace menu (switch, settings) arrives with P8. */}
+          <div className={styles.workspace}>
+            <span className={styles.avatar} aria-hidden="true">
+              M
+            </span>
+            <span className={styles.workspaceName}>MyNote</span>
+          </div>
+          <IconButton
+            icon="dchev-left"
+            label={closed ? 'Keep sidebar open' : 'Close sidebar'}
+            title={closed ? 'Keep sidebar open (Ctrl+\\)' : 'Close sidebar (Ctrl+\\)'}
+            className={closed ? styles.pin : undefined}
+            data-testid="sidebar-toggle"
+            onClick={state.toggle}
+          />
+        </div>
+        <div className={styles.nav}>
+          <button
+            type="button"
+            className={styles.item}
+            data-testid="open-search"
+            title="Search (Ctrl+K)"
+            onClick={() => openSearch()}
+          >
+            <Icon name="search" />
+            Search
+            <Kbd>Ctrl K</Kbd>
+          </button>
+          <button
+            type="button"
+            className={styles.item}
+            data-testid="new-page"
+            onClick={() => void newPage(rootId)}
+          >
+            <Icon name="plus" />
+            New page
+          </button>
+        </div>
+        <div className={styles.label}>
+          Pages
+          <IconButton
+            icon="plus"
+            label="Add a page"
+            size="small"
+            className={styles.labelAction}
+            onClick={() => void newPage(rootId)}
+          />
+        </div>
+        <div className={styles.tree} role="tree" aria-label="Pages">
+          {renderList(rootId, 0)}
+        </div>
+        <div className={styles.foot}>
+          <button
+            type="button"
+            className={styles.item}
+            data-testid="open-trash"
+            onClick={onOpenTrash}
+          >
+            <Icon name="trash" />
+            Trash
+            {trashCount > 0 && (
+              <span className={styles.count} data-testid="trash-count">
+                {trashCount}
+              </span>
+            )}
+          </button>
+          <ThemeSwitch />
+        </div>
       </div>
-    </nav>
+    </aside>
   );
 }
 

@@ -17,8 +17,10 @@ import { setPendingReveal } from '../page/reveal';
 import { Notices } from './notices/Notices';
 import { SidePeek } from './peek/SidePeek';
 import { Sidebar } from './sidebar/Sidebar';
+import { useSidebar } from './sidebar/useSidebar';
 import { TabStrip } from './tabs/TabStrip';
 import { ViewBar } from './view/ViewBar';
+import { IconButton } from '../ui/button/IconButton';
 import {
   activeTab,
   initialTabs,
@@ -150,6 +152,8 @@ function Workbench({
   const [tabs, dispatch] = useReducer(tabsReducer, initial);
   const [recoveries, setRecoveries] = useState(initialRecoveries);
   const [trashOpen, setTrashOpen] = useState(false);
+  const sidebar = useSidebar();
+  const toggleSidebar = sidebar.toggle;
   const session = tabs.session;
   const tab = activeTab(session);
   const view = tab.current;
@@ -281,6 +285,8 @@ function Workbench({
         void go({ type: 'activateIndex', index: Number(event.key) - 1 });
       } else if (ctrl && !event.altKey && !event.shiftKey && event.key === '9') {
         void go({ type: 'activateLast' });
+      } else if (ctrl && !event.altKey && !event.shiftKey && event.key === '\\') {
+        toggleSidebar();
       } else if (event.altKey && !ctrl && event.key === 'ArrowLeft') {
         void go({ type: 'back' });
       } else if (event.altKey && !ctrl && event.key === 'ArrowRight') {
@@ -305,7 +311,7 @@ function Workbench({
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('mouseup', onMouse);
     };
-  }, [go, closeTab]);
+  }, [go, closeTab, toggleSidebar]);
 
   const onRecoveryHandled = useCallback(
     (pageId: string) => setRecoveries((list) => list.filter((r) => r.pageId !== pageId)),
@@ -321,10 +327,35 @@ function Workbench({
   const peekGone = useCallback(() => dispatch({ type: 'closePeek' }), []);
 
   return (
-    <div className={styles.shell} style={{ gridTemplateColumns: '248px 1fr' }}>
-      <Sidebar rootId={rootId} activePageId={view.main} onOpenTrash={() => setTrashOpen(true)} />
+    <div className={styles.shell} data-sidebar={sidebar.open ? 'open' : 'closed'}>
+      <Sidebar
+        rootId={rootId}
+        activePageId={view.main}
+        onOpenTrash={() => setTrashOpen(true)}
+        state={sidebar}
+      />
+      {!sidebar.open && (
+        <div
+          className={styles.hotzone}
+          aria-hidden="true"
+          onMouseEnter={sidebar.enter}
+          onMouseLeave={sidebar.leave}
+        />
+      )}
       <div className={styles.work}>
         <div className={styles.tabRow}>
+          {!sidebar.open && (
+            <IconButton
+              icon="sidebar"
+              label="Open sidebar"
+              title="Open sidebar (Ctrl+\)"
+              className={styles.openSidebar}
+              data-testid="sidebar-open"
+              onClick={sidebar.toggle}
+              onMouseEnter={sidebar.enter}
+              onMouseLeave={sidebar.leave}
+            />
+          )}
           <TabStrip
             tabs={session.tabs}
             activeTabId={session.activeTabId}

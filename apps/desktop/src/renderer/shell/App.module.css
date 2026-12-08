@@ -1,14 +1,54 @@
 .shell {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
   /* One row, exactly the window height: the views scroll, not the shell. */
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
   overflow: hidden;
+  transition: grid-template-columns 280ms var(--ease);
+}
+
+.shell[data-sidebar='closed'] {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+
+/* Closed sidebar: the left edge shows it floating (shell/sidebar/useSidebar.ts). */
+.hotzone {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 19;
+  width: 10px;
+}
+
+.openSidebar {
+  flex: none;
+  align-self: flex-end;
+  margin: 0 0 7px 8px;
+  animation: fadeIn 200ms;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell {
+    transition: none;
+  }
+
+  .openSidebar {
+    animation: none;
+  }
 }
 
 .work {
   display: grid;
+  /* Explicit: the floating sidebar leaves the grid, and the work area must not move into its column. */
+  grid-column: 2;
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
