@@ -21,6 +21,7 @@ import {
 import { useState } from 'react';
 import styles from './Database.module.css';
 import { TextInput } from './ValueEditor';
+import { Icon } from '../../ui/icon/Icon';
 
 const GROUP_NAMES: Record<StatusGroup, string> = {
   todo: 'To-do',
@@ -139,7 +140,7 @@ export function PropertyMenu({ db, viewId, propertyId, save, onClose }: Property
                 data-testid="option-delete"
                 onClick={() => save(deleteOption(db, propertyId, option.id))}
               >
-                ×
+                <Icon name="x" size={12} />
               </button>
             </div>
           ))}

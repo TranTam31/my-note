@@ -51,7 +51,9 @@
 }
 
 .close {
+  display: grid;
   flex: none;
+  place-items: center;
   width: 20px;
   height: 20px;
   padding: 0;
@@ -68,7 +70,9 @@
 }
 
 .newTab {
+  display: grid;
   flex: none;
+  place-items: center;
   align-self: center;
   width: 28px;
   height: 28px;
@@ -76,8 +80,6 @@
   border-radius: 4px;
   background: none;
   color: var(--text-2);
-  font: inherit;
-  font-size: 18px;
   cursor: pointer;
 }
 

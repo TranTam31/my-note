@@ -24,6 +24,7 @@ import styles from './Database.module.css';
 import { anchorBelow, Popover, type Anchor } from '../../ui/popover/Popover';
 import { PropertyMenu } from './PropertyMenu';
 import { TextInput } from './ValueEditor';
+import { Icon } from '../../ui/icon/Icon';
 
 const OPERATOR_NAMES: Record<FilterOperator, string> = {
   contains: 'contains',
@@ -280,7 +281,7 @@ function Filters({ db, view, save }: PanelProps) {
               data-testid="filter-remove"
               onClick={() => setFilters(view.filters.filter((f) => f.id !== filter.id))}
             >
-              ×
+              <Icon name="x" size={12} />
             </button>
           </div>
         );
@@ -344,7 +345,7 @@ function Sorts({ db, view, save }: PanelProps) {
             data-testid="sort-remove"
             onClick={() => setSorts(view.sorts.filter((_, i) => i !== index))}
           >
-            ×
+            <Icon name="x" size={12} />
           </button>
         </div>
       ))}
@@ -401,7 +402,7 @@ function Properties({ db, view, save }: PanelProps) {
     return (
       <div>
         <button type="button" className={styles.textButton} onClick={() => setEditing(null)}>
-          ← Properties
+          <Icon name="back" size={14} /> Properties
         </button>
         <PropertyMenu
           db={db}

@@ -27,23 +27,6 @@
 
 .navButton {
   align-self: center;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--text-2);
-  font: inherit;
-  cursor: pointer;
-}
-
-.navButton:hover:not(:disabled) {
-  background: var(--bg-hover);
-}
-
-.navButton:disabled {
-  opacity: 0.35;
-  cursor: default;
 }
 
 .views {

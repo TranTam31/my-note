@@ -17,6 +17,8 @@ import { pickPage } from '../../dialogs/page-picker/picker';
 import styles from './Sidebar.module.css';
 import { ThemeSwitch } from './ThemeSwitch';
 import { useRevision } from '../../services/workspace';
+import { Icon } from '../../ui/icon/Icon';
+import { Kbd } from '../../ui/button/Kbd';
 
 const EXPANDED_KEY = 'mynote-sidebar-expanded';
 const DRAG_TYPE = 'application/x-mynote-page';
@@ -196,7 +198,9 @@ export function Sidebar({ rootId, activePageId, onOpenTrash }: SidebarProps) {
               data-testid="sidebar-expand"
               onClick={() => toggle(page.id)}
             >
-              <span className={open ? styles.chevronOpen : styles.chevron}>▸</span>
+              <span className={open ? styles.chevronOpen : styles.chevron}>
+                <Icon name="chev" size={12} />
+              </span>
             </button>
             {renaming === page.id ? (
               <RenameInput
@@ -230,7 +234,7 @@ export function Sidebar({ rootId, activePageId, onOpenTrash }: SidebarProps) {
               className={styles.action}
               items={() => menuFor(page)}
             >
-              ⋯
+              <Icon name="dots" size={14} />
             </Menu>
             <button
               type="button"
@@ -239,7 +243,7 @@ export function Sidebar({ rootId, activePageId, onOpenTrash }: SidebarProps) {
               title="Add a page inside"
               onClick={() => void newPage(page.id)}
             >
-              +
+              <Icon name="plus" size={14} />
             </button>
           </div>
           {open && renderList(page.id, depth + 1)}
@@ -257,8 +261,11 @@ export function Sidebar({ rootId, activePageId, onOpenTrash }: SidebarProps) {
         title="Search (Ctrl+P)"
         onClick={() => openSearch()}
       >
-        <span>🔍 Search</span>
-        <kbd className={styles.shortcut}>Ctrl+P</kbd>
+        <span className={styles.label}>
+          <Icon name="search" />
+          Search
+        </span>
+        <Kbd>Ctrl P</Kbd>
       </button>
       <div className={styles.heading}>Pages</div>
       <div className={styles.tree}>{renderList(rootId, 0)}</div>
@@ -269,7 +276,8 @@ export function Sidebar({ rootId, activePageId, onOpenTrash }: SidebarProps) {
           data-testid="new-page"
           onClick={() => void newPage(rootId)}
         >
-          + New page
+          <Icon name="plus" />
+          New page
         </button>
         <button
           type="button"
@@ -277,7 +285,8 @@ export function Sidebar({ rootId, activePageId, onOpenTrash }: SidebarProps) {
           data-testid="open-trash"
           onClick={onOpenTrash}
         >
-          🗑 Trash
+          <Icon name="trash" />
+          Trash
         </button>
         <ThemeSwitch />
       </div>

@@ -1,7 +1,132 @@
 // The prototype's icons (design/ui-prototype.html), drawn on a 16×16 grid in `currentColor`.
+// Generated from the prototype's <symbol> elements; keep the two in step.
 import type { ReactNode } from 'react';
 
 export const ICONS = {
+  chev: (
+    <>
+      <path
+        d="M6 4l4 4-4 4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  'chev-down': (
+    <>
+      <path
+        d="M4 6l4 4 4-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </>
+  ),
+  plus: (
+    <>
+      <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </>
+  ),
+  dots: (
+    <>
+      <circle cx="3.5" cy="8" r="1.3" fill="currentColor" />
+      <circle cx="8" cy="8" r="1.3" fill="currentColor" />
+      <circle cx="12.5" cy="8" r="1.3" fill="currentColor" />
+    </>
+  ),
+  sidebar: (
+    <>
+      <rect
+        x="2"
+        y="3"
+        width="12"
+        height="10"
+        rx="2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path d="M6.5 3v10" stroke="currentColor" strokeWidth="1.4" />
+    </>
+  ),
+  'dchev-left': (
+    <>
+      <path
+        d="M8 4L4 8l4 4M12 4L8 8l4 4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  trash: (
+    <>
+      <path
+        d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  restore: (
+    <>
+      <path
+        d="M3.5 7.5a4.5 4.5 0 1 1 1.3 3.2M3.5 4v3.5H7"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  import: (
+    <>
+      <path
+        d="M8 2.5v7M5 7l3 3 3-3M3 11.5V13h10v-1.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  shield: (
+    <>
+      <path
+        d="M8 2l5 2v4c0 3-2.2 5.2-5 6-2.8-.8-5-3-5-6V4l5-2z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M5.8 8l1.6 1.6L10.4 6.6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
   sun: (
     <>
       <circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" strokeWidth="1.4" />
@@ -14,13 +139,15 @@ export const ICONS = {
     </>
   ),
   moon: (
-    <path
-      d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinejoin="round"
-    />
+    <>
+      <path
+        d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+    </>
   ),
   monitor: (
     <>
@@ -35,6 +162,361 @@ export const ICONS = {
         strokeWidth="1.4"
       />
       <path d="M6 14h4M8 11v3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </>
+  ),
+  peek: (
+    <>
+      <rect
+        x="2"
+        y="3"
+        width="12"
+        height="10"
+        rx="2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path d="M9.5 3v10" stroke="currentColor" strokeWidth="1.4" />
+    </>
+  ),
+  expand: (
+    <>
+      <path
+        d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  back: (
+    <>
+      <path
+        d="M13 8H3.5M7.5 4L3.5 8l4 4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  fwd: (
+    <>
+      <path
+        d="M3 8h9.5M8.5 4l4 4-4 4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  tab: (
+    <>
+      <path
+        d="M2 13V5.5A1.5 1.5 0 0 1 3.5 4h4A1.5 1.5 0 0 1 9 5.5V7h3.5A1.5 1.5 0 0 1 14 8.5V13"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path d="M1 13h14" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </>
+  ),
+  x: (
+    <>
+      <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </>
+  ),
+  link: (
+    <>
+      <path
+        d="M7 9a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.8.8M9 7a3 3 0 0 0-4.2 0l-2 2A3 3 0 0 0 7 13.2l.8-.8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </>
+  ),
+  copy: (
+    <>
+      <rect
+        x="5.5"
+        y="5.5"
+        width="8"
+        height="8"
+        rx="1.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+    </>
+  ),
+  move: (
+    <>
+      <path
+        d="M2.5 8h10M9.5 5l3 3-3 3"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  edit: (
+    <>
+      <path
+        d="M10.5 2.8l2.7 2.7L6 12.7 3 13l.3-3 7.2-7.2z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  table: (
+    <>
+      <rect
+        x="2"
+        y="3"
+        width="12"
+        height="10"
+        rx="1.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path d="M2 6.5h12M6.5 6.5V13" stroke="currentColor" strokeWidth="1.4" />
+    </>
+  ),
+  list: (
+    <>
+      <path
+        d="M5.5 4h8M5.5 8h8M5.5 12h8"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      <circle cx="2.8" cy="4" r="0.9" fill="currentColor" />
+      <circle cx="2.8" cy="8" r="0.9" fill="currentColor" />
+      <circle cx="2.8" cy="12" r="0.9" fill="currentColor" />
+    </>
+  ),
+  filter: (
+    <>
+      <path
+        d="M2.5 4h11M4.5 8h7M6.5 12h3"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </>
+  ),
+  sort: (
+    <>
+      <path
+        d="M5 3v10M2.5 10.5L5 13l2.5-2.5M11 13V3M8.5 5.5L11 3l2.5 2.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  group: (
+    <>
+      <rect
+        x="2"
+        y="2.5"
+        width="12"
+        height="4"
+        rx="1"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <rect
+        x="2"
+        y="9.5"
+        width="12"
+        height="4"
+        rx="1"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+    </>
+  ),
+  text: (
+    <>
+      <path
+        d="M3 4h10M3 8h10M3 12h6"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </>
+  ),
+  status: (
+    <>
+      <circle
+        cx="8"
+        cy="8"
+        r="5.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeDasharray="3 2"
+      />
+      <circle cx="8" cy="8" r="2" fill="currentColor" />
+    </>
+  ),
+  tags: (
+    <>
+      <path
+        d="M2.5 2.5h5l6 6-5 5-6-6v-5z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <circle cx="5.5" cy="5.5" r="1" fill="currentColor" />
+    </>
+  ),
+  cal: (
+    <>
+      <rect
+        x="2.5"
+        y="3.5"
+        width="11"
+        height="10"
+        rx="1.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M2.5 6.5h11M5.5 2v3M10.5 2v3"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </>
+  ),
+  checkbox: (
+    <>
+      <rect
+        x="2.5"
+        y="2.5"
+        width="11"
+        height="11"
+        rx="2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M5.5 8l1.8 1.8 3.4-3.6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  tick: (
+    <>
+      <path
+        d="M3.5 8.5l3 3 6-7"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  clock: (
+    <>
+      <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <path
+        d="M8 5v3l2 1.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </>
+  ),
+  grip: (
+    <>
+      <circle cx="6" cy="4" r="1.1" fill="currentColor" />
+      <circle cx="10" cy="4" r="1.1" fill="currentColor" />
+      <circle cx="6" cy="8" r="1.1" fill="currentColor" />
+      <circle cx="10" cy="8" r="1.1" fill="currentColor" />
+      <circle cx="6" cy="12" r="1.1" fill="currentColor" />
+      <circle cx="10" cy="12" r="1.1" fill="currentColor" />
+    </>
+  ),
+  db: (
+    <>
+      <ellipse cx="8" cy="4" rx="5" ry="2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <path
+        d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+    </>
+  ),
+  'arrow-in': (
+    <>
+      <path
+        d="M5 11l6-6M6 5h5v5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  enter: (
+    <>
+      <path
+        d="M13 3.5v4a2 2 0 0 1-2 2H4M6.5 7L4 9.5 6.5 12"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  updown: (
+    <>
+      <path
+        d="M5 6l3-3 3 3M5 10l3 3 3-3"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </>
   ),
 } satisfies Record<string, ReactNode>;

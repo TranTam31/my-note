@@ -69,6 +69,7 @@ import { removeStatus, reportRetry, reportStatus } from './saving/save-status';
 import { BlockSelectionController } from './selection/selection-controller';
 import styles from './PageEditor.module.css';
 import { isToggle, schema, type MyNoteEditor } from './schema';
+import { Icon } from '../ui/icon/Icon';
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 const subscribe = (onChange: () => void) => {
@@ -876,7 +877,7 @@ export function PageEditor({
         subtext: 'A database of pages shown as a table (not a simple table)',
         aliases: ['table view', 'database', 'db', 'inline database'],
         group: 'Database',
-        icon: <span aria-hidden="true">▦</span>,
+        icon: <Icon name="table" size={18} />,
         onItemClick: () => void commands()?.createDatabase('table'),
       },
       {
@@ -884,7 +885,7 @@ export function PageEditor({
         subtext: 'A database of pages shown as a list',
         aliases: ['list view', 'database', 'db'],
         group: 'Database',
-        icon: <span aria-hidden="true">☰</span>,
+        icon: <Icon name="list" size={18} />,
         onItemClick: () => void commands()?.createDatabase('list'),
       },
       {

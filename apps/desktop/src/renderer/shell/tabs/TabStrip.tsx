@@ -5,6 +5,7 @@ import type { Tab } from '../../../shared/bridge';
 import { MenuPopup, type MenuItem } from '../../ui/menu/Menu';
 import styles from './TabStrip.module.css';
 import { displayTitle, useTarget } from '../../services/targets';
+import { Icon } from '../../ui/icon/Icon';
 
 export interface TabStripProps {
   tabs: Tab[];
@@ -50,7 +51,7 @@ export function TabStrip(props: TabStripProps) {
         data-testid="new-tab"
         onClick={props.onNewTab}
       >
-        +
+        <Icon name="plus" />
       </button>
       {menu && <MenuPopup at={menu} items={items(menu.tabId)} onClose={() => setMenu(null)} />}
     </div>
@@ -121,7 +122,7 @@ function TabButton({
           onClose();
         }}
       >
-        ×
+        <Icon name="x" size={12} />
       </button>
     </div>
   );

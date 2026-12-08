@@ -48,7 +48,8 @@
   --highlight: rgba(255, 212, 0, 0.3);
   --block-selected: rgba(35, 131, 226, 0.14);
   --notice-bg: #2f2f2f;
-  --notice-text: #ffffff;
+  --notice-text: #f1f1ef;
+  --notice-action: #8ec5ff;
 
   --sidebar-w: 260px;
   --peek-w: min(560px, 46vw);
@@ -94,8 +95,8 @@
 
     --highlight: rgba(255, 212, 0, 0.22);
     --block-selected: rgba(59, 147, 234, 0.24);
-    --notice-bg: #e6e6e4;
-    --notice-text: #191919;
+    --notice-bg: #3a3a3a;
+    --notice-text: #f1f1ef;
     color-scheme: dark;
   }
 }

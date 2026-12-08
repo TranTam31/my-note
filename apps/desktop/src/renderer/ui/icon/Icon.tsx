@@ -9,7 +9,7 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
       viewBox="0 0 16 16"
       aria-hidden="true"
       focusable="false"
-      style={{ display: 'block', flex: 'none' }}
+      style={{ display: 'inline-block', flex: 'none', verticalAlign: 'middle' }}
     >
       {ICONS[name]}
     </svg>

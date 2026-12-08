@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import type { PageListEntry, SearchHit } from '../../../shared/bridge';
 import { call } from '../../services/bridge';
 import { howFromEvent, nav, type OpenHow } from '../../services/navigation';
+import { Dialog } from '../../ui/dialog/Dialog';
 import styles from '../../ui/dialog/Dialog.module.css';
 import { closeSearch, useSearchRequest, type SearchRequest } from './search';
 import own from './SearchDialog.module.css';
@@ -12,7 +13,7 @@ import own from './SearchDialog.module.css';
 export function SearchDialog() {
   const request = useSearchRequest();
   if (!request) return null;
-  return <Dialog key={request.serial} request={request} />;
+  return <SearchPanel key={request.serial} request={request} />;
 }
 
 /** One row of the list: a search result, or a page while nothing is typed. */
@@ -72,7 +73,7 @@ function Highlighted({ text, ranges }: { text: string; ranges: [number, number][
   return <>{parts}</>;
 }
 
-function Dialog({ request }: { request: SearchRequest }) {
+function SearchPanel({ request }: { request: SearchRequest }) {
   const [query, setQuery] = useState('');
   const [pages, setPages] = useState<PageListEntry[] | null>(null);
   const [hits, setHits] = useState<{ query: string; hits: SearchHit[] } | null>(null);
@@ -80,7 +81,6 @@ function Dialog({ request }: { request: SearchRequest }) {
   const listRef = useRef<HTMLUListElement>(null);
   const latest = useRef(0);
   // Focus goes back where it was when the dialog closes without opening anything.
-  const [previousFocus] = useState(() => document.activeElement as HTMLElement | null);
 
   useEffect(() => {
     void call('pages.all', {})
@@ -115,11 +115,6 @@ function Dialog({ request }: { request: SearchRequest }) {
       ?.scrollIntoView({ block: 'nearest' });
   }, [selected]);
 
-  const close = () => {
-    closeSearch();
-    previousFocus?.focus({ preventScroll: true });
-  };
-
   const choose = (item: Item | undefined, how: OpenHow) => {
     if (!item) return;
     closeSearch();
@@ -147,81 +142,71 @@ function Dialog({ request }: { request: SearchRequest }) {
           ? 'peek'
           : 'replace';
       choose(items[selected], how);
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      close();
     }
   };
 
   const title = request.newTab ? 'Open in new tab' : 'Search';
   return (
-    <div
-      className={styles.backdrop}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) close();
-      }}
-    >
-      <div className={styles.dialog} role="dialog" aria-label={title} data-testid="search-dialog">
-        <div className={styles.heading}>{title}</div>
-        <input
-          className={styles.input}
-          autoFocus
-          placeholder="Search pages and text"
-          aria-label="Search"
-          value={query}
-          data-testid="search-input"
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setSelected(0);
-          }}
-          onKeyDown={onKeyDown}
-        />
-        <ul
-          className={`${styles.list} ${stale ? own.stale : ''}`}
-          ref={listRef}
-          data-testid="search-results"
-          data-query={typed ? (hits?.query ?? '') : ''}
-        >
-          {loading && <li className={styles.empty}>Searching…</li>}
-          {!loading && items.length === 0 && (
-            <li className={styles.empty}>{typed ? 'No results' : 'No pages'}</li>
-          )}
-          {!typed && items.length > 0 && <li className={own.group}>Pages</li>}
-          {items.map((item, index) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                data-index={index}
-                data-testid="search-result"
-                data-kind={item.isPage ? 'page' : 'block'}
-                data-block-id={item.id}
-                className={`${styles.option} ${index === selected ? styles.selected : ''}`}
-                onMouseEnter={() => setSelected(index)}
-                onClick={(event) => choose(item, howFromEvent(event))}
-                onAuxClick={(event) => {
-                  if (event.button === 1) choose(item, 'newTab');
-                }}
-              >
-                <span className={item.isPage ? own.title : own.snippet}>
-                  {item.isPage && <span aria-hidden="true">{item.icon ?? '📄'} </span>}
-                  {item.text === '' ? (
-                    'Untitled'
-                  ) : (
-                    <Highlighted text={item.text} ranges={item.ranges} />
-                  )}
-                </span>
-                {item.where && <span className={styles.path}>{item.where}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className={own.hints}>
-          <span>↑↓ to choose</span>
-          <span>Enter to open</span>
-          {!request.newTab && <span>Ctrl+Enter in a new tab</span>}
-          {!request.newTab && <span>Shift+Enter in the side peek</span>}
-        </div>
+    <Dialog label={title} onClose={closeSearch} testId="search-dialog">
+      <div className={styles.caption}>{title}</div>
+      <input
+        className={styles.input}
+        autoFocus
+        placeholder="Search pages and text"
+        aria-label="Search"
+        value={query}
+        data-testid="search-input"
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setSelected(0);
+        }}
+        onKeyDown={onKeyDown}
+      />
+      <ul
+        className={`${styles.list} ${stale ? own.stale : ''}`}
+        ref={listRef}
+        data-testid="search-results"
+        data-query={typed ? (hits?.query ?? '') : ''}
+      >
+        {loading && <li className={styles.empty}>Searching…</li>}
+        {!loading && items.length === 0 && (
+          <li className={styles.empty}>{typed ? 'No results' : 'No pages'}</li>
+        )}
+        {!typed && items.length > 0 && <li className={own.group}>Pages</li>}
+        {items.map((item, index) => (
+          <li key={item.id}>
+            <button
+              type="button"
+              data-index={index}
+              data-testid="search-result"
+              data-kind={item.isPage ? 'page' : 'block'}
+              data-block-id={item.id}
+              className={`${styles.option} ${index === selected ? styles.selected : ''}`}
+              onMouseEnter={() => setSelected(index)}
+              onClick={(event) => choose(item, howFromEvent(event))}
+              onAuxClick={(event) => {
+                if (event.button === 1) choose(item, 'newTab');
+              }}
+            >
+              <span className={item.isPage ? own.title : own.snippet}>
+                {item.isPage && <span aria-hidden="true">{item.icon ?? '📄'} </span>}
+                {item.text === '' ? (
+                  'Untitled'
+                ) : (
+                  <Highlighted text={item.text} ranges={item.ranges} />
+                )}
+              </span>
+              {item.where && <span className={styles.path}>{item.where}</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className={own.hints}>
+        <span>↑↓ to choose</span>
+        <span>Enter to open</span>
+        {!request.newTab && <span>Ctrl+Enter in a new tab</span>}
+        {!request.newTab && <span>Shift+Enter in the side peek</span>}
       </div>
-    </div>
+    </Dialog>
   );
 }

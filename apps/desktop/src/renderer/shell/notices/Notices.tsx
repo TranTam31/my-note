@@ -1,5 +1,6 @@
 // Short notices at the bottom of the window (services/notices.ts), with an optional action.
 import { dismiss, useNotices } from '../../services/notices';
+import { Icon } from '../../ui/icon/Icon';
 import styles from './Notices.module.css';
 
 export function Notices() {
@@ -17,6 +18,7 @@ export function Notices() {
           {notice.action && (
             <button
               type="button"
+              className={styles.action}
               data-testid="notice-action"
               onClick={() => {
                 dismiss(notice.id);
@@ -28,11 +30,12 @@ export function Notices() {
           )}
           <button
             type="button"
-            className={styles.noticeClose}
+            className={styles.close}
             aria-label="Dismiss"
+            title="Dismiss"
             onClick={() => dismiss(notice.id)}
           >
-            ×
+            <Icon name="x" size={14} />
           </button>
         </div>
       ))}

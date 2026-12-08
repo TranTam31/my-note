@@ -23,6 +23,7 @@ import { GroupLabel, sections } from './groups';
 import { anchorBelow, Popover, type Anchor } from '../../ui/popover/Popover';
 import { PropertyMenu } from './PropertyMenu';
 import { TextInput, ValueEditor } from './ValueEditor';
+import { Icon } from '../../ui/icon/Icon';
 
 type Meta = { property: DatabaseProperty };
 
@@ -96,7 +97,7 @@ export function TableLayout({ db, view, result, save, createOption, onNew, focus
             data-testid="record-menu"
             onClick={(event) => openMenu(record, anchorBelow(event.currentTarget))}
           >
-            ⋯
+            <Icon name="dots" size={14} />
           </button>
           {record.icon && <span aria-hidden="true">{record.icon}</span>}
           <TextInput

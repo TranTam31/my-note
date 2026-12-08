@@ -10,6 +10,7 @@ import type { LayoutProps } from './DatabaseView';
 import { GroupLabel, sections } from './groups';
 import { anchorBelow, type Anchor } from '../../ui/popover/Popover';
 import { ValueDisplay } from './ValueEditor';
+import { Icon } from '../../ui/icon/Icon';
 
 export function ListLayout({ db, view, result, onNew }: LayoutProps) {
   const [menu, setMenu] = useState<{ at: Anchor; items: MenuItem[] } | null>(null);
@@ -84,7 +85,7 @@ export function ListLayout({ db, view, result, onNew }: LayoutProps) {
                   })
                 }
               >
-                ⋯
+                <Icon name="dots" size={14} />
               </button>
             </div>
           ))}

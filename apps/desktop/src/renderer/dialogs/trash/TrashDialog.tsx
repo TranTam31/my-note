@@ -4,6 +4,8 @@ import type { TrashEntry } from '../../../shared/bridge';
 import { call } from '../../services/bridge';
 import { howFromEvent, nav } from '../../services/navigation';
 import { purgePages, restorePage } from '../../services/page-actions';
+import { Button } from '../../ui/button/Button';
+import { Dialog } from '../../ui/dialog/Dialog';
 import styles from '../../ui/dialog/Dialog.module.css';
 import own from './TrashDialog.module.css';
 import { useRevision } from '../../services/workspace';
@@ -25,114 +27,86 @@ export function TrashDialog({ onClose }: { onClose(): void }) {
     };
   }, [revision]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   return (
-    <div
-      className={styles.backdrop}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div className={styles.dialog} role="dialog" aria-label="Trash" data-testid="trash">
-        <div className={styles.heading}>
-          Trash
-          <button type="button" className={styles.close} aria-label="Close" onClick={onClose}>
-            ×
-          </button>
-        </div>
-        <ul className={styles.list}>
-          {entries === null && <li className={styles.empty}>Loading…</li>}
-          {entries?.length === 0 && <li className={styles.empty}>The trash is empty.</li>}
-          {entries?.map((entry) => (
-            <li
-              key={entry.id}
-              className={own.trashRow}
-              data-testid="trash-item"
-              data-page-id={entry.id}
+    <Dialog label="Trash" heading onClose={onClose} testId="trash">
+      <ul className={styles.list}>
+        {entries === null && <li className={styles.empty}>Loading…</li>}
+        {entries?.length === 0 && <li className={styles.empty}>The trash is empty.</li>}
+        {entries?.map((entry) => (
+          <li
+            key={entry.id}
+            className={own.trashRow}
+            data-testid="trash-item"
+            data-page-id={entry.id}
+          >
+            <button
+              type="button"
+              className={styles.option}
+              onClick={(event) => {
+                nav.openPage(entry.id, howFromEvent(event));
+                onClose();
+              }}
             >
-              <button
-                type="button"
-                className={styles.option}
-                onClick={(event) => {
-                  nav.openPage(entry.id, howFromEvent(event));
-                  onClose();
-                }}
-              >
-                <span>
-                  {entry.icon ?? '📄'} {entry.title || 'Untitled'}
-                </span>
-                <span className={styles.path}>
-                  {entry.parentTitle !== null ? `In ${entry.parentTitle || 'Untitled'} · ` : ''}
-                  {new Date(entry.deletedAt).toLocaleString()}
-                </span>
-              </button>
-              <button
-                type="button"
-                className={styles.small}
-                data-testid="trash-restore"
-                onClick={() => void restorePage(entry.id)}
-              >
-                Restore
-              </button>
-              {confirming === entry.id ? (
-                <button
-                  type="button"
-                  className={`${styles.small} ${styles.danger}`}
-                  data-testid="trash-purge-confirm"
-                  onClick={() => {
-                    setConfirming(null);
-                    void purgePages([entry.id]);
-                  }}
-                >
-                  Delete for good?
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className={styles.small}
-                  data-testid="trash-purge"
-                  onClick={() => setConfirming(entry.id)}
-                >
-                  Delete
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-        {entries && entries.length > 0 && (
-          <div className={styles.footer}>
-            {confirming === '*' ? (
-              <button
-                type="button"
-                className={`${styles.small} ${styles.danger}`}
-                data-testid="trash-empty-confirm"
+              <span>
+                {entry.icon ?? '📄'} {entry.title || 'Untitled'}
+              </span>
+              <span className={styles.path}>
+                {entry.parentTitle !== null ? `In ${entry.parentTitle || 'Untitled'} · ` : ''}
+                {new Date(entry.deletedAt).toLocaleString()}
+              </span>
+            </button>
+            <Button
+              size="small"
+              data-testid="trash-restore"
+              onClick={() => void restorePage(entry.id)}
+            >
+              Restore
+            </Button>
+            {confirming === entry.id ? (
+              <Button
+                size="small"
+                variant="danger"
+                data-testid="trash-purge-confirm"
                 onClick={() => {
                   setConfirming(null);
-                  void purgePages();
+                  void purgePages([entry.id]);
                 }}
               >
-                Delete every page in the trash for good?
-              </button>
+                Delete for good?
+              </Button>
             ) : (
-              <button
-                type="button"
-                className={styles.small}
-                data-testid="trash-empty"
-                onClick={() => setConfirming('*')}
+              <Button
+                size="small"
+                data-testid="trash-purge"
+                onClick={() => setConfirming(entry.id)}
               >
-                Empty trash
-              </button>
+                Delete
+              </Button>
             )}
-          </div>
-        )}
-      </div>
-    </div>
+          </li>
+        ))}
+      </ul>
+      {entries && entries.length > 0 && (
+        <div className={styles.footer}>
+          {confirming === '*' ? (
+            <Button
+              size="small"
+              variant="danger"
+              data-testid="trash-empty-confirm"
+              onClick={() => {
+                setConfirming(null);
+                void purgePages();
+              }}
+            >
+              Delete every page in the trash for good?
+            </Button>
+          ) : (
+            <Button size="small" data-testid="trash-empty" onClick={() => setConfirming('*')}>
+              Empty trash
+            </Button>
+          )}
+        </div>
+      )}
+    </Dialog>
   );
 }

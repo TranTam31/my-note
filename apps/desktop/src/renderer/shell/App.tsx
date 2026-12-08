@@ -29,6 +29,7 @@ import {
 import { TrashDialog } from '../dialogs/trash/TrashDialog';
 import { loadTheme } from '../services/theme';
 import { setWorkspace } from '../services/workspace';
+import { IconButton } from '../ui/button/IconButton';
 
 type Boot =
   | { state: 'loading' }
@@ -318,28 +319,24 @@ function Workbench({
       <Sidebar rootId={rootId} activePageId={view.main} onOpenTrash={() => setTrashOpen(true)} />
       <div className={styles.work}>
         <div className={styles.toolbar}>
-          <button
-            type="button"
-            className={styles.navButton}
-            aria-label="Back"
+          <IconButton
+            icon="back"
+            label="Back"
             title="Back (Alt+Left)"
+            className={styles.navButton}
             data-testid="history-back"
             disabled={tab.back.length === 0}
             onClick={() => void go({ type: 'back' })}
-          >
-            ←
-          </button>
-          <button
-            type="button"
-            className={styles.navButton}
-            aria-label="Forward"
+          />
+          <IconButton
+            icon="fwd"
+            label="Forward"
             title="Forward (Alt+Right)"
+            className={styles.navButton}
             data-testid="history-forward"
             disabled={tab.forward.length === 0}
             onClick={() => void go({ type: 'forward' })}
-          >
-            →
-          </button>
+          />
           <TabStrip
             tabs={session.tabs}
             activeTabId={session.activeTabId}

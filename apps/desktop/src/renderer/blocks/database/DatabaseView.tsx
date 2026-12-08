@@ -26,6 +26,7 @@ import { ListLayout } from './ListLayout';
 import { TableLayout } from './TableLayout';
 import { Toolbar } from './Toolbar';
 import { TextInput } from './ValueEditor';
+import { Icon } from '../../ui/icon/Icon';
 
 const viewKey = (databaseId: string) => `database-view-${databaseId}`;
 
@@ -209,7 +210,7 @@ export function DatabaseView({ databaseId }: { databaseId: string }) {
                 tabMenu(v, { x: event.clientX, y: event.clientY });
               }}
             >
-              <span aria-hidden="true">{v.layout === 'table' ? '▦' : '☰'}</span> {v.name}
+              <Icon name={v.layout === 'table' ? 'table' : 'list'} size={14} /> {v.name}
             </button>
           ),
         )}
