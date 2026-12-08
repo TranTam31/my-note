@@ -33,6 +33,10 @@ const rendererImports = {
       group: [...sqlite, ...electron, 'node:*', 'fs', 'path', 'child_process', 'worker_threads'],
       message: 'The renderer is sandboxed: no Node, Electron or SQLite modules.',
     },
+    {
+      group: ['@mynote/import/files'],
+      message: 'The file importers use Node; they run in the data worker, not the renderer.',
+    },
   ],
 };
 

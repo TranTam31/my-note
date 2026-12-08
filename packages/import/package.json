@@ -4,10 +4,12 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./files": "./src/files/index.ts"
   },
   "types": "./src/index.ts",
   "dependencies": {
-    "@mynote/model": "workspace:*"
+    "@mynote/model": "workspace:*",
+    "parse5": "8.1.1"
   }
 }
