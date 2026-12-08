@@ -932,6 +932,11 @@ The test fixtures in `tests/fixtures/notion/` were written by hand after these s
 
 A ZIP with `manifest.json` (format, version, counts, SHA-256 of every file), `blocks.jsonl` (every row, including trash), `assets/<sha256>` and `origins.json`. Opening it creates a **new** workspace folder with all IDs and timestamps kept, after verifying every checksum. Markdown export of a page is a convenience format, not a backup.
 
+- As built (P8.4): `manifest.json` (written last) lists every other file with its size and SHA-256, the counts and the block files in order; `meta.json`; `blocks/NNNN.jsonl` (chunks of 20,000 rows or 64 MB, so no entry nears the reader's limits); `assets.jsonl`; `imports.json` (import runs and origins); `assets/<sha256>`. Derived data (text, search text, links) and applied batches are not archived.
+- Export reads every row in one transaction after the window's edits are saved, and writes to a `.partial` file renamed when complete.
+- Opening checks the whole archive (ZIP limits, manifest, exact file list, checksums, shapes, counts, assets) before writing anything, then the store checks each block against the registry, writes the asset files (hashes checked again), inserts the rows with foreign keys deferred to commit, derives links and search text, and runs the workspace check (§6.11). A failure leaves the chosen folder as it was. The workspace ID is kept too: an archive is the same workspace.
+- **Switch to it**: the main process saves the window's edits, restarts the worker on the new folder (back on the old one if it does not open), records `workspaceDir` in `settings.json` and reloads the window.
+
 ### 11.4 Backup and restore
 
 - **Back up now**: `VACUUM INTO` a new folder while the workspace stays open (never the online backup API, which refuses an encrypted source; `VACUUM INTO` keeps the copy encrypted with the same key), copy assets verified by hash, write `backup.json` (with checksums) last.
@@ -1120,6 +1125,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-12-08: The prototype's motion (page, tab, side peek, breadcrumb, filter chips), with one reduced-motion rule for the whole renderer; the UI redesign in docs/UI-REDESIGN.md is complete (§9.3).
 - 2026-12-08: Safe ZIP reader and tolerant HTML parser in `@mynote/import/files` (worker only), with what a real Notion export looks like; per-block creation times from Notion settled as unavailable (§6.8, §11.2, §15.5).
 - 2026-12-08: Notion HTML export import: sidebar Import menu, two-pass conversion, `writeImport` in one transaction with `import_runs` and `import_origins` (migration `0005_imports`), and an import report (§6.9, §11.2).
+- 2026-12-08: Native archive: export everything, open as a new workspace after checking the whole archive, switch to it (worker restart, `settings.json`) (§11.3).
 - 2026-12-08: Markdown (files, ZIP, folder) and CSV imports; folders read without leaving them (real paths checked); CSV column dialog with date order and decimal separator (§11.2).
 
 ---
