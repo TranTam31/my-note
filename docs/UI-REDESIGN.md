@@ -1,0 +1,199 @@
+# UI redesign plan
+
+Bring the desktop app's look in line with the prototype in [design/ui-prototype.html](../design/ui-prototype.html), and give the renderer a folder structure that says what each file is for.
+
+Status: **Stage 0 done** (folders and import rules); stages 1–9 not started. When a stage starts, record it in [PLAN.md](../PLAN.md) and in the changelog of [ARCHITECTURE.md](ARCHITECTURE.md), as for any phase.
+
+## 1. Decisions
+
+| Question | Decision | Why |
+|---|---|---|
+| UI library | No Tailwind, no shadcn. Keep CSS modules and CSS variables. | The prototype is written in plain CSS with variables, so it ports to CSS modules almost rule for rule. Tailwind's global reset (preflight) fights BlockNote's and Mantine's styles. shadcn brings Tailwind and Radix as a second component system next to Mantine. |
+| Components from a library | Only where the app's own components fall short, and then Mantine's (already bundled by `@blocknote/mantine`). No Radix. | One component system besides our own, not two. |
+| Icons | Port the prototype's SVG symbols into one `Icon` component. No icon package. | No new dependency, and the icons match the design exactly. `lucide-react` (ISC) stays an option if many more icons are needed later. |
+| Theme switch (Light / Dark / System) | The main process sets `nativeTheme.themeSource` and stores the choice in `ui-state.json`. CSS keeps using `prefers-color-scheme`. | `themeSource` changes `prefers-color-scheme` in every window and the native window background together, so there is no white flash at start and no second theme mechanism in CSS. BlockNote and Mantine follow the same media query. |
+| Features the prototype shows but the app lacks | Import, Back up and the workspace menu stay hidden until P8 builds them. No buttons that do nothing. | Release quality on `main`. |
+| Prototype-only content | Not copied: sample data, the "UI prototype" banner, the placeholder editor, Alt+T / Alt+W shortcuts (the app keeps Ctrl). | |
+| Test hooks | Every `data-testid`, accessible name and `data-*` state attribute the E2E tests use stays, or moves to the new element in the same change. | The 41 E2E tests are the safety net for the redesign. |
+| Restructure first | Moving files is a separate commit with no visual or behaviour change. | A move mixed with restyling cannot be reviewed. |
+
+## 2. Folder structure
+
+### 2.1 Today
+
+`src/renderer/app/` holds 28 files of every kind side by side: the shell, dialogs, the page view, shared widgets, worker calls and module-level stores. Four dialogs borrow `PagePicker.module.css`, and `Popover` lives in `blocks/database/` although media uses it too. `src/renderer/editor/` is flat as well (19 files).
+
+### 2.2 Target
+
+```
+src/renderer/
+  main.tsx                     entry: styles, theme, <App />
+  index.html
+  styles/
+    tokens.css                 colours, fonts, radii, shadows, easing (light and dark)
+    base.css                   reset, body, focus ring, scrollbars
+    motion.css                 shared keyframes; prefers-reduced-motion
+  ui/                          presentational building blocks: React only, no bridge, no stores
+    islands.ts                 marks regions that handle their own input (database cells, popovers)
+    icon/                      Icon.tsx, icons.tsx (the prototype's symbols)            [stage 2]
+    button/                    Button.tsx, IconButton.tsx, Kbd.tsx                      [stage 2]
+    dialog/                    Dialog.module.css today; Dialog.tsx (scrim, focus trap)  [stage 2]
+    menu/                      Menu.tsx, Menu.module.css
+    popover/                   Popover.tsx, Popover.module.css
+  services/                    non-visual modules shared by everything
+    bridge.ts                  call() / request()
+    workspace.ts               open workspace, revision counter
+    targets.ts                 labels and states of referenced pages
+    navigation.ts              opening pages and blocks from anywhere
+    notices.ts                 notice store
+    page-actions.ts            page operations outside an editor
+    theme.ts                   theme choice                                             [stage 1]
+  shell/                       the window frame
+    App.tsx                    composition only: startup, workbench, dialogs
+    App.module.css
+    sidebar/                   Sidebar.tsx, Sidebar.module.css (PageTree, ThemeSwitch: stage 4)
+    tabs/                      TabStrip.tsx, tabs.ts (reducer), TabStrip.module.css
+    view/                      StatusBar.tsx today; ViewBar.tsx (back/forward, breadcrumb,
+                               save status, page menu) and Breadcrumbs.tsx replace it  [stage 3]
+    peek/                      SidePeek.tsx, SidePeek.module.css
+    notices/                   Notices.tsx, Notices.module.css (draws services/notices.ts)
+  page/                        one page as shown in a view
+    PageView.tsx, PageView.module.css
+    IconPicker.tsx, IconPicker.module.css
+    reveal.ts
+    (PageHeader, Backlinks, GoneView split out of PageView in stages 3 and 5)
+  dialogs/                     each dialog with its own store
+    search/                    SearchDialog.tsx, search.ts, SearchDialog.module.css
+    page-picker/               PagePicker.tsx, picker.ts
+    trash/                     TrashDialog.tsx, TrashDialog.module.css
+    paste-report/              PasteReport.tsx
+  editor/
+    PageEditor.tsx, PageEditor.module.css, schema.ts, menus.tsx, block-commands.ts,
+    page-containment.ts
+    saving/                    change-tracker, save-queue, save-status, flush-registry,
+                               open-editors, patches
+    clipboard/                 clipboard, paste, table-paste, fragment-insert, media-insert
+    selection/                 selection-controller, block-selection
+  blocks/                      unchanged, except Popover moves to ui/popover
+    database/  media/  mention/  page/  fallback/
+```
+
+### 2.3 Rules
+
+Imports point one way:
+
+```
+main.tsx → shell → page → dialogs, editor, blocks → services → ui, styles
+```
+
+- Nothing imports `shell/` except `main.tsx`, and only `shell/` imports `page/`.
+- `editor/` and `blocks/` may call into `dialogs/` (the page picker and paste report are opened by promise from the editor), never into `page/` or `shell/`.
+- `services/` imports no components. The one way into the editor it keeps is `editor/saving/` (page actions save and patch the open editors).
+- `ui/` imports nothing from the app: it can be read, restyled and tested on its own.
+- Each component owns its CSS module, or uses a shared one from `ui/`. No component borrows another component's module.
+- One folder per feature once it has more than one file (component, store, styles).
+
+`eslint.config.js` enforces the import rules (`rendererLayers`), like the package boundaries.
+
+### 2.4 Moves
+
+| From | To |
+|---|---|
+| `app/App.tsx` | `shell/App.tsx`; `SidePeek` → `shell/peek/`, `StatusBar` / `SaveText` → `shell/view/StatusBar.tsx`, `Notices` → `shell/notices/` |
+| `app/App.module.css` | split along the components above |
+| `app/Sidebar.*` | `shell/sidebar/` |
+| `app/TabStrip.*`, `app/tabs.ts` | `shell/tabs/` |
+| `app/PageView.*` | `page/` (the breadcrumb moves to `shell/view/` in stage 3) |
+| `app/IconPicker.tsx`, `app/reveal.ts` | `page/`; the icon picker's rules move to `IconPicker.module.css` |
+| `app/Menu.*` | `ui/menu/` |
+| `blocks/database/Popover.tsx` | `ui/popover/`, with its rule from `Database.module.css` |
+| `editor/islands.ts` | `ui/islands.ts` (the popover marks itself as an island) |
+| `app/PagePicker.*`, `app/picker.ts` | `dialogs/page-picker/`; `PagePicker.module.css`, shared by four dialogs, → `ui/dialog/Dialog.module.css` (the trash row rule → `TrashDialog.module.css`) |
+| `app/SearchDialog.*`, `app/search.ts` | `dialogs/search/` |
+| `app/TrashDialog.tsx` | `dialogs/trash/` |
+| `app/PasteReport.tsx` | `dialogs/paste-report/` |
+| `app/bridge.ts`, `workspace.ts`, `targets.ts`, `navigation.ts`, `notices.ts`, `page-actions.ts` | `services/` |
+| `app/global.css` | `styles/tokens.css`, `styles/base.css` |
+| `editor/*` | `editor/saving/`, `editor/clipboard/`, `editor/selection/` as listed in 2.2 |
+
+Files move with `git mv` so their history follows. Paths quoted elsewhere are updated in the same commit: unit tests importing `renderer/app/tabs` and `renderer/editor/*`, the project guide's "Known traps" (`app/bridge.ts`, `app/page-actions.ts`, `editor/patches.ts`, `editor/selection-controller.ts`, `editor/islands.ts`) and ARCHITECTURE.md (`editor/schema.ts`).
+
+## 3. Stages
+
+Each stage ends with `pnpm check` and all three test layers green, and with screenshots of the changed area in light and dark next to the same area in the prototype (section 4). Each stage is one or two commits.
+
+### Stage 0: restructure (no visible change) — done
+
+- Move files as in 2.4; split `App.tsx` and the shared dialog CSS without changing the rendered DOM.
+- Add the import rules of 2.3 to ESLint.
+- Done when: the app looks and behaves exactly as before; every test passes unchanged except for import paths.
+
+### Stage 1: tokens and theme
+
+- Replace the variables in `styles/tokens.css` with the prototype's set (`--bg-sidebar`, `--bg-hover`, `--bg-active`, `--bg-elevated`, `--shadow-pop`, `--scrim`, the six tag colours, `--radius`, `--ease`, …), light and dark. Rename uses of the old names (`--hover`, `--sidebar-bg`).
+- Map BlockNote's and Mantine's colour variables to the tokens, so menus and the editor follow the theme.
+- New main operation for the theme: payload `'light' | 'dark' | 'system'`, validated with zod, sets `nativeTheme.themeSource`, stored in `ui-state.json`, applied before the window is shown.
+- Tests: unit test for the stored setting; E2E test that switching to dark changes `prefers-color-scheme` and the page background, and that the choice survives a restart.
+
+### Stage 2: building blocks
+
+- `Icon` with the prototype's symbols; `IconButton`, `Button`, `Kbd`.
+- `Dialog` (scrim, centred panel, focus trap, Escape, focus returned on close) used by all four dialogs.
+- Restyle `Menu`, `Popover` and toasts to the prototype (`--shadow-pop`, radius, separators, labels).
+- Replace emoji and characters used as icons (🔍, 🗑, ←, →, ×, ⤢) with `Icon`.
+
+### Stage 3: shell layout
+
+- Tab strip on top, in the sidebar's "chrome" colour; the active tab takes the page colour and flows into the view bar (prototype "Tab strip"). Thin separators, close button on hover, peek badge on a tab whose view has a side peek.
+- View bar per view: back/forward, breadcrumb (moved out of the page), save status, backlink count that scrolls to "Linked from", page ⋯ menu.
+- Remove the bottom status bar. `worker-status` and the save-status test hooks move to the view bar.
+- Gone page (trash / deleted) drawn as the prototype's `gone-view`.
+
+### Stage 4: sidebar
+
+- Workspace header with name and the collapse button. The workspace menu stays hidden until P8.
+- Collapse and reopen with Ctrl+\ and the buttons; while closed, hovering the left edge shows the sidebar floating; state kept per device (localStorage, like expansion).
+- Search and New page at the top; tree rows with the prototype's spacing, hover actions and open/close animation; trash with a count; theme switch in the footer.
+
+### Stage 5: page
+
+- Page header: 64 px icon, hover row with Add icon, large title, optional meta line (created / edited, from `created_at` / `updated_at`; needs a field in the page payload).
+- Record properties as the prototype's two-column grid.
+- "Linked from" as a collapsible section.
+- Content width 760 px; full width for pages that hold a wide database.
+
+### Stage 6: side peek
+
+- Icon bar: close, open as full page, save status for the peek, ⋯ menu.
+- The page makes room instead of being covered; the separator is focusable and resizable with the keyboard; double-click resets the width.
+
+### Stage 7: dialogs
+
+- Search: results grouped into Pages and Blocks, footer with key hints (↑↓, Enter, Shift+Enter, Ctrl+Enter), prototype empty state.
+- Trash, page picker and paste report on the shared `Dialog`.
+
+### Stage 8: database and media
+
+- Database block header, view tabs, toolbar, filter chips, table and list rows, group heads and tag colours as in the prototype.
+- Media blocks, link menu and file cards checked against the tokens in both themes.
+
+### Stage 9: motion and final pass
+
+- The prototype's animations (page in, tab in/out, peek, sidebar float) behind `prefers-reduced-motion`.
+- Full visual pass in a visible window, light and dark, small and large windows; Vietnamese text in every surface.
+- Update ARCHITECTURE.md §9 (shell layout, theme) and its changelog; tick the stages in PLAN.md.
+
+## 4. Checking against the design
+
+- `pnpm shots` (new, not in CI): builds, opens the app with a seeded workspace like the prototype's sample data, and writes screenshots of each surface in light and dark to `.tmp/shots/`. The same script opens `design/ui-prototype.html` and captures the matching states, so each pair can be compared side by side.
+- No pixel-diff tests in CI: fonts and DPI differ between machines, and BlockNote's own DOM is not in the prototype.
+
+## 5. Risks
+
+| Risk | Mitigation |
+|---|---|
+| E2E tests depend on today's layout (`history-back`, `worker-status`, `side-peek`, accessible names) | Keep the hooks; move them with the element in the same commit; run the full E2E suite every stage. |
+| BlockNote's DOM must not be restyled through attributes (the project guide's trap) | Style it only through CSS variables and selectors in `PageEditor.module.css`; never change its attributes or classes. |
+| Theme flash at start | `themeSource` is set in the main process before the window is shown. |
+| Wide renames hide behaviour changes | Stage 0 is moves only; later stages do not move files. |
+| Dark mode never checked in a visible window (open item in P5, P6, P7) | Covered by the screenshots of every stage and the final pass in stage 9. |

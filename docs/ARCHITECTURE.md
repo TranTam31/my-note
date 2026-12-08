@@ -259,10 +259,14 @@ my-note/
     src/preload/       contextBridge API
     src/worker/        data worker entry: routes requests to packages/store
     src/renderer/
-      app/             shell: sidebar, navigation, side peek, search dialog
-      editor/          BlockNote setup, change capture, save queue
-      blocks/          one folder per custom block type (editor side, section 7)
-      database/        Table and List views, property editors
+      styles/          design tokens (light and dark) and base styles
+      ui/              presentational building blocks: menu, popover, dialog styles, input islands
+      services/        non-visual modules: bridge calls, workspace, navigation, notices, page actions
+      shell/           window frame: sidebar, tabs, side peek, status bar, notices
+      page/            one page in a view: header, title, backlinks, icon picker
+      dialogs/         search, page picker, trash, paste report (each with its own store)
+      editor/          BlockNote setup and menus; saving/, clipboard/, selection/
+      blocks/          one folder per custom block type (editor side, section 7), databases included
   packages/
     model/             block type registry core: types, zod schemas, codecs, ordering
     store/             Drizzle schema, migrations, block store, search, backup
@@ -277,6 +281,7 @@ Rules:
 - `packages/model` has no React and no SQLite.
 - `packages/store` has no React and no Electron imports. Its read functions (load a subtree, search, outline, Markdown through the registry) form a **read API** that another process can reuse without the app (section 14.4).
 - The renderer imports only types from `packages/store`.
+- Renderer folders import one way: nothing imports `shell/` except the entry; only `shell/` imports `page/`; `ui/` imports nothing from the app; `services/` imports no components and, of the editor, only `editor/saving/` (docs/UI-REDESIGN.md §2.3).
 - These boundaries are checked by lint rules, not by convention.
 
 
@@ -1084,6 +1089,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
   - `search_text` is NFC, rewritten once at open for older rows (§6.2).
   - The search dialog and its keys; Ctrl+T and the tab strip's **+** open it for a new tab (§6.9, §9.2).
   - The reveal highlight is drawn by a style rule, not a class on the block (§6.9).
+- 2026-12-08: Renderer folders by purpose (`styles`, `ui`, `services`, `shell`, `page`, `dialogs`, `editor`, `blocks`) with one-way imports checked by lint, the first step of the UI redesign in docs/UI-REDESIGN.md (§4.2).
 
 ---
 
