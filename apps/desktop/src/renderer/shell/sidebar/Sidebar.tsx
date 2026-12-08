@@ -15,6 +15,7 @@ import {
   updatePage,
 } from '../../services/page-actions';
 import { pickPage } from '../../dialogs/page-picker/picker';
+import { importNotionExport } from '../../dialogs/import-report/ImportReport';
 import styles from './Sidebar.module.css';
 import { ThemeSwitch } from './ThemeSwitch';
 import { useRevision } from '../../services/workspace';
@@ -349,6 +350,21 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
           {renderList(rootId, 0)}
         </div>
         <div className={styles.foot}>
+          <Menu
+            label="Import"
+            testId="open-import"
+            className={styles.item}
+            items={() => [
+              {
+                label: 'Notion export (HTML, ZIP)',
+                icon: 'import',
+                run: () => void importNotionExport(),
+              },
+            ]}
+          >
+            <Icon name="import" />
+            Import
+          </Menu>
           <button
             type="button"
             className={styles.item}

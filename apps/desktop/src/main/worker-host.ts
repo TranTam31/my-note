@@ -48,13 +48,17 @@ export class WorkerHost {
   requestInternal<K extends InternalOperationName>(
     op: K,
     payload: InternalOperations[K]['payload'],
+    timeoutMs = REQUEST_TIMEOUT_MS,
   ): Promise<BridgeResult<InternalOperations[K]['result']>> {
-    return this.request(op, payload) as Promise<BridgeResult<InternalOperations[K]['result']>>;
+    return this.request(op, payload, timeoutMs) as Promise<
+      BridgeResult<InternalOperations[K]['result']>
+    >;
   }
 
   request(
     op: WorkerOperationName | InternalOperationName,
     payload: unknown,
+    timeoutMs = REQUEST_TIMEOUT_MS,
   ): Promise<BridgeResult<unknown>> {
     if (this.exited) {
       return Promise.resolve(fail('worker-unavailable', 'The data worker is not running.'));
@@ -64,7 +68,7 @@ export class WorkerHost {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         resolve(fail('timeout', 'The data worker did not answer in time.'));
-      }, REQUEST_TIMEOUT_MS);
+      }, timeoutMs);
       this.pending.set(id, { resolve, timer });
       this.post({ kind: 'request', id, op, payload });
     });

@@ -153,6 +153,7 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'assets.add': z.object({ bytes, source: z.enum(['paste', 'drop']) }).strict(),
   'assets.describe': z.object({ ids: z.array(id).max(1_000) }).strict(),
   'assets.choose': z.object({ kind: z.enum(['image', 'file']) }).strict(),
+  'import.notion': z.object({}).strict(),
   'assets.saveCopy': z.object({ id, name: fileName.optional() }).strict(),
   'assets.showInFolder': z.object({ id }).strict(),
   'previews.fetch': z

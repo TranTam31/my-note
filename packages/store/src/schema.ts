@@ -87,3 +87,31 @@ export const assets = sqliteTable('assets', {
   source: text('source'),
   createdAt: integer('created_at').notNull(),
 });
+
+/** One import (§6.9, §11.2): what was imported, from where, and its report. */
+export const importRuns = sqliteTable('import_runs', {
+  id: text('id').primaryKey(),
+  /** The importer: `notion-html`, later `markdown`, `csv`. */
+  source: text('source').notNull(),
+  /** The file or folder name the user chose. */
+  name: text('name').notNull(),
+  report: text('report', { mode: 'json' }).notNull(),
+  createdAt: integer('created_at').notNull(),
+});
+
+/** Where each imported block came from (§6.9). Each import is a new copy; nothing is merged. */
+export const importOrigins = sqliteTable(
+  'import_origins',
+  {
+    importRunId: text('import_run_id')
+      .notNull()
+      .references(() => importRuns.id),
+    sourceSystem: text('source_system').notNull(),
+    sourceId: text('source_id').notNull(),
+    localId: text('local_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.importRunId, t.sourceSystem, t.sourceId] }),
+    index('import_origins_local').on(t.localId),
+  ],
+);

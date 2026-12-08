@@ -12,6 +12,7 @@ import { PagePicker } from '../dialogs/page-picker/PagePicker';
 import { openSearch } from '../dialogs/search/search';
 import { SearchDialog } from '../dialogs/search/SearchDialog';
 import { PasteReport } from '../dialogs/paste-report/PasteReport';
+import { ImportReport } from '../dialogs/import-report/ImportReport';
 import { PageView } from '../page/PageView';
 import { setPendingReveal } from '../page/reveal';
 import { Notices } from './notices/Notices';
@@ -421,6 +422,7 @@ function Workbench({
       <PagePicker />
       <SearchDialog />
       <PasteReport />
+      <ImportReport />
       <Notices />
     </div>
   );

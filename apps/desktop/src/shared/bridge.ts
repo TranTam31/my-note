@@ -63,6 +63,31 @@ export interface BridgeError {
 
 export type BridgeResult<T> = { ok: true; value: T } | { ok: false; error: BridgeError };
 
+/** One line of an import report (§11.2): what was changed or left out, how often, and where. */
+export interface ImportIssue {
+  code: string;
+  message: string;
+  count: number;
+  examples: string[];
+}
+
+export interface ImportReport {
+  pages: number;
+  databases: number;
+  records: number;
+  blocks: number;
+  files: number;
+  issues: ImportIssue[];
+}
+
+/** A finished import: its top-level pages (at the end of the sidebar) and its report. */
+export interface ImportResult {
+  runId: string;
+  rootIds: string[];
+  report: ImportReport;
+  change: TreeChange;
+}
+
 export interface PingResult {
   workspaceId: string;
   database: {
@@ -217,6 +242,8 @@ export interface Operations {
     payload: { kind: 'image' | 'file' };
     result: { asset: AssetInfo; name: string } | null;
   };
+  /** Import → Notion export: a ZIP chosen in the system dialog, imported; null when cancelled. */
+  'import.notion': { payload: Record<string, never>; result: ImportResult | null };
   /** Save a copy…: writes the asset to a place chosen in the system dialog. */
   'assets.saveCopy': { payload: { id: string; name?: string }; result: { saved: boolean } };
   /** Show in folder: the asset's file in the system file manager. */
@@ -279,6 +306,7 @@ export const OPERATION_NAMES = [
   'assets.add',
   'assets.describe',
   'assets.choose',
+  'import.notion',
   'assets.saveCopy',
   'assets.showInFolder',
   'previews.fetch',
@@ -320,6 +348,7 @@ export const MAIN_OPERATIONS = [
   'deepLinks.ready',
   'dev.saveClipboardSample',
   'assets.choose',
+  'import.notion',
   'assets.saveCopy',
   'assets.showInFolder',
   'previews.fetch',
@@ -341,6 +370,8 @@ export interface InternalOperations {
     payload: { id: string };
     result: { path: string; mediaType: string; size: number } | null;
   };
+  /** Imports the Notion export at `path` (a ZIP) at the end of the workspace's top level. */
+  'import.notionExport': { payload: { path: string; name: string }; result: ImportResult };
 }
 export type InternalOperationName = keyof InternalOperations;
 

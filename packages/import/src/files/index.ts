@@ -6,3 +6,5 @@
 export * from './zip';
 export * from './file-source';
 export * from './html';
+export * from './notion-inline';
+export * from './notion-export';

@@ -10,6 +10,7 @@ import {
   type WorkerOperationName,
 } from '../shared/bridge';
 import { validateRequest } from './bridge-validation';
+import { chooseNotionExport } from './imports';
 import type { ClipboardSampleStore } from './clipboard-samples';
 import type { DeepLinkRouter } from './deep-links';
 import { chooseAsset, openPlayer, openWebLink, saveAssetCopy, showAssetInFolder } from './media';
@@ -128,6 +129,8 @@ async function handleMain(
           options.window(),
           (payload as Payload<'assets.choose'>).kind,
         );
+      case 'import.notion':
+        return await chooseNotionExport(options.host, options.window());
       case 'assets.saveCopy':
         return await saveAssetCopy(
           options.host,

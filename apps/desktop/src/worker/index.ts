@@ -1,6 +1,15 @@
 // Data worker: owns the SQLite connection and answers named operations (ARCHITECTURE.md §4.1).
 // SQLite calls are synchronous, so they run here and never block the main process.
+import { randomUUID } from 'node:crypto';
 import { parentPort, workerData } from 'node:worker_threads';
+import {
+  HtmlLimitError,
+  openFileSource,
+  openZip,
+  planNotionImport,
+  zipExportSource,
+  ZipError,
+} from '@mynote/import/files';
 import {
   addRecord,
   assetFilePath,
@@ -36,6 +45,7 @@ import {
   updateDatabase,
   updatePage,
   updateRecord,
+  writeImport,
   type Workspace,
 } from '@mynote/store';
 import type {
@@ -43,6 +53,7 @@ import type {
   InternalOperations,
   BridgeError,
   BridgeResult,
+  ImportResult,
   Operations,
   WorkerMessage,
   WorkerOperationName,
@@ -136,10 +147,63 @@ const handlers: { [K in WorkerOperationName]: Handler<K> } = {
 type InternalHandler<K extends InternalOperationName> = (
   ws: Workspace,
   payload: InternalOperations[K]['payload'],
-) => InternalOperations[K]['result'];
+) => InternalOperations[K]['result'] | Promise<InternalOperations[K]['result']>;
+
+/**
+ * Notion export → workspace (§11.2): the ZIP is read in pieces, attachments are stored as assets
+ * as the pages that use them are converted, then everything is written in one transaction.
+ */
+async function importNotionExport(
+  ws: Workspace,
+  input: { path: string; name: string },
+): Promise<ImportResult> {
+  let source;
+  try {
+    source = await openFileSource(input.path);
+  } catch (error) {
+    throw new StoreError('not-found', 'The file could not be read.', { cause: error });
+  }
+  try {
+    const zip = await openZip(source);
+    const runId = randomUUID();
+    const plan = await planNotionImport(zipExportSource(zip), {
+      runId,
+      storeAsset: (bytes) => storeAssetBytes(ws, { bytes, source: 'import' }).id,
+    });
+    if (plan.roots.length === 0) {
+      throw new ImportFileError(
+        'no-pages',
+        'The file has no Notion pages. Choose the ZIP that Notion’s Export (HTML) makes.',
+      );
+    }
+    const written = writeImport(ws.db, {
+      runId,
+      source: 'notion-html',
+      name: input.name.slice(0, 1_000),
+      parentId: ws.rootId,
+      roots: plan.roots,
+      origins: plan.origins,
+      report: plan.report,
+    });
+    return { runId, rootIds: written.rootIds, report: plan.report, change: written.change };
+  } finally {
+    await source.close();
+  }
+}
+
+/** A chosen file that is not a usable export; the message is shown as is. */
+class ImportFileError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 /** Operations the main process calls for itself (asset protocol, file dialog, previews). */
 const internalHandlers: { [K in InternalOperationName]: InternalHandler<K> } = {
+  'import.notionExport': (ws, input) => importNotionExport(ws, input),
   'assets.import': (ws, input) => importAssetFile(ws, input),
   'assets.store': (ws, input) => storeAssetBytes(ws, input),
   'assets.locate': (ws, { id }) => {
@@ -153,10 +217,10 @@ const internalHandlers: { [K in InternalOperationName]: InternalHandler<K> } = {
   },
 };
 
-function handle(
+async function handle(
   op: WorkerOperationName | InternalOperationName,
   payload: unknown,
-): BridgeResult<unknown> {
+): Promise<BridgeResult<unknown>> {
   if (!workspace) {
     return { ok: false, error: openError ?? { code: 'internal', message: 'No workspace.' } };
   }
@@ -169,13 +233,19 @@ function handle(
     return { ok: false, error: { code: 'invalid-request', message: `Unknown operation ${op}.` } };
   }
   try {
-    return { ok: true, value: handler(workspace, payload as never) };
+    // Most handlers answer synchronously; imports read files and answer later.
+    return { ok: true, value: await handler(workspace, payload as never) };
   } catch (error) {
     return { ok: false, error: toBridgeError(error) };
   }
 }
 
 function toBridgeError(error: unknown): BridgeError {
+  if (error instanceof ZipError) {
+    return { code: 'invalid-file', message: zipMessage(error) };
+  }
+  if (error instanceof ImportFileError) return { code: 'invalid-file', message: error.message };
+  if (error instanceof HtmlLimitError) return { code: 'invalid-file', message: error.message };
   if (error instanceof StoreError) {
     if (error.cause) console.error(`[worker] ${error.code}`, error.cause);
     else if (error.code === 'invalid-change' || error.code === 'batch-conflict') {
@@ -185,6 +255,26 @@ function toBridgeError(error: unknown): BridgeError {
   }
   console.error('[worker]', error);
   return { code: 'internal', message: 'Something went wrong in the data worker.' };
+}
+
+/** What a refused archive means for the person who chose it. */
+function zipMessage(error: ZipError): string {
+  switch (error.code) {
+    case 'not-zip':
+      return 'The file is not a ZIP archive. Choose the ZIP that Notion’s Export (HTML) makes.';
+    case 'encrypted':
+      return 'The archive is password-protected, so it cannot be read.';
+    case 'too-large':
+    case 'too-many-entries':
+    case 'ratio':
+      return `The archive is too large to import safely (${error.message})`;
+    case 'unsafe-name':
+    case 'duplicate-name':
+    case 'overlap':
+      return `The archive was refused because it could be harmful (${error.message})`;
+    default:
+      return `The archive is damaged (${error.message})`;
+  }
 }
 
 const send = (message: WorkerMessage) => port.postMessage(message);
@@ -197,7 +287,9 @@ port.on('message', (message: WorkerRequest) => {
     port.close();
     return;
   }
-  send({ kind: 'response', id: message.id, result: handle(message.op, message.payload) });
+  void handle(message.op, message.payload).then((result) =>
+    send({ kind: 'response', id: message.id, result }),
+  );
 });
 
 send({ kind: 'ready' });
