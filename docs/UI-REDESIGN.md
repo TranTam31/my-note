@@ -2,7 +2,7 @@
 
 Bring the desktop app's look in line with the prototype in [design/ui-prototype.html](../design/ui-prototype.html), and give the renderer a folder structure that says what each file is for.
 
-Status: **Stage 0 done** (folders and import rules); stages 1–9 not started. When a stage starts, record it in [PLAN.md](../PLAN.md) and in the changelog of [ARCHITECTURE.md](ARCHITECTURE.md), as for any phase.
+Status: **stages 0 and 1 done** (folders and import rules; tokens and theme); stages 2–9 not started. When a stage starts, record it in [PLAN.md](../PLAN.md) and in the changelog of [ARCHITECTURE.md](ARCHITECTURE.md), as for any phase.
 
 ## 1. Decisions
 
@@ -35,7 +35,8 @@ src/renderer/
     motion.css                 shared keyframes; prefers-reduced-motion
   ui/                          presentational building blocks: React only, no bridge, no stores
     islands.ts                 marks regions that handle their own input (database cells, popovers)
-    icon/                      Icon.tsx, icons.tsx (the prototype's symbols)            [stage 2]
+    icon/                      Icon.tsx, icons.tsx (the prototype's symbols; sun, moon and
+                               monitor so far, the rest in stage 2)
     button/                    Button.tsx, IconButton.tsx, Kbd.tsx                      [stage 2]
     dialog/                    Dialog.module.css today; Dialog.tsx (scrim, focus trap)  [stage 2]
     menu/                      Menu.tsx, Menu.module.css
@@ -47,11 +48,11 @@ src/renderer/
     navigation.ts              opening pages and blocks from anywhere
     notices.ts                 notice store
     page-actions.ts            page operations outside an editor
-    theme.ts                   theme choice                                             [stage 1]
+    theme.ts                   theme choice
   shell/                       the window frame
     App.tsx                    composition only: startup, workbench, dialogs
     App.module.css
-    sidebar/                   Sidebar.tsx, Sidebar.module.css (PageTree, ThemeSwitch: stage 4)
+    sidebar/                   Sidebar.tsx, ThemeSwitch.tsx and their CSS (PageTree: stage 4)
     tabs/                      TabStrip.tsx, tabs.ts (reducer), TabStrip.module.css
     view/                      StatusBar.tsx today; ViewBar.tsx (back/forward, breadcrumb,
                                save status, page menu) and Breadcrumbs.tsx replace it  [stage 3]
@@ -128,12 +129,13 @@ Each stage ends with `pnpm check` and all three test layers green, and with scre
 - Add the import rules of 2.3 to ESLint.
 - Done when: the app looks and behaves exactly as before; every test passes unchanged except for import paths.
 
-### Stage 1: tokens and theme
+### Stage 1: tokens and theme — done
 
 - Replace the variables in `styles/tokens.css` with the prototype's set (`--bg-sidebar`, `--bg-hover`, `--bg-active`, `--bg-elevated`, `--shadow-pop`, `--scrim`, the six tag colours, `--radius`, `--ease`, …), light and dark. Rename uses of the old names (`--hover`, `--sidebar-bg`).
 - Map BlockNote's and Mantine's colour variables to the tokens, so menus and the editor follow the theme.
 - New main operation for the theme: payload `'light' | 'dark' | 'system'`, validated with zod, sets `nativeTheme.themeSource`, stored in `ui-state.json`, applied before the window is shown.
 - Tests: unit test for the stored setting; E2E test that switching to dark changes `prefers-color-scheme` and the page background, and that the choice survives a restart.
+- As built: the switch already sits at the foot of the sidebar (the prototype's place), with the first three icons (sun, moon, monitor); `--bg-subtle` is the prototype's lighter value, so the tab row and status bar are a shade lighter until stage 3 restyles them. Playwright pins `prefers-color-scheme` to light, so the theme test launches with `realColorScheme: true`.
 
 ### Stage 2: building blocks
 

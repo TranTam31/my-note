@@ -866,6 +866,13 @@ interface TabSession { tabs: Tab[]; activeTabId: string; peekWidth: number }
 - **Persistence.** The `TabSession` is saved, debounced by 500 ms and on quit, to `ui-state.json` in the app's user-data folder, keyed by workspace ID. It is UI state for this device, so it is **not** stored in the workspace database and never travels with backups or exports. On start, missing pages are dropped from history; a tab whose current page is gone shows the notice above.
 - One window only in the first release. Tearing a tab off into a second window is On demand (it would need the one-page-one-editor rule to span windows).
 
+### 9.3 Theme
+
+- **Choice**: Light, Dark or System (follow Windows), switched at the foot of the sidebar. System is the default.
+- **One mechanism.** The main process sets `nativeTheme.themeSource`, which decides what `prefers-color-scheme` answers in every window. The app's CSS variables (`styles/tokens.css`), BlockNote and Mantine all follow that media query, so nothing else tracks the theme. The native window background follows too, so the window opens in the right colours with no white flash.
+- **Stored** for this device under `theme` in `ui-state.json`, applied before the window is created. Operations `theme.get` and `theme.set` (main process, validated like every payload).
+- **Colours** are the design tokens of `design/ui-prototype.html`; BlockNote's editor and menu colour variables are mapped to them, except text highlight colours.
+
 ---
 
 ## 10. Media and web previews
@@ -1090,6 +1097,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
   - The search dialog and its keys; Ctrl+T and the tab strip's **+** open it for a new tab (§6.9, §9.2).
   - The reveal highlight is drawn by a style rule, not a class on the block (§6.9).
 - 2026-12-08: Renderer folders by purpose (`styles`, `ui`, `services`, `shell`, `page`, `dialogs`, `editor`, `blocks`) with one-way imports checked by lint, the first step of the UI redesign in docs/UI-REDESIGN.md (§4.2).
+- 2026-12-08: Theme setting (Light / Dark / System) through `nativeTheme.themeSource`, stored in `ui-state.json`; the prototype's design tokens, with BlockNote's colours mapped to them (§9.3).
 
 ---
 
