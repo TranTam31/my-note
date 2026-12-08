@@ -1,6 +1,6 @@
 // A record's properties above its body, in the side peek or full width (PLAN.md P5.5). Shows
 // nothing for a page that is not a record.
-import { addOption } from '@mynote/model';
+import { addOption, type PropertyType } from '@mynote/model';
 import { useEffect, useState } from 'react';
 import type { RecordDetails } from '../../../shared/bridge';
 import { request } from '../../services/bridge';
@@ -8,6 +8,21 @@ import { useRevision } from '../../services/workspace';
 import { saveDatabase, setRecordValue } from './actions';
 import styles from './Database.module.css';
 import { ValueEditor } from './ValueEditor';
+import { Icon } from '../../ui/icon/Icon';
+import type { IconName } from '../../ui/icon/icons';
+
+/** The icon beside a property's name (design/ui-prototype.html, record properties). */
+const TYPE_ICONS: Record<PropertyType, IconName> = {
+  title: 'text',
+  text: 'text',
+  number: 'text',
+  select: 'status',
+  multiSelect: 'tags',
+  status: 'status',
+  date: 'cal',
+  checkbox: 'checkbox',
+  url: 'link',
+};
 
 export function RecordProperties({ pageId }: { pageId: string }) {
   const revision = useRevision();
@@ -29,8 +44,15 @@ export function RecordProperties({ pageId }: { pageId: string }) {
         .filter((p) => p.type !== 'title')
         .map((property) => (
           <div key={property.id} style={{ display: 'contents' }} data-property-id={property.id}>
-            <div className={styles.recordLabel}>{property.name || 'Untitled'}</div>
-            <div data-testid="record-property" data-property-id={property.id}>
+            <div className={styles.recordLabel}>
+              <Icon name={TYPE_ICONS[property.type]} size={14} />
+              <span>{property.name || 'Untitled'}</span>
+            </div>
+            <div
+              className={styles.recordValue}
+              data-testid="record-property"
+              data-property-id={property.id}
+            >
               <ValueEditor
                 property={property}
                 value={record.values[property.id]}

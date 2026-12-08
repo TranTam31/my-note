@@ -111,6 +111,26 @@ describe('loadTree', () => {
     expect(tree.map((n) => n.row.id)).toEqual([...ids].sort());
   });
 
+  it('reports when the page was created and when its own content last changed', () => {
+    const { ws, pageId, apply } = openTestWorkspace();
+    const before = loadTree(ws.db, pageId);
+    expect(before.editedAt).toBeGreaterThanOrEqual(before.createdAt);
+    const later = before.editedAt + 60_000;
+    const [a, a1] = [id(), id()];
+    apply([paragraph(a, pageId, 'A')], { now: later });
+    apply([paragraph(a1, a, 'A.1')], { now: later + 1_000 });
+    expect(loadTree(ws.db, pageId)).toMatchObject({
+      createdAt: before.createdAt,
+      editedAt: later + 1_000,
+    });
+
+    // A page inside has its own times; its content does not count for its parent.
+    const child = insertPage(ws, pageId, 'Child');
+    apply([paragraph(id(), child, 'inside')], { rootId: child, now: later + 900_000 });
+    expect(loadTree(ws.db, pageId).editedAt).toBe(later + 1_000);
+    expect(loadTree(ws.db, child).editedAt).toBe(later + 900_000);
+  });
+
   it('refuses a deleted or missing root', () => {
     const { ws } = openTestWorkspace();
     expectStoreError(() => loadTree(ws.db, id()), 'not-found');

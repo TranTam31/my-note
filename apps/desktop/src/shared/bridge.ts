@@ -85,6 +85,10 @@ export interface WorkspaceInfo {
 export interface LoadedTree {
   root: BlockRow;
   rows: BlockRow[];
+  /** ms since the epoch (§6.2). */
+  createdAt: number;
+  /** Latest change to the page's own content (§6.2). */
+  editedAt: number;
 }
 
 /** The editor's document as BlockNote reports it, kept when a save fails for good (§8.4). */

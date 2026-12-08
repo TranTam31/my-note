@@ -5,13 +5,19 @@
 }
 
 .content {
-  max-width: 900px;
+  max-width: 760px;
   margin: 0 auto;
-  padding: 40px 0 120px;
+  padding: 56px 0 160px;
+}
+
+/* A page that holds a database gets room for its columns, as soon as one is inserted. */
+.content:has([data-testid='database']) {
+  max-width: 1080px;
 }
 
 .peek .content {
-  padding-top: 28px;
+  max-width: none;
+  padding: 34px 0 120px;
 }
 
 .placeholder {
@@ -42,87 +48,173 @@
 
 .header {
   position: relative;
-  margin: 0 54px 12px;
+  margin: 0 54px 18px;
 }
 
 .iconRow {
   position: relative;
-  min-height: 28px;
+  min-height: 30px;
 }
 
 .icon {
+  display: grid;
+  place-items: center;
+  width: 78px;
+  height: 78px;
+  margin: 0 0 6px -6px;
   padding: 0;
   border: 0;
+  border-radius: 8px;
   background: none;
-  font-size: 48px;
-  line-height: 1.2;
+  font-size: 64px;
+  line-height: 1;
   cursor: pointer;
+  transition:
+    background 120ms,
+    transform 200ms var(--ease);
 }
 
-.addIcon {
-  padding: 2px 6px;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--text-2);
-  font: inherit;
-  font-size: 13px;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.header:hover .addIcon,
-.addIcon:focus-visible {
-  opacity: 1;
-}
-
-.addIcon:hover {
+.icon:hover {
   background: var(--bg-hover);
+}
+
+.icon:active {
+  transform: scale(0.94);
+}
+
+.peek .icon {
+  width: 56px;
+  height: 56px;
+  font-size: 44px;
+}
+
+/* Shown on hover: what the page does not have yet. */
+.hints {
+  display: flex;
+  gap: 4px;
+  height: 30px;
+  margin: 6px 0 2px -6px;
+  opacity: 0;
+  transition: opacity 160ms;
+}
+
+.header:hover .hints,
+.hints:focus-within {
+  opacity: 1;
 }
 
 .title {
   width: 100%;
+  margin: 0 0 6px;
   padding: 0;
   border: 0;
   outline: none;
   background: none;
-  color: inherit;
-  font: inherit;
-  font-size: 40px;
-  font-weight: 700;
-  line-height: 1.2;
+  color: var(--text);
+  font: 700 40px/1.2 var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+.peek .title {
+  font-size: 32px;
 }
 
 .title::placeholder {
   color: var(--text-3);
 }
 
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.meta span {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.properties {
+  margin: 0 54px;
+}
+
 .backlinks {
   margin: 48px 54px 0;
-  padding-top: 12px;
+  padding-top: 14px;
   border-top: 1px solid var(--border);
 }
 
 .backlinks h2 {
-  margin: 0 0 8px;
-  color: var(--text-2);
-  font-size: 13px;
-  font-weight: 600;
+  margin: 0;
+  font: inherit;
 }
 
-.backlinks ul {
+.backlinksToggle {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-left: -6px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.backlinksToggle:hover {
+  background: var(--bg-hover);
+}
+
+.chevron,
+.chevronOpen {
+  display: inline-grid;
+  transition: transform 200ms var(--ease);
+}
+
+.chevronOpen {
+  transform: rotate(90deg);
+}
+
+.backlinksBody {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 240ms var(--ease);
+}
+
+.backlinks[data-open='false'] .backlinksBody {
+  grid-template-rows: 0fr;
+}
+
+.backlinksBody > ul {
+  min-height: 0;
   margin: 0;
   padding: 0;
+  overflow: hidden;
   list-style: none;
 }
 
-.backlinks button {
+.backlinks li + li {
+  margin-top: 6px;
+}
+
+.backlinks li:first-child {
+  margin-top: 8px;
+}
+
+.backlinks li button {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
   background: none;
   color: inherit;
   font: inherit;
@@ -130,11 +222,14 @@
   cursor: pointer;
 }
 
-.backlinks button:hover {
+.backlinks li button:hover {
   background: var(--bg-hover);
 }
 
 .backlinkPage {
+  display: flex;
+  gap: 6px;
+  align-items: center;
   font-size: 14px;
   font-weight: 500;
 }
@@ -145,4 +240,13 @@
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon,
+  .chevron,
+  .chevronOpen,
+  .backlinksBody {
+    transition: none;
+  }
 }

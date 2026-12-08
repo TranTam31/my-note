@@ -5,6 +5,8 @@ import type { SaveStatus } from './save-queue';
 interface Entry {
   status: SaveStatus;
   retry: (() => void) | null;
+  /** When this editor last finished saving (ms since the epoch). */
+  savedAt?: number;
 }
 
 interface Snapshot {
@@ -36,12 +38,20 @@ function recompute(): void {
 }
 
 export function reportStatus(key: string, status: SaveStatus): void {
-  entries.set(key, { retry: entries.get(key)?.retry ?? null, status });
+  const previous = entries.get(key);
+  const savedAt =
+    status.state === 'saved' && previous?.status.state !== 'saved' ? Date.now() : previous?.savedAt;
+  entries.set(key, {
+    retry: previous?.retry ?? null,
+    status,
+    ...(savedAt === undefined ? {} : { savedAt }),
+  });
   recompute();
 }
 
 export function reportRetry(key: string, retry: (() => void) | null): void {
-  entries.set(key, { status: entries.get(key)?.status ?? { state: 'idle' }, retry });
+  const previous = entries.get(key);
+  entries.set(key, { ...previous, status: previous?.status ?? { state: 'idle' }, retry });
   recompute();
 }
 
@@ -56,5 +66,16 @@ export function useSaveStatus(): Snapshot {
       return () => listeners.delete(listener);
     },
     () => snapshot,
+  );
+}
+
+/** When one editor (key `<role>:<pageId>`) last finished saving, for "Edited just now". */
+export function useSavedAt(key: string): number | null {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => entries.get(key)?.savedAt ?? null,
   );
 }

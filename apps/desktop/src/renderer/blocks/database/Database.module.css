@@ -527,14 +527,48 @@ tr.groupRow td {
 
 .recordProperties {
   display: grid;
-  grid-template-columns: 160px 1fr;
-  gap: 2px 8px;
-  margin: 4px 0 12px;
-  padding-bottom: 12px;
+  grid-template-columns: 150px minmax(0, 1fr);
+  row-gap: 2px;
+  margin: 0 0 18px;
+  padding-bottom: 14px;
   border-bottom: 1px solid var(--border);
 }
 
 .recordLabel {
-  padding: 6px 0;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  height: 32px;
+  padding: 0 6px;
+  border-radius: 4px;
   color: var(--text-2);
+}
+
+.recordLabel svg {
+  flex: none;
+  color: var(--text-3);
+}
+
+.recordLabel span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recordValue {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 6px;
+  border-radius: 4px;
+}
+
+.recordValue:hover {
+  background: var(--bg-hover);
+}
+
+.recordValue > * {
+  flex: 1;
+  min-width: 0;
 }

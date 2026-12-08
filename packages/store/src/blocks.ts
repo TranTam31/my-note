@@ -97,6 +97,13 @@ export interface LoadedTree {
   root: BlockRow;
   /** Live descendants of the root, stopping below pages and databases (§8.1). Unordered. */
   rows: BlockRow[];
+  /** When the root was created (ms since the epoch). */
+  createdAt: number;
+  /**
+   * The latest `updated_at` of the root and its loaded content, not counting pages and databases
+   * inside it, which have their own. Deleting a block does not move it.
+   */
+  editedAt: number;
 }
 
 interface RawRow {
@@ -106,6 +113,11 @@ interface RawRow {
   sort_key: string;
   content: string | null;
   props: string;
+}
+
+interface TimedRow extends RawRow {
+  created_at: number;
+  updated_at: number;
 }
 
 function fromRaw(row: RawRow): BlockRow {
@@ -128,25 +140,37 @@ export function loadTree(
   rootId: string,
   registry: Registry = blockTypes,
 ): LoadedTree {
-  const rootRow = db.all<RawRow>(sql`
-    SELECT id, type, parent_id, sort_key, content, props FROM blocks
+  const rootRow = db.all<TimedRow>(sql`
+    SELECT id, type, parent_id, sort_key, content, props, created_at, updated_at FROM blocks
     WHERE id = ${rootId} AND deleted_at IS NULL`)[0];
   if (!rootRow) throw new StoreError('not-found', 'This page does not exist or is in the trash.');
   const leafTypes = sql.join(
     registry.separateBodyTypes.map((type) => sql`${type}`),
     sql`, `,
   );
-  const rows = db.all<RawRow>(sql`
+  const rows = db.all<TimedRow>(sql`
     WITH RECURSIVE tree AS (
-      SELECT b.id, b.type, b.parent_id, b.sort_key, b.content, b.props, 0 AS depth
+      SELECT b.id, b.type, b.parent_id, b.sort_key, b.content, b.props, b.created_at,
+        b.updated_at, 0 AS depth
       FROM blocks b WHERE b.parent_id = ${rootId} AND b.deleted_at IS NULL
       UNION ALL
-      SELECT c.id, c.type, c.parent_id, c.sort_key, c.content, c.props, t.depth + 1
+      SELECT c.id, c.type, c.parent_id, c.sort_key, c.content, c.props, c.created_at,
+        c.updated_at, t.depth + 1
       FROM blocks c JOIN tree t ON c.parent_id = t.id
       WHERE c.deleted_at IS NULL AND t.type NOT IN (${leafTypes}) AND t.depth < ${MAX_DEPTH}
     )
-    SELECT id, type, parent_id, sort_key, content, props FROM tree`);
-  return { root: fromRaw(rootRow), rows: rows.map(fromRaw) };
+    SELECT id, type, parent_id, sort_key, content, props, created_at, updated_at FROM tree`);
+  const ownBody = new Set(registry.separateBodyTypes);
+  let editedAt = rootRow.updated_at;
+  for (const row of rows) {
+    if (!ownBody.has(row.type) && row.updated_at > editedAt) editedAt = row.updated_at;
+  }
+  return {
+    root: fromRaw(rootRow),
+    rows: rows.map(fromRaw),
+    createdAt: rootRow.created_at,
+    editedAt,
+  };
 }
 
 interface ExistingRow {

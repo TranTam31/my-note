@@ -177,6 +177,11 @@ test('A13: links follow renames and moves; trash and restore keep IDs', async ()
     await expect(mainView(page).getByTestId('backlinks')).toContainText('Getting started');
     // The view bar counts the places that link here.
     await expect(page.getByTestId('backlink-count')).toHaveText('1');
+    // "Linked from" folds away; the count opens it again.
+    await mainView(page).getByTestId('backlinks-toggle').click();
+    await expect(mainView(page).getByTestId('backlinks')).toHaveAttribute('data-open', 'false');
+    await page.getByTestId('backlink-count').click();
+    await expect(mainView(page).getByTestId('backlinks')).toHaveAttribute('data-open', 'true');
 
     // Trash: back on the first page the mentions are struck through and the page block is gone.
     await sidebarMenu(page, 'Renamed target', 'Move to trash');

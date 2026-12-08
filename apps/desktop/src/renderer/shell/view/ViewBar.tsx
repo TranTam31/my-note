@@ -88,11 +88,16 @@ function BacklinkCount({ pageId }: { pageId: string }) {
       title={label}
       aria-label={label}
       data-testid="backlink-count"
-      onClick={() =>
-        document
-          .querySelector('[data-testid="main-view"] [data-testid="backlinks"]')
-          ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      }
+      onClick={() => {
+        const section = document.querySelector<HTMLElement>(
+          '[data-testid="main-view"] [data-testid="backlinks"]',
+        );
+        if (!section) return;
+        if (section.dataset.open === 'false') {
+          section.querySelector<HTMLButtonElement>('[data-testid="backlinks-toggle"]')?.click();
+        }
+        section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }}
     >
       <Icon name="link" size={14} />
       {value}

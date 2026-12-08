@@ -1,5 +1,6 @@
-// A page as shown in the main view or the side peek (ARCHITECTURE.md §9.1, §9.2): icon, editable
-// title, the editor, and "Linked from". A page in the trash or deleted for good shows what
+// A page as shown in the main view or the side peek (ARCHITECTURE.md §9.1, §9.2,
+// design/ui-prototype.html "Page"): icon, editable title, created / edited line, a record's
+// properties, the editor, and "Linked from". A page in the trash or deleted for good shows what
 // happened instead of an empty editor. The main view's breadcrumb is in its bar (shell/view).
 import type { BlockRow } from '@mynote/model';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -9,6 +10,10 @@ import { PageEditor, type Reveal } from '../editor/PageEditor';
 import { call, errorMessage } from '../services/bridge';
 import { GoneView } from './GoneView';
 import { IconPicker } from './IconPicker';
+import { exactTime, relativeTime } from './when';
+import { useSavedAt } from '../editor/saving/save-status';
+import { Button } from '../ui/button/Button';
+import { Icon } from '../ui/icon/Icon';
 import { howFromEvent, nav } from '../services/navigation';
 import { restorePage, updatePage } from '../services/page-actions';
 import styles from './PageView.module.css';
@@ -18,7 +23,14 @@ import { useRevision } from '../services/workspace';
 
 type Load =
   | { state: 'loading' }
-  | { state: 'ready'; rows: BlockRow[]; title: string; icon: string | undefined }
+  | {
+      state: 'ready';
+      rows: BlockRow[];
+      title: string;
+      icon: string | undefined;
+      createdAt: number;
+      editedAt: number;
+    }
   | { state: 'gone'; reason: 'trash' | 'missing' }
   | { state: 'failed'; message: string };
 
@@ -63,7 +75,14 @@ export function PageView(props: PageViewProps) {
       try {
         const tree = await call('blocks.loadTree', { rootId: pageId });
         const props = tree.root.props as { title: string; icon?: string };
-        next = { state: 'ready', rows: tree.rows, title: props.title, icon: props.icon };
+        next = {
+          state: 'ready',
+          rows: tree.rows,
+          title: props.title,
+          icon: props.icon,
+          createdAt: tree.createdAt,
+          editedAt: tree.editedAt,
+        };
       } catch (error) {
         const path = await call('pages.path', { id: pageId }).catch(() => null);
         next =
@@ -154,8 +173,17 @@ export function PageView(props: PageViewProps) {
         )}
         {!goneNow && load.state === 'ready' && (
           <>
-            <PageHeader pageId={pageId} title={load.title} icon={load.icon} />
-            <RecordProperties pageId={pageId} />
+            <PageHeader
+              pageId={pageId}
+              role={role}
+              title={load.title}
+              icon={load.icon}
+              createdAt={load.createdAt}
+              editedAt={load.editedAt}
+            />
+            <div className={styles.properties}>
+              <RecordProperties pageId={pageId} />
+            </div>
             <PageEditor
               key={`${pageId}:${load.generation}`}
               pageId={pageId}
@@ -177,12 +205,18 @@ export function PageView(props: PageViewProps) {
 /** Icon and title: saved through their own operation, never by the parent's editor (§6.5). */
 function PageHeader({
   pageId,
+  role,
   title: storedTitle,
   icon: storedIcon,
+  createdAt,
+  editedAt,
 }: {
   pageId: string;
+  role: 'main' | 'peek';
   title: string;
   icon: string | undefined;
+  createdAt: number;
+  editedAt: number;
 }) {
   const target = useTarget(pageId);
   // What is typed or picked shows until the store has it; a rename elsewhere (sidebar) shows
@@ -213,14 +247,30 @@ function PageHeader({
   return (
     <header className={styles.header}>
       <div className={styles.iconRow}>
-        <button
-          type="button"
-          className={icon ? styles.icon : styles.addIcon}
-          data-testid="page-icon"
-          onClick={() => setPicking((p) => !p)}
-        >
-          {icon ?? 'Add icon'}
-        </button>
+        {icon ? (
+          <button
+            type="button"
+            className={styles.icon}
+            data-testid="page-icon"
+            aria-label="Change icon"
+            title="Change icon"
+            onClick={() => setPicking((p) => !p)}
+          >
+            {icon}
+          </button>
+        ) : (
+          <div className={styles.hints}>
+            <Button
+              variant="text"
+              size="small"
+              icon="plus"
+              data-testid="page-icon"
+              onClick={() => setPicking((p) => !p)}
+            >
+              Add icon
+            </Button>
+          </div>
+        )}
         {picking && (
           <IconPicker
             onPick={(next) => {
@@ -260,13 +310,49 @@ function PageHeader({
           }
         }}
       />
+      <PageMeta statusKey={`${role}:${pageId}`} createdAt={createdAt} editedAt={editedAt} />
     </header>
+  );
+}
+
+/** "Created … · Edited …"; Edited moves to now when this editor's changes are saved. */
+function PageMeta({
+  statusKey,
+  createdAt,
+  editedAt: loadedEditedAt,
+}: {
+  statusKey: string;
+  createdAt: number;
+  editedAt: number;
+}) {
+  const savedAt = useSavedAt(statusKey);
+  const [now, setNow] = useState(() => Date.now());
+  // Relative times move on while the page stays open.
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const editedAt = Math.max(loadedEditedAt, savedAt ?? 0);
+  return (
+    <div className={styles.meta} data-testid="page-meta">
+      <span title={exactTime(createdAt)}>
+        <Icon name="clock" size={13} />
+        Created {relativeTime(createdAt, now)}
+      </span>
+      {editedAt - createdAt >= 60_000 && (
+        <span title={exactTime(editedAt)} data-testid="page-edited">
+          <Icon name="edit" size={13} />
+          Edited {relativeTime(editedAt, now)}
+        </span>
+      )}
+    </div>
   );
 }
 
 function Backlinks({ pageId }: { pageId: string }) {
   const revision = useRevision();
   const [links, setLinks] = useState<Backlink[]>([]);
+  const [open, setOpen] = useState(true);
   useEffect(() => {
     let cancelled = false;
     void call('pages.backlinks', { id: pageId })
@@ -280,25 +366,42 @@ function Backlinks({ pageId }: { pageId: string }) {
   }, [pageId, revision]);
   if (links.length === 0) return null;
   return (
-    <section className={styles.backlinks} data-testid="backlinks">
-      <h2>Linked from {links.length === 1 ? '1 place' : `${links.length} places`}</h2>
-      <ul>
-        {links.map((link) => (
-          <li key={link.sourceId}>
-            <button
-              type="button"
-              data-testid="backlink"
-              data-source-id={link.sourceId}
-              onClick={(event) => nav.openBlock(link.sourceId, howFromEvent(event))}
-            >
-              <span className={styles.backlinkPage}>
-                {link.pageIcon ?? '📄'} {link.pageTitle || 'Untitled'}
-              </span>
-              <span className={styles.backlinkText}>{link.text}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+    <section className={styles.backlinks} data-testid="backlinks" data-open={open}>
+      <h2>
+        <button
+          type="button"
+          className={styles.backlinksToggle}
+          aria-expanded={open}
+          data-testid="backlinks-toggle"
+          onClick={() => setOpen((o) => !o)}
+        >
+          <span className={open ? styles.chevronOpen : styles.chevron}>
+            <Icon name="chev" size={12} />
+          </span>
+          <Icon name="link" size={14} />
+          Linked from {links.length === 1 ? '1 place' : `${links.length} places`}
+        </button>
+      </h2>
+      <div className={styles.backlinksBody}>
+        <ul inert={!open}>
+          {links.map((link) => (
+            <li key={link.sourceId}>
+              <button
+                type="button"
+                data-testid="backlink"
+                data-source-id={link.sourceId}
+                onClick={(event) => nav.openBlock(link.sourceId, howFromEvent(event))}
+              >
+                <span className={styles.backlinkPage}>
+                  <span aria-hidden="true">{link.pageIcon ?? '📄'}</span>
+                  {link.pageTitle || 'Untitled'}
+                </span>
+                <span className={styles.backlinkText}>{link.text}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }
