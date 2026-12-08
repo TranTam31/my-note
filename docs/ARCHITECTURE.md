@@ -488,7 +488,7 @@ Decided in P5 (2026-12-07):
 
 ### 6.8 Timestamps
 
-- `created_at` is set once, on first insert. Imports use the source's creation time when the source provides it (Notion's API exposes `created_time` and `last_edited_time` per block); otherwise the import time.
+- `created_at` is set once, on first insert. Imports use the source's creation time when the source provides it; otherwise the import time. From a Notion export that means pages and database records (their "Created time" when the database has one); other blocks take the import time, because neither the export nor the Notion connector's page reads carry per-block times (settled in P8, §15.5).
 - `updated_at` changes when the block's **content** changes: `content`, or a prop the registry marks as content (text color, checked, heading level, title, record values, database schema).
 - It does **not** change for: moves (placement only), UI state props (a toggle being open, a view's column width), or changes to children.
 - Split (Enter) gives the second half a new block with a new `created_at`; merge keeps the first block. This follows the ID rules in section 3.1.
@@ -912,6 +912,9 @@ The test fixtures in `tests/fixtures/notion/` were written by hand after these s
 ### 11.2 Files
 
 - **Notion HTML export (ZIP or folder).** ZIP entries are read in memory one at a time, never extracted by name; absolute, drive-letter and `..` names, encrypted entries and unknown compression are refused; each entry and the whole archive are bounded (size, count, expansion ratio, CRC). HTML is parsed by a tolerant parser whose tree is only read (scripts, styles, iframes dropped).
+  - The reader and parser are `@mynote/import/files`, which uses Node and runs in the data worker; the renderer may not import it. The ZIP reader has no dependency (Node's `zlib`), reads through random access so a large export is never loaded whole, and checks the whole central directory and every local header before reading an entry: names (traversal, absolute, drive letter, UNC, control characters, depth 64, duplicates as Windows folds case, a local header naming another file), encryption, method (stored or deflate), counts and sizes (100,000 entries, 512 MiB per entry, 16 GiB in all, ratio 200 above 1 MiB), overlapping entries, then size and CRC after inflating. ZIP64 and code page 437 names are read.
+  - HTML goes through parse5 into plain read-only objects without recursion: scripts, styles, frames, objects, SVG, MathML and comments dropped, nesting cut at 256 levels and a million nodes (flagged), files over 64 Mi characters refused.
+  - Notion's export (checked against a real one): every file at the top level of the ZIP, whatever the page nesting; attachments under their own names; record pages carry typed values (`<time datetime>`, checkbox state, select colours, linked page IDs) while the CSV carries display text; most block details sit in `data-notion-*` attributes (callout icon and colour, highlight colour, equation source, code language, page mention target).
 - **Two passes.** Pass 1 inventories every page (source ID, title, parent). Pass 2 converts bodies with links, subpages, records and attachments resolved against the inventory. IDs derive from the import run and source ID, so references resolve in any order.
 - **Databases** get property types from the export's property rows (text, number, select, multi-select, date, checkbox, URL map directly; status becomes select or status; relations, formulas, rollups and others keep their displayed text and are reported). Views, filters and relation targets are not in Notion's export; each imported database gets one Table view.
 - **Markdown** nests pages by folder and resolves links between files. **CSV** asks the user for the title column and each column's type (nothing is inferred); values that do not fit are left empty and counted.
@@ -1050,7 +1053,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 2. ~~Toggle open/closed state: per block or per device?~~ Decided 2026-12-07: per block, as the `open` UI-state prop (6.3, 6.8). It travels with backups and exports, and saving it never bumps `updated_at`.
 3. Purge window for soft-deleted ordinary blocks (30 days proposed).
 4. ~~Exact Drizzle / drizzle-kit versions and migrator behavior at app start (5.2).~~ Settled by the P1.6 spike on 2026-12-07: drizzle-orm 0.45.4 and drizzle-kit 0.31.11 over `better-sqlite3-multiple-ciphers` 13.2.0; the migrator runs at worker start (PLAN.md P1 Evidence).
-5. Whether the Notion connector import can supply per-block `created_time` (6.8).
+5. ~~Whether the Notion connector import can supply per-block `created_time` (6.8).~~ Settled 2026-12-08 (P8): no. The HTML export carries no block times and the connector's page reads give them for pages and records only; MyNote makes no remote requests, so it cannot ask Notion's API itself.
 6. Web version: whether MyNote should also run on the web, and what that changes (storage, sync, accounts, hosting). Not designed yet; discussed after the first release.
 7. AI model for the in-app chat: cloud, local, or the user's choice (14.4).
 8. Whether semantic search is needed on top of keyword search, and which embedding model handles Vietnamese well (14.4).
@@ -1107,6 +1110,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-12-08: Search results grouped into Pages and Blocks with the keys in a footer; the page picker, trash and paste report share the same rows (§6.9).
 - 2026-12-08: Database and media blocks restyled from the prototype: option colours come from theme tokens (four added for MyNote's brown, orange, yellow and pink), Status options are round pills with a dot, the view's filters show as removable chips under the tabs, and table headers carry their type's icon (§6.7).
 - 2026-12-08: The prototype's motion (page, tab, side peek, breadcrumb, filter chips), with one reduced-motion rule for the whole renderer; the UI redesign in docs/UI-REDESIGN.md is complete (§9.3).
+- 2026-12-08: Safe ZIP reader and tolerant HTML parser in `@mynote/import/files` (worker only), with what a real Notion export looks like; per-block creation times from Notion settled as unavailable (§6.8, §11.2, §15.5).
 
 ---
 

@@ -24,7 +24,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 | P5 | Databases | Database block, Table and List views, records as pages | In progress: all tasks done locally; CI not yet run |
 | P6 | Media | Local images and files, link previews, bookmarks, embeds | In progress: all tasks done locally; previews against the real web and Play in a visible window are manual checks; CI not yet run |
 | P7 | Search | Full-text search with Vietnamese rules | In progress: all tasks done locally; CI not yet run |
-| P8 | Import, export, backup | Notion/Markdown/CSV import, native archive, backup and restore | Not started |
+| P8 | Import, export, backup | Notion/Markdown/CSV import, native archive, backup and restore | In progress: P8.1 done locally |
 | P9 | Password lock | Optional encryption on disk, password screen, change password, recovery key, automatic lock | Not started |
 | P10 | Release validation | All acceptance scenarios, manual Windows checks, budgets, installer | Not started |
 | P11 | Journal | Days with real dates, topics, timeline and topic views, Notion journal conversion | Not started |
@@ -40,7 +40,7 @@ The UI redesign (matching `design/ui-prototype.html`) has its own staged plan in
 | Encrypting SQLite driver in Electron; Drizzle and drizzle-kit versions; migrator at app start | During P1 (task P1.6) |
 | Purge window for soft-deleted ordinary blocks: settled in P3 at 30 days (§6.6) | Done |
 | Simple table storage: settled in P4, whole grid in one block with IDs matched by content (§7.2, §15.1) | Done |
-| Whether the Notion connector import can supply per-block `created_time` | P8 |
+| Per-block `created_time` from Notion: settled in P8, not available from the export or the connector's page reads; pages and records keep theirs (§6.8, §15.5) | Done |
 | Web version: whether and how (§15.6) | After the first release |
 | License for MyNote itself (§15.10) | Before the repository is made public |
 | AI model for in-app chat; whether semantic search is needed (§15.7, §15.8) | P12 |
@@ -555,7 +555,7 @@ Goal: bring data in, get it out, keep it safe (§11).
 
 ### Tasks
 
-- [ ] **P8.1 Safe ZIP reader** and tolerant HTML parser.
+- [x] **P8.1 Safe ZIP reader** and tolerant HTML parser.
 - [ ] **P8.2 Notion HTML export** import in two passes, databases with property types, attachments as assets, import report, `import_runs` and `import_origins`, source timestamps when available.
 - [ ] **P8.3 Markdown and CSV** import (CSV asks for title column and column types).
 - [ ] **P8.4 Native archive** export and open-as-new-workspace with checksum verification.
@@ -570,7 +570,11 @@ Goal: bring data in, get it out, keep it safe (§11).
 
 ### Evidence
 
-_(not started)_
+- **P8.1** (2026-12-08): `@mynote/import/files` (Node only; the renderer may not import it, by lint rule) holds the ZIP reader and the HTML parser.
+  - ZIP: no dependency, Node's `zlib` (`inflateRaw` with `maxOutputLength`, `crc32`). Random access through a `ZipSource` (a buffer in tests, a file handle in the worker), so a large export is never read whole. The whole central directory and every local header are checked before an entry is read. Refused, each with a code and a unit test: traversal, absolute, drive-letter and UNC names, control characters, names nested past 64 folders, two names that are one file on Windows, a local header naming another file, encrypted entries, compression other than stored and deflate, more than 100,000 entries, an entry over 512 MiB or an archive over 16 GiB uncompressed, an expansion ratio over 200 (entries above 1 MiB), overlapping entries, a size that lies, and a bad CRC. ZIP64 and code page 437 names are read.
+  - HTML: parse5 8.1.1 (MIT), copied into plain read-only objects without recursion. Scripts, styles, frames, objects, SVG, MathML and comments are dropped; nesting past 256 levels and files past a million nodes are cut and flagged; files over 64 Mi characters are refused.
+  - Checked by hand against a real Notion export of a test page with every block and property type (all 13 entries read and pass their CRC; every page parses with its title). Notion writes everything at the top level of the ZIP, sets the UTF-8 flag only on non-ASCII names, and uses data descriptors.
+  - Notion's per-block creation times (open question §15.5): the HTML export has none, and the Notion connector's page reads give created and edited times for pages and database records only. The app makes no remote requests, so imports keep source times for pages and records and use the import time for other blocks.
 
 ---
 
