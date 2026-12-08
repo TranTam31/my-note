@@ -373,7 +373,9 @@ test('P5.5: new records take group and filter values; records open in the side p
   await row(db, 'Beta').hover();
   await row(db, 'Beta').getByTestId('record-menu').click();
   await page.getByRole('menuitem', { name: 'Delete' }).click();
-  await expect(db.getByTestId('database-row')).toHaveCount(4);
+  // Alpha renamed, Gamma and Delta stay; Beta's row is gone.
+  await expect(row(db, 'Beta')).toHaveCount(0);
+  await expect(db.getByTestId('database-row')).toHaveCount(3);
   await page.getByRole('button', { name: 'Restore' }).click();
   await expect.poll(() => groups(db)).toContainEqual([s.options.doing, ['Alpha renamed', 'Beta']]);
 });
