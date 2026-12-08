@@ -24,7 +24,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 | P5 | Databases | Database block, Table and List views, records as pages | In progress: all tasks done locally; CI not yet run |
 | P6 | Media | Local images and files, link previews, bookmarks, embeds | In progress: all tasks done locally; previews against the real web and Play in a visible window are manual checks; CI not yet run |
 | P7 | Search | Full-text search with Vietnamese rules | In progress: all tasks done locally; CI not yet run |
-| P8 | Import, export, backup | Notion/Markdown/CSV import, native archive, backup and restore | In progress: P8.1 done locally |
+| P8 | Import, export, backup | Notion/Markdown/CSV import, native archive, backup and restore | In progress: P8.1–P8.2 done locally |
 | P9 | Password lock | Optional encryption on disk, password screen, change password, recovery key, automatic lock | Not started |
 | P10 | Release validation | All acceptance scenarios, manual Windows checks, budgets, installer | Not started |
 | P11 | Journal | Days with real dates, topics, timeline and topic views, Notion journal conversion | Not started |
@@ -556,7 +556,7 @@ Goal: bring data in, get it out, keep it safe (§11).
 ### Tasks
 
 - [x] **P8.1 Safe ZIP reader** and tolerant HTML parser.
-- [ ] **P8.2 Notion HTML export** import in two passes, databases with property types, attachments as assets, import report, `import_runs` and `import_origins`, source timestamps when available.
+- [x] **P8.2 Notion HTML export** import in two passes, databases with property types, attachments as assets, import report, `import_runs` and `import_origins`, source timestamps when available.
 - [ ] **P8.3 Markdown and CSV** import (CSV asks for title column and column types).
 - [ ] **P8.4 Native archive** export and open-as-new-workspace with checksum verification.
 - [ ] **P8.5 Backup and restore** into a new folder; switch workspace and back to the default.
@@ -575,6 +575,13 @@ Goal: bring data in, get it out, keep it safe (§11).
   - HTML: parse5 8.1.1 (MIT), copied into plain read-only objects without recursion. Scripts, styles, frames, objects, SVG, MathML and comments are dropped; nesting past 256 levels and files past a million nodes are cut and flagged; files over 64 Mi characters are refused.
   - Checked by hand against a real Notion export of a test page with every block and property type (all 13 entries read and pass their CRC; every page parses with its title). Notion writes everything at the top level of the ZIP, sets the UTF-8 flag only on non-ASCII names, and uses data descriptors.
   - Notion's per-block creation times (open question §15.5): the HTML export has none, and the Notion connector's page reads give created and edited times for pages and database records only. The app makes no remote requests, so imports keep source times for pages and records and use the import time for other blocks.
+- **P8.2** (2026-12-08): Sidebar → **Import** → Notion export (HTML, ZIP). The main process shows the file dialog; the worker reads the ZIP, converts it in two passes (`planNotionImport`, `@mynote/import/files`) and writes it with `writeImport` (`packages/store/src/imports.ts`) in one transaction, with an `import_runs` row (the report) and `import_origins` for every Notion ID (migration `0005_imports`). The first imported page opens; a notice sums up the import and its Details open the report.
+  - Pass 1 reads every page file for its ID, title, icon, subpage blocks, databases (with record IDs), record property cells and block IDs. Parents come from subpage blocks and database rows, then from folders (exports made with "Create folders for subpages"). Pass 2 converts from the roots down; local IDs are a hash of the run and the Notion ID, so links resolve in any order.
+  - Blocks: paragraphs, headings, the three list types with nesting and `start`, toggles and toggle headings, simple tables (header row and column, widths), images and files (stored as assets from the ZIP, `source: 'import'`), bookmarks, YouTube embeds, subpages and databases. Quotes, callouts (icon and colour kept), dividers, code (language kept), equations and tables of contents become read-only fallback blocks, as for a Notion paste; columns are flattened. Inline: bold, italic, strike, underline, code, text and background colours, web links, inline equations as code, and links to pages or blocks in the export as mentions (others keep their text).
+  - Databases: columns from the table, types from the records' property rows. Text, number, select, multi-select, status, date, checkbox and URL map directly; status groups come from Notion's default colours (gray: To-do, green: Complete, others: In progress); every other type keeps its displayed text. Values come from the record pages (typed: `<time datetime>`, checkbox state, option names and colours), never from the CSV. Dates keep their first day. A record's "Created time" becomes its `created_at`. Each database gets one Table view.
+  - Report: counts, then issues with up to ten examples: columns flattened, properties kept as text, simplified dates, invalid values, missing files, records without a page, links outside the export, files no page uses, files that are not pages.
+  - Tests: 23 unit tests on two sanitized real exports (`tests/fixtures/notion-export/`, workspace IDs removed) and hand-built cases (folders, a missing record page, files outside the export, web images, links outside the export, pages that name each other, unknown blocks, number formats); 8 integration tests (placement, runs and origins, mentions and backlinks, search, database queries, assets stored once, record times, nothing written when one block is invalid); 2 E2E tests (import, report and restart; a file that is not a ZIP, and cancel).
+  - The worker answers operations asynchronously now (an import reads the file in pieces); the main process gives the import 30 minutes instead of the usual 30 seconds.
 
 ---
 
