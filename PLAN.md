@@ -24,7 +24,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 | P5 | Databases | Database block, Table and List views, records as pages | In progress: all tasks done locally; CI not yet run |
 | P6 | Media | Local images and files, link previews, bookmarks, embeds | In progress: all tasks done locally; previews against the real web and Play in a visible window are manual checks; CI not yet run |
 | P7 | Search | Full-text search with Vietnamese rules | In progress: all tasks done locally; CI not yet run |
-| P8 | Import, export, backup | Notion/Markdown/CSV import, native archive, backup and restore | In progress: P8.1–P8.2 done locally |
+| P8 | Import, export, backup | Notion/Markdown/CSV import, native archive, backup and restore | In progress: P8.1–P8.3 done locally |
 | P9 | Password lock | Optional encryption on disk, password screen, change password, recovery key, automatic lock | Not started |
 | P10 | Release validation | All acceptance scenarios, manual Windows checks, budgets, installer | Not started |
 | P11 | Journal | Days with real dates, topics, timeline and topic views, Notion journal conversion | Not started |
@@ -557,7 +557,7 @@ Goal: bring data in, get it out, keep it safe (§11).
 
 - [x] **P8.1 Safe ZIP reader** and tolerant HTML parser.
 - [x] **P8.2 Notion HTML export** import in two passes, databases with property types, attachments as assets, import report, `import_runs` and `import_origins`, source timestamps when available.
-- [ ] **P8.3 Markdown and CSV** import (CSV asks for title column and column types).
+- [x] **P8.3 Markdown and CSV** import (CSV asks for title column and column types).
 - [ ] **P8.4 Native archive** export and open-as-new-workspace with checksum verification.
 - [ ] **P8.5 Backup and restore** into a new folder; switch workspace and back to the default.
 - [ ] **P8.6 Markdown export** of a page.
@@ -582,6 +582,11 @@ Goal: bring data in, get it out, keep it safe (§11).
   - Report: counts, then issues with up to ten examples: columns flattened, properties kept as text, simplified dates, invalid values, missing files, records without a page, links outside the export, files no page uses, files that are not pages.
   - Tests: 23 unit tests on two sanitized real exports (`tests/fixtures/notion-export/`, workspace IDs removed) and hand-built cases (folders, a missing record page, files outside the export, web images, links outside the export, pages that name each other, unknown blocks, number formats); 8 integration tests (placement, runs and origins, mentions and backlinks, search, database queries, assets stored once, record times, nothing written when one block is invalid); 2 E2E tests (import, report and restart; a file that is not a ZIP, and cancel).
   - The worker answers operations asynchronously now (an import reads the file in pieces); the main process gives the import 30 minutes instead of the usual 30 seconds.
+- **P8.3** (2026-12-08): Sidebar → **Import** → Markdown files (.md, ZIP), Markdown folder, CSV as a database. The importers share `plan.ts` (blocks, origins, report, derived IDs) with the Notion one and are written by the same `writeImport`.
+  - Markdown: marked 18.4.0 (MIT, no dependencies) as a lexer only; its tokens are read, nothing is rendered. Pages nest by folder, and a folder next to a page of the same name ("Plans.md" and "Plans/") holds that page's subpages; several top-level pages arrive under one page named after the folder or ZIP. Titles come from front matter, else a leading `# heading`, else the file name (Notion's trailing page ID removed). Links to other files (relative paths, a leading `/` for the top, `[[wiki links]]` by name) become mentions; links to files not in the import keep their text. Images and attachments next to the files become assets; web images stay links (no web requests). Lists, to-dos, headings, tables and YouTube links map to MyNote types; code, quotes (with `> [!NOTE]` alerts as callouts) and dividers become fallback blocks; HTML keeps its text.
+  - Files on disk: a folder is listed without hidden files and folders and without following links or junctions; every read checks that the file's real path is still inside the chosen folder (a junction inside it could otherwise lead out; an integration test proves it). Loose files must come from one folder; their images are found next to them.
+  - CSV: RFC 4180 (quotes, doubled quotes, line breaks in fields), comma, semicolon or tab from the header, UTF-8 or else Windows-1252 (reported). The dialog lists the columns with sample values; every column starts as Text and the first as the title (nothing is inferred), and asks how dates (day or month first) and numbers (1,234.5 or 1.234,5, suggested from the delimiter) are written. The main process keeps the chosen path and gives the renderer a token. The file becomes a page holding a database, one record per row; rows with no value are left out; values that do not fit their type are left empty and listed with the column and value; select options get colours in turn. Limits: 64 MB, 100,000 rows, 200 columns.
+  - Tests: 11 Markdown and 11 CSV unit tests (every block, titles, nesting, links and wiki links, assets, paths outside the import, ZIP, parser limits; quoting, delimiters, encodings, numbers, dates, values, limits); 4 integration tests (folder listing and junctions, a folder import with backlinks, assets and search, loose files, a CSV database query); 4 E2E tests (folder, files with an image, CSV with the column dialog and report, cancelling the dialog).
 
 ---
 

@@ -922,6 +922,10 @@ The test fixtures in `tests/fixtures/notion/` were written by hand after these s
   - Database property types come from the record pages' property rows, values from their typed markup (never the CSV's display text). Status groups follow Notion's default colours (gray To-do, green Complete, others In progress). Dates keep their first day; a record's Created time becomes its `created_at`.
 - **Databases** get property types from the export's property rows (text, number, select, multi-select, date, checkbox, URL map directly; status becomes select or status; relations, formulas, rollups and others keep their displayed text and are reported). Views, filters and relation targets are not in Notion's export; each imported database gets one Table view.
 - **Markdown** nests pages by folder and resolves links between files. **CSV** asks the user for the title column and each column's type (nothing is inferred); values that do not fit are left empty and counted.
+  - As built (P8.3): **Import** → Markdown files (.md or a ZIP of them), Markdown folder, CSV as a database. Every importer produces the same plan (`plan.ts`: blocks with derived IDs, origins, report) for `writeImport`.
+  - Markdown is read with marked's lexer (GitHub tables, task lists, strikethrough). A folder next to a page of the same name holds its subpages; several top-level pages go under one page named after the folder or ZIP. Titles: front matter, else a leading `# heading`, else the file name. Relative links, links from the top (`/…`) and `[[wiki links]]` to files in the import become mentions; images and attachments next to the files become assets; web images stay links. Code, quotes (GitHub alerts as callouts) and dividers become fallback blocks.
+  - Folders on disk are listed without hidden entries, links or junctions, and every read checks the file's real path against the folder's, so nothing outside the chosen folder is read. Loose files come from one folder; their images are found beside them.
+  - CSV: the delimiter (comma, semicolon, tab) comes from the header, the encoding is UTF-8 or else Windows-1252. The dialog also asks how dates and numbers are written (the decimal separator is suggested from the delimiter). The main process keeps the chosen file and gives the renderer a token for it. The file becomes a page holding the database; empty rows are left out.
 - Everything from one import is written in one transaction. The report lists unresolved links, missing files, read-only blocks, properties kept as text, invalid values and skipped files.
 
 ### 11.3 Native archive (complete export)
@@ -1116,6 +1120,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-12-08: The prototype's motion (page, tab, side peek, breadcrumb, filter chips), with one reduced-motion rule for the whole renderer; the UI redesign in docs/UI-REDESIGN.md is complete (§9.3).
 - 2026-12-08: Safe ZIP reader and tolerant HTML parser in `@mynote/import/files` (worker only), with what a real Notion export looks like; per-block creation times from Notion settled as unavailable (§6.8, §11.2, §15.5).
 - 2026-12-08: Notion HTML export import: sidebar Import menu, two-pass conversion, `writeImport` in one transaction with `import_runs` and `import_origins` (migration `0005_imports`), and an import report (§6.9, §11.2).
+- 2026-12-08: Markdown (files, ZIP, folder) and CSV imports; folders read without leaving them (real paths checked); CSV column dialog with date order and decimal separator (§11.2).
 
 ---
 
