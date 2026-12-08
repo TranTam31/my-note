@@ -2,7 +2,7 @@
 
 Bring the desktop app's look in line with the prototype in [design/ui-prototype.html](../design/ui-prototype.html), and give the renderer a folder structure that says what each file is for.
 
-Status: **stages 0–8 done** (folders and import rules; tokens and theme; building blocks; shell layout; sidebar; page; side peek; dialogs; database and media); stage 9 not started. When a stage starts, record it in [PLAN.md](../PLAN.md) and in the changelog of [ARCHITECTURE.md](ARCHITECTURE.md), as for any phase.
+Status: **all stages done** (folders and import rules; tokens and theme; building blocks; shell layout; sidebar; page; side peek; dialogs; database and media; motion and final pass). When a stage starts, record it in [PLAN.md](../PLAN.md) and in the changelog of [ARCHITECTURE.md](ARCHITECTURE.md), as for any phase.
 
 ## 1. Decisions
 
@@ -187,11 +187,12 @@ Each stage ends with `pnpm check` and all three test layers green, and with scre
 - Media blocks, link menu and file cards checked against the tokens in both themes.
 - As built: option chips take `--c-<colour>-bg` / `-tx`; MyNote has nine option colours and the prototype six, so `tokens.css` adds brown, orange, yellow and pink in both themes. Status options are round pills with a dot. The view's filters show as chips under the tabs ("Status is not Done", with a remove button); clicking a chip does nothing yet, the Filter panel edits them. Table headers show the type's icon (`property-icons.ts`, shared with the record properties), the row's Open button is the prototype's chip (bordered, with the peek icon), checkboxes use the accent colour, and + buttons use the plus icon. The last characters used as icons are gone: sort and order arrows, 📎, ↻ and ▶ are `Icon`s; `icons.tsx` gains four MyNote-only symbols (`arrow-up`, `arrow-down`, `file`, `play`). The video's play button turns accent-coloured on hover instead of red. `databases.spec.ts` checks the filter chip.
 
-### Stage 9: motion and final pass
+### Stage 9: motion and final pass — done
 
 - The prototype's animations (page in, tab in/out, peek, sidebar float) behind `prefers-reduced-motion`.
 - Full visual pass in a visible window, light and dark, small and large windows; Vietnamese text in every surface.
 - Update ARCHITECTURE.md §9 (shell layout, theme) and its changelog; tick the stages in PLAN.md.
+- As built: page in (`.content`, 360 ms), tab in (only tabs opened after start; restored tabs appear at once), side peek in, breadcrumb fade (the view bar keys it by page) and filter chip pop join the overlay animations from earlier stages. Closing animations (tab out, row out, menu and dialog out) were left out: they need the element kept after React removes it, for little gain. One `prefers-reduced-motion` rule in `styles/base.css` covers everything, BlockNote and Mantine included. The final pass used screenshots of hidden windows at 1600×1000 and 900×640 in both themes with Vietnamese text, not a visible window, so nothing opens on the desktop during the check. It found one real problem: in a 900 px window a 520 px side peek left the page about 190 px wide. The peek is now capped so the page keeps at least 420 px, or half the view in small windows (the stored width is unchanged), and windows narrower than 1000 px get a 30 px title and a smaller icon.
 
 ## 4. Checking against the design
 

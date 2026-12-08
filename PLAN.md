@@ -31,7 +31,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 | P12 | AI access (research first) | Read tools, read-only MCP server, then in-app chat | Not started |
 | P13 | User-defined blocks (research first) | Declarative block definitions and sandboxed widgets | Not started |
 
-The UI redesign (matching `design/ui-prototype.html`) has its own staged plan in [docs/UI-REDESIGN.md](docs/UI-REDESIGN.md). Status: stages 0 (renderer folders), 1 (tokens and theme), 2 (building blocks), 3 (shell layout), 4 (sidebar), 5 (page), 6 (side peek), 7 (dialogs) and 8 (database and media) done locally; CI not yet run.
+The UI redesign (matching `design/ui-prototype.html`) has its own staged plan in [docs/UI-REDESIGN.md](docs/UI-REDESIGN.md). Status: all ten stages (0–9) done locally; CI not yet run.
 
 ## Decisions to settle before a phase starts
 
