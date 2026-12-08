@@ -1,4 +1,5 @@
-// App shell: sidebar, tab strip, main view and side peek, status bar (ARCHITECTURE.md §9).
+// App shell (ARCHITECTURE.md §9, design/ui-prototype.html): sidebar, tab strip, the main view
+// with its bar, and the side peek.
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { BridgeError, RecoveryEntry, TabSession, WorkspaceInfo } from '../../shared/bridge';
 import { flushAll, registerFlush } from '../editor/saving/flush-registry';
@@ -17,7 +18,7 @@ import { Notices } from './notices/Notices';
 import { SidePeek } from './peek/SidePeek';
 import { Sidebar } from './sidebar/Sidebar';
 import { TabStrip } from './tabs/TabStrip';
-import { StatusBar } from './view/StatusBar';
+import { ViewBar } from './view/ViewBar';
 import {
   activeTab,
   initialTabs,
@@ -29,7 +30,6 @@ import {
 import { TrashDialog } from '../dialogs/trash/TrashDialog';
 import { loadTheme } from '../services/theme';
 import { setWorkspace } from '../services/workspace';
-import { IconButton } from '../ui/button/IconButton';
 
 type Boot =
   | { state: 'loading' }
@@ -112,17 +112,17 @@ export function App() {
 
   if (state.state !== 'ready') {
     return (
-      <div className={styles.shell}>
-        <div className={styles.work}>
-          <div className={styles.views} />
-          <StatusBar workerState={state.state === 'loading' ? 'checking' : state.state}>
-            {state.state === 'loading' && <span>Opening workspace…</span>}
-            {state.state === 'no-bridge' && <span>Browser preview: no data worker</span>}
-            {state.state === 'failed' && (
-              <span className={styles.error}>{state.error.message}</span>
-            )}
-          </StatusBar>
-        </div>
+      <div className={styles.startup}>
+        <span
+          role="status"
+          data-testid="worker-status"
+          data-state={state.state === 'loading' ? 'checking' : state.state}
+          className={state.state === 'failed' ? styles.error : undefined}
+        >
+          {state.state === 'loading' && 'Opening workspace…'}
+          {state.state === 'no-bridge' && 'Browser preview: no data worker'}
+          {state.state === 'failed' && state.error.message}
+        </span>
       </div>
     );
   }
@@ -312,31 +312,19 @@ function Workbench({
     [],
   );
   const closePeek = useCallback(() => void go({ type: 'closePeek' }), [go]);
+  const goBack = useCallback(() => void go({ type: 'back' }), [go]);
+  const goForward = useCallback(() => void go({ type: 'forward' }), [go]);
+  const closeActiveTab = useCallback(
+    () => void closeTab(latest.current.session.activeTabId),
+    [closeTab],
+  );
   const peekGone = useCallback(() => dispatch({ type: 'closePeek' }), []);
 
   return (
     <div className={styles.shell} style={{ gridTemplateColumns: '248px 1fr' }}>
       <Sidebar rootId={rootId} activePageId={view.main} onOpenTrash={() => setTrashOpen(true)} />
       <div className={styles.work}>
-        <div className={styles.toolbar}>
-          <IconButton
-            icon="back"
-            label="Back"
-            title="Back (Alt+Left)"
-            className={styles.navButton}
-            data-testid="history-back"
-            disabled={tab.back.length === 0}
-            onClick={() => void go({ type: 'back' })}
-          />
-          <IconButton
-            icon="fwd"
-            label="Forward"
-            title="Forward (Alt+Right)"
-            className={styles.navButton}
-            data-testid="history-forward"
-            disabled={tab.forward.length === 0}
-            onClick={() => void go({ type: 'forward' })}
-          />
+        <div className={styles.tabRow}>
           <TabStrip
             tabs={session.tabs}
             activeTabId={session.activeTabId}
@@ -348,15 +336,26 @@ function Workbench({
           />
         </div>
         <div className={styles.views}>
-          <PageView
-            key={`${tab.id}:${view.main}`}
-            pageId={view.main}
-            role="main"
-            initialScroll={view.scroll?.main ?? 0}
-            onScroll={(top) => dispatch({ type: 'scroll', which: 'main', top })}
-            recoveries={recoveries}
-            onRecoveryHandled={onRecoveryHandled}
-          />
+          <div className={styles.mainColumn}>
+            <ViewBar
+              pageId={view.main}
+              canGoBack={tab.back.length > 0}
+              canGoForward={tab.forward.length > 0}
+              onBack={goBack}
+              onForward={goForward}
+            />
+            <PageView
+              key={`${tab.id}:${view.main}`}
+              pageId={view.main}
+              role="main"
+              initialScroll={view.scroll?.main ?? 0}
+              onScroll={(top) => dispatch({ type: 'scroll', which: 'main', top })}
+              recoveries={recoveries}
+              onRecoveryHandled={onRecoveryHandled}
+              onBack={tab.back.length > 0 ? goBack : undefined}
+              onCloseTab={closeActiveTab}
+            />
+          </div>
           {view.peek !== undefined && (
             <SidePeek
               width={session.peekWidth}
@@ -377,9 +376,14 @@ function Workbench({
             </SidePeek>
           )}
         </div>
-        <StatusBar workerState="ready">
-          <span className={styles.ok}>Workspace open</span>
-        </StatusBar>
+        <span
+          className={styles.srOnly}
+          role="status"
+          data-testid="worker-status"
+          data-state="ready"
+        >
+          Workspace open
+        </span>
       </div>
       {trashOpen && <TrashDialog onClose={() => setTrashOpen(false)} />}
       <PagePicker />

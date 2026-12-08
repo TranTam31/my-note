@@ -1,0 +1,173 @@
+/* The main view's bar (design/ui-prototype.html: `.topbar`, `.crumbs`, `.save-status`). */
+.bar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  height: 44px;
+  padding: 0 10px 0 12px;
+  background: var(--bg);
+}
+
+.nav {
+  display: flex;
+  margin-right: 2px;
+}
+
+.crumbs {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+}
+
+.crumbItem {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  min-width: 0;
+}
+
+.crumb {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+button.crumb:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.static {
+  cursor: default;
+}
+
+.current {
+  color: var(--text);
+}
+
+.gone {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+.crumbTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.separator {
+  flex: none;
+  color: var(--text-3);
+}
+
+.saveStatus {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  padding: 0 6px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.saveDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+  transition: background 200ms;
+}
+
+.saveStatus[data-state='saving'] .saveDot {
+  background: var(--c-amber-tx);
+  animation: pulse 900ms ease-in-out infinite;
+}
+
+.saveStatus[data-state='error'] {
+  color: var(--danger);
+}
+
+.saveStatus[data-state='error'] .saveDot {
+  background: var(--danger);
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+}
+
+.textButton {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.textButton:hover,
+.menuButton:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.menuButton {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saveStatus[data-state='saving'] .saveDot {
+    animation: none;
+  }
+}

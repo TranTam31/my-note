@@ -1,12 +1,13 @@
-// A page as shown in the main view or the side peek (ARCHITECTURE.md §9.1, §9.2): breadcrumb,
-// icon, editable title, the editor, and "Linked from". A page in the trash or deleted for good
-// shows a notice instead of an empty editor.
+// A page as shown in the main view or the side peek (ARCHITECTURE.md §9.1, §9.2): icon, editable
+// title, the editor, and "Linked from". A page in the trash or deleted for good shows what
+// happened instead of an empty editor. The main view's breadcrumb is in its bar (shell/view).
 import type { BlockRow } from '@mynote/model';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Backlink, PagePath, RecoveryEntry } from '../../shared/bridge';
+import type { Backlink, RecoveryEntry } from '../../shared/bridge';
 import { RecordProperties } from '../blocks/database/RecordProperties';
 import { PageEditor, type Reveal } from '../editor/PageEditor';
 import { call, errorMessage } from '../services/bridge';
+import { GoneView } from './GoneView';
 import { IconPicker } from './IconPicker';
 import { howFromEvent, nav } from '../services/navigation';
 import { restorePage, updatePage } from '../services/page-actions';
@@ -33,6 +34,10 @@ export interface PageViewProps {
   onRecoveryHandled(pageId: string): void;
   /** The page went to the trash or was deleted while shown (the side peek closes). */
   onGone?(): void;
+  /** Main view: go back in the tab's history, when there is somewhere to go. */
+  onBack?: (() => void) | undefined;
+  /** Main view: close the tab. */
+  onCloseTab?: (() => void) | undefined;
 }
 
 export function PageView(props: PageViewProps) {
@@ -112,6 +117,8 @@ export function PageView(props: PageViewProps) {
     [],
   );
 
+  const restore = () => void restorePage(pageId).then((ok) => ok && setReloads((n) => n + 1));
+
   return (
     <div
       ref={scrollRef}
@@ -122,9 +129,12 @@ export function PageView(props: PageViewProps) {
     >
       <div className={styles.content}>
         {goneNow && (
-          <GoneNotice
+          <GoneView
+            pageId={pageId}
             reason={goneNow}
-            onRestore={() => void restorePage(pageId).then((ok) => ok && setReloads((n) => n + 1))}
+            onRestore={restore}
+            onBack={props.onBack}
+            onCloseTab={props.onCloseTab}
           />
         )}
         {!goneNow && load.state === 'loading' && <div className={styles.placeholder}>Loading…</div>}
@@ -134,14 +144,16 @@ export function PageView(props: PageViewProps) {
           </div>
         )}
         {!goneNow && load.state === 'gone' && (
-          <GoneNotice
+          <GoneView
+            pageId={pageId}
             reason={load.reason}
-            onRestore={() => void restorePage(pageId).then((ok) => ok && setReloads((n) => n + 1))}
+            onRestore={restore}
+            onBack={props.onBack}
+            onCloseTab={props.onCloseTab}
           />
         )}
         {!goneNow && load.state === 'ready' && (
           <>
-            <Breadcrumb pageId={pageId} />
             <PageHeader pageId={pageId} title={load.title} icon={load.icon} />
             <RecordProperties pageId={pageId} />
             <PageEditor
@@ -158,61 +170,6 @@ export function PageView(props: PageViewProps) {
           </>
         )}
       </div>
-    </div>
-  );
-}
-
-function GoneNotice({ reason, onRestore }: { reason: 'trash' | 'missing'; onRestore(): void }) {
-  return (
-    <div className={styles.notice} role="status" data-testid="page-gone" data-reason={reason}>
-      {reason === 'trash' ? (
-        <>
-          <span>This page is in the trash.</span>
-          <button type="button" onClick={onRestore}>
-            Restore
-          </button>
-        </>
-      ) : (
-        <span>This page was deleted.</span>
-      )}
-    </div>
-  );
-}
-
-function Breadcrumb({ pageId }: { pageId: string }) {
-  const revision = useRevision();
-  const [path, setPath] = useState<PagePath | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    void call('pages.path', { id: pageId })
-      .then((result) => {
-        if (!cancelled) setPath(result);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [pageId, revision]);
-  if (!path || path.ancestors.length === 0) return <div className={styles.breadcrumb} />;
-  return (
-    <div className={styles.breadcrumb} data-testid="breadcrumb">
-      {path.ancestors.map((page) => (
-        <span key={page.id} className={styles.crumb}>
-          <button
-            type="button"
-            onClick={(event) =>
-              // A database opens its page at the database.
-              page.database
-                ? nav.openBlock(page.id, howFromEvent(event))
-                : nav.openPage(page.id, howFromEvent(event))
-            }
-          >
-            {page.icon ? `${page.icon} ` : ''}
-            {page.title || (page.database ? 'Untitled database' : 'Untitled')}
-          </button>
-          <span aria-hidden="true">/</span>
-        </span>
-      ))}
     </div>
   );
 }

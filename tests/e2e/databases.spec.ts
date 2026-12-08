@@ -496,7 +496,7 @@ test('Load more pages a large view; a database duplicates with its records; D5 n
   await expect(mainView(page).getByTestId('page-title')).toHaveValue('');
   await mainView(page).getByTestId('page-title').fill('Inside a record');
   await mainView(page).getByTestId('page-title').press('Enter');
-  const crumbs = mainView(page).getByTestId('breadcrumb');
+  const crumbs = page.getByTestId('view-bar').getByTestId('breadcrumb');
   await expect(crumbs).toContainText('Getting started');
   await expect(crumbs).toContainText('Tasks');
   await expect(crumbs).toContainText('Alpha');

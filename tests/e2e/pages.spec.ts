@@ -169,10 +169,14 @@ test('A13: links follow renames and moves; trash and restore keep IDs', async ()
     await blockMention.click();
     await expectMainPage(page, 'Renamed target');
     await expect(mainView(page).locator(`.bn-block-outer[data-id="${blockId}"]`)).toBeVisible();
-    await expect(mainView(page).getByTestId('breadcrumb')).toContainText('Getting started');
+    await expect(page.getByTestId('view-bar').getByTestId('breadcrumb')).toContainText(
+      'Getting started',
+    );
     // "Linked from" lists the page that mentions it.
     await expect(mainView(page).getByTestId('backlink')).toHaveCount(1);
     await expect(mainView(page).getByTestId('backlinks')).toContainText('Getting started');
+    // The view bar counts the places that link here.
+    await expect(page.getByTestId('backlink-count')).toHaveText('1');
 
     // Trash: back on the first page the mentions are struck through and the page block is gone.
     await sidebarMenu(page, 'Renamed target', 'Move to trash');

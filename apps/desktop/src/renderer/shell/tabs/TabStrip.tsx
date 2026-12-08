@@ -77,11 +77,12 @@ function TabButton({
 }) {
   const target = useTarget(tab.current.main);
   const title = target === undefined ? '' : displayTitle(target);
+  const gone = target !== undefined && target.state !== 'live';
   return (
     <div
       role="tab"
       aria-selected={active}
-      className={`${styles.tab} ${active ? styles.active : ''}`}
+      className={`${styles.tab} ${active ? styles.active : ''} ${gone ? styles.gone : ''}`}
       data-testid="tab"
       data-tab-id={tab.id}
       data-page-id={tab.current.main}
@@ -113,10 +114,12 @@ function TabButton({
         {target?.icon ?? '📄'}
       </span>
       <span className={styles.title}>{title}</span>
+      {tab.current.peek !== undefined && <PeekBadge pageId={tab.current.peek} />}
       <button
         type="button"
         className={styles.close}
         aria-label="Close tab"
+        title="Close tab (Ctrl+W)"
         onClick={(event) => {
           event.stopPropagation();
           onClose();
@@ -125,5 +128,17 @@ function TabButton({
         <Icon name="x" size={12} />
       </button>
     </div>
+  );
+}
+
+/** A small mark on a tab whose view has a side peek open, with the peeked page's icon. */
+function PeekBadge({ pageId }: { pageId: string }) {
+  const target = useTarget(pageId);
+  const label = `Side peek: ${displayTitle(target)}`;
+  return (
+    <span className={styles.peekBadge} title={label} aria-label={label} data-testid="tab-peek">
+      <Icon name="peek" size={11} />
+      <span aria-hidden="true">{target?.icon ?? '📄'}</span>
+    </span>
   );
 }

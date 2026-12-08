@@ -1,0 +1,101 @@
+// The bar at the top of the main view (design/ui-prototype.html, `.topbar`): back and forward,
+// the breadcrumb of the page, the save status, how many places link here, and the page menu.
+// The active tab flows into it, so the breadcrumb reads as that tab's address.
+import { useEffect, useState } from 'react';
+import { call } from '../../services/bridge';
+import { useTarget } from '../../services/targets';
+import { useRevision } from '../../services/workspace';
+import { IconButton } from '../../ui/button/IconButton';
+import { Icon } from '../../ui/icon/Icon';
+import { Menu } from '../../ui/menu/Menu';
+import { Breadcrumbs } from './Breadcrumbs';
+import { pageMenuItems } from './page-menu';
+import { SaveStatus } from './SaveStatus';
+import styles from './View.module.css';
+
+export interface ViewBarProps {
+  pageId: string;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  onBack(): void;
+  onForward(): void;
+}
+
+export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: ViewBarProps) {
+  const target = useTarget(pageId);
+  const live = target?.state === 'live';
+  return (
+    <header className={styles.bar} data-testid="view-bar">
+      <div className={styles.nav}>
+        <IconButton
+          icon="back"
+          label="Back"
+          title="Back (Alt+Left)"
+          data-testid="history-back"
+          disabled={!canGoBack}
+          onClick={onBack}
+        />
+        <IconButton
+          icon="fwd"
+          label="Forward"
+          title="Forward (Alt+Right)"
+          data-testid="history-forward"
+          disabled={!canGoForward}
+          onClick={onForward}
+        />
+      </div>
+      <Breadcrumbs pageId={pageId} />
+      <SaveStatus />
+      <div className={styles.actions}>
+        {live && <BacklinkCount pageId={pageId} />}
+        {live && (
+          <Menu
+            label="Page actions"
+            testId="page-menu"
+            className={styles.menuButton}
+            items={() => pageMenuItems(pageId)}
+          >
+            <Icon name="dots" />
+          </Menu>
+        )}
+      </div>
+    </header>
+  );
+}
+
+/** "🔗 3": how many places link to the page; a click scrolls to "Linked from". */
+function BacklinkCount({ pageId }: { pageId: string }) {
+  const revision = useRevision();
+  const [count, setCount] = useState<{ pageId: string; value: number } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void call('pages.backlinks', { id: pageId })
+      .then((links) => {
+        if (!cancelled) setCount({ pageId, value: links.length });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [pageId, revision]);
+  const value = count?.pageId === pageId ? count.value : 0;
+  if (value === 0) return null;
+  const label = `Linked from ${value === 1 ? '1 place' : `${value} places`}`;
+  return (
+    <button
+      type="button"
+      className={styles.textButton}
+      title={label}
+      aria-label={label}
+      data-testid="backlink-count"
+      onClick={() =>
+        document
+          .querySelector('[data-testid="main-view"] [data-testid="backlinks"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    >
+      <Icon name="link" size={14} />
+      {value}
+    </button>
+  );
+}

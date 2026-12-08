@@ -1,53 +1,129 @@
+/* Tab strip (design/ui-prototype.html, "Tab strip"). It sits on the chrome colour; the active tab
+   takes the page colour and flows into the view bar below it. */
 .strip {
   display: flex;
   flex: 1;
   align-items: flex-end;
   gap: 2px;
   min-width: 0;
+  height: 40px;
+  padding: 0 8px;
   overflow-x: auto;
-  scrollbar-width: thin;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  user-select: none;
+}
+
+.strip::-webkit-scrollbar {
+  display: none;
 }
 
 .tab {
+  position: relative;
   display: flex;
-  flex: 0 1 200px;
-  gap: 6px;
+  flex: 0 1 210px;
+  gap: 7px;
   align-items: center;
-  min-width: 72px;
-  height: 32px;
-  padding: 0 4px 0 10px;
-  border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: 6px 6px 0 0;
+  min-width: 46px;
+  height: 34px;
+  padding: 0 6px 0 10px;
+  border-radius: 9px 9px 0 0;
   color: var(--text-2);
-  font-size: 13px;
   cursor: default;
-  user-select: none;
+  transition:
+    background 140ms,
+    color 140ms;
 }
 
 .tab:hover {
   background: var(--bg-hover);
+  color: var(--text);
 }
 
-.active {
-  border-color: var(--border);
+.active,
+.active:hover {
+  z-index: 2;
+  flex-shrink: 0.4;
+  min-width: 120px;
   background: var(--bg);
   color: var(--text);
 }
 
-.active:hover {
-  background: var(--bg);
+/* Concave corners where the active tab meets the bar below it. */
+.active::before,
+.active::after {
+  position: absolute;
+  bottom: 0;
+  width: 9px;
+  height: 9px;
+  pointer-events: none;
+  content: '';
+}
+
+.active::before {
+  left: -9px;
+  background: radial-gradient(circle at 0 0, transparent 8.5px, var(--bg) 9px);
+}
+
+.active::after {
+  right: -9px;
+  background: radial-gradient(circle at 100% 0, transparent 8.5px, var(--bg) 9px);
+}
+
+/* Thin separators between inactive tabs, hidden next to the active or hovered tab. */
+.tab:not(.active)::after {
+  position: absolute;
+  top: 10px;
+  right: -1px;
+  bottom: 10px;
+  width: 1px;
+  background: var(--border-strong);
+  content: '';
+  transition: opacity 140ms;
+}
+
+.tab:not(.active):is(:hover, :has(+ .active), :has(+ .tab:hover), :last-of-type)::after {
+  opacity: 0;
 }
 
 .icon {
   flex: none;
+  width: 18px;
+  font-size: 14px;
+  line-height: 1;
+  text-align: center;
 }
 
 .title {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 13px;
   white-space: nowrap;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent);
+}
+
+.active .title {
+  font-weight: 500;
+}
+
+.gone .title {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+/* This tab's view has a side peek open. */
+.peekBadge {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+  align-items: center;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--bg-hover);
+  color: var(--text-3);
+  font-size: 11px;
 }
 
 .close {
@@ -58,31 +134,42 @@
   height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: 4px;
   background: none;
-  color: inherit;
-  font: inherit;
+  color: var(--text-3);
+  opacity: 0;
   cursor: pointer;
+  transition:
+    opacity 120ms,
+    background 120ms;
+}
+
+.tab:hover .close,
+.active .close,
+.close:focus-visible {
+  opacity: 1;
 }
 
 .close:hover {
-  background: var(--bg-hover);
+  background: var(--bg-active);
+  color: var(--text);
 }
 
 .newTab {
   display: grid;
   flex: none;
   place-items: center;
-  align-self: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
+  margin: 0 0 4px 6px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: none;
-  color: var(--text-2);
+  color: var(--text-3);
   cursor: pointer;
 }
 
 .newTab:hover {
   background: var(--bg-hover);
+  color: var(--text);
 }

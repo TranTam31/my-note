@@ -1,0 +1,54 @@
+// The ⋯ menu of the page in the main view: the same page operations as the sidebar's menu, for
+// the page that is open.
+import { pickPage } from '../../dialogs/page-picker/picker';
+import { request } from '../../services/bridge';
+import { nav } from '../../services/navigation';
+import { notify } from '../../services/notices';
+import { duplicatePage, movePage, trashPage } from '../../services/page-actions';
+import { getWorkspace } from '../../services/workspace';
+import type { MenuItem } from '../../ui/menu/Menu';
+
+export function pageMenuItems(pageId: string): MenuItem[] {
+  return [
+    { label: 'Open in new tab', icon: 'tab', run: () => nav.openPage(pageId, 'newTabFront') },
+    {
+      label: 'Copy link',
+      icon: 'link',
+      run: () =>
+        void request('clipboard.copyBlockLink', { blockId: pageId }).then((result) =>
+          notify(
+            result.ok
+              ? { message: 'Link copied.' }
+              : { message: result.error.message, tone: 'error' },
+          ),
+        ),
+    },
+    { label: 'Duplicate', icon: 'copy', run: () => void duplicatePage(pageId) },
+    {
+      label: 'Move to…',
+      icon: 'move',
+      run: () =>
+        void (async () => {
+          const rootId = getWorkspace()?.rootId;
+          const choice = await pickPage({
+            title: 'Move to',
+            exclude: new Set([pageId]),
+            allowTopLevel: rootId !== undefined,
+          });
+          if (!choice) return;
+          if (choice === 'top') {
+            if (rootId) await movePage(pageId, rootId);
+          } else {
+            await movePage(pageId, choice.id);
+          }
+        })(),
+    },
+    {
+      label: 'Move to trash',
+      icon: 'trash',
+      danger: true,
+      separated: true,
+      run: () => void trashPage(pageId),
+    },
+  ];
+}
