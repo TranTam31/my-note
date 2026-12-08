@@ -749,7 +749,7 @@ No storage code and no migration are needed for a new type, because `content` an
    ```
 
 3. The renderer builds the tree (children sorted by `sort_key`, then `id`), converts rows to BlockNote blocks with each type's codec, and loads them into the editor. It also keeps the `id → sort_key` map.
-4. Page title, icon, backlinks and summaries of child pages and mentioned targets load alongside.
+4. Page title, icon, backlinks and summaries of child pages and mentioned targets load alongside. The load also answers the page's `created_at` and an edited time: the latest `updated_at` of the page row and the rows loaded with it, not counting pages and databases inside it. Deleting a block does not move it. The page header shows both as relative times ("Created 3 days ago · Edited just now"); Edited moves to now when that editor's changes are saved.
 
 ### 8.2 Capturing changes
 
@@ -1101,6 +1101,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-12-08: Theme setting (Light / Dark / System) through `nativeTheme.themeSource`, stored in `ui-state.json`; the prototype's design tokens, with BlockNote's colours mapped to them (§9.3).
 - 2026-12-08: Shell layout from the prototype: tab strip on top, a bar per main view with the breadcrumb, save status, backlink count and page menu; no status bar; a page in the trash or deleted is explained in its tab with Restore / Go back / Close tab (§9.2).
 - 2026-12-08: Sidebar from the prototype: workspace header, Search and New page at the top, trash count, Ctrl+\ closes it, and the left edge shows it floating while closed (§9.1).
+- 2026-12-08: Page layout from the prototype: loading a page answers its created and edited times, shown under the title; a 760 px column that widens for a database; record properties with type icons; "Linked from" folds away (§8.1).
 
 ---
 
