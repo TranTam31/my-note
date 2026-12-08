@@ -2,7 +2,7 @@
 
 Bring the desktop app's look in line with the prototype in [design/ui-prototype.html](../design/ui-prototype.html), and give the renderer a folder structure that says what each file is for.
 
-Status: **stages 0–3 done** (folders and import rules; tokens and theme; building blocks; shell layout); stages 4–9 not started. When a stage starts, record it in [PLAN.md](../PLAN.md) and in the changelog of [ARCHITECTURE.md](ARCHITECTURE.md), as for any phase.
+Status: **stages 0–4 done** (folders and import rules; tokens and theme; building blocks; shell layout; sidebar); stages 5–9 not started. When a stage starts, record it in [PLAN.md](../PLAN.md) and in the changelog of [ARCHITECTURE.md](ARCHITECTURE.md), as for any phase.
 
 ## 1. Decisions
 
@@ -154,11 +154,12 @@ Each stage ends with `pnpm check` and all three test layers green, and with scre
 - Gone page (trash / deleted) drawn as the prototype's `gone-view`.
 - As built: the side peek sits beside the main column at full height, with its own 44 px bar level with the view bar (stage 6 makes it push the page). The breadcrumb ends with the page itself; a page in the trash reads "Trash / title", struck through. The save status shows nothing before the first change. The page menu offers Open in new tab, Copy link, Duplicate, Move to… and Move to trash. `worker-status` stays as a visually hidden live region once the workspace is open; before that, the startup message sits in the middle of the window. Tests that looked for the breadcrumb inside the page now find it in the view bar; new E2E test `shell.spec.ts`.
 
-### Stage 4: sidebar
+### Stage 4: sidebar — done
 
 - Workspace header with name and the collapse button. The workspace menu stays hidden until P8.
 - Collapse and reopen with Ctrl+\ and the buttons; while closed, hovering the left edge shows the sidebar floating; state kept per device (localStorage, like expansion).
 - Search and New page at the top; tree rows with the prototype's spacing, hover actions and open/close animation; trash with a count; theme switch in the footer.
+- As built: the header shows the app's name (the workspace has none until P8) and no menu. The open/closed state is `mynote-sidebar-open` in localStorage (`shell/sidebar/useSidebar.ts`); a closed sidebar is `inert`, so Tab skips it. The floating sidebar stays while a menu or dialog opened from it is up, and its header button pins it open. Expanding animates the subpages in; collapsing removes them at once, because tests read the tree straight after a click. Import and Back up now wait for P8 and P9. Rows carry `data-testid="sidebar-row"` for the test helpers; new E2E test `sidebar.spec.ts`.
 
 ### Stage 5: page
 
