@@ -379,7 +379,7 @@ The goal is a schema file that is easy to read, without giving up speed or SQLit
 | `content` | TEXT (JSON), nullable | The block's own editable content: rich text for text blocks, the grid for a simple table, null for blocks without inline content. Never contains children. |
 | `props` | TEXT (JSON), not null, default `{}` | Type-specific properties: heading level, color, checked state, page title and icon, database schema and views, record values, asset ID… |
 | `text` | TEXT, not null, default `''` | Plain text of the block (page title for pages), written by the codec on every content change. Used for search, link labels and backlink snippets. |
-| `search_text` | TEXT, not null, default `''` | `text` with Vietnamese `đ/Đ` folded to `d/D` (FTS5 folds the other diacritics). |
+| `search_text` | TEXT, not null, default `''` | `text` in NFC with Vietnamese `đ/Đ` folded to `d/D` (the folded index removes the other diacritics). Rows written by an earlier version of this rule are rewritten once at open (`meta.search_text_version`). |
 | `created_at` | INTEGER (ms) | When the block was created (or the source's creation time on import). |
 | `updated_at` | INTEGER (ms) | When the block's content last changed (section 6.8). |
 | `deleted_at` | INTEGER (ms), nullable | Set when the block is deleted (soft delete, section 6.6). |
@@ -496,9 +496,14 @@ Decided in P5 (2026-12-07):
 - Resolving a link: look up `target_id` in `blocks`; if missing, show "missing"; if deleted or under a deleted page, show "in trash".
 
 **Full-text search**
-- `blocks_fts` is an FTS5 table with external content on `blocks(search_text)`, keyed by `seq`, tokenizer `unicode61 remove_diacritics 2`. Triggers on `blocks` keep it in step per row.
-- Matching rules: every query word must start a word of a page title or of one block's text; case never matters; a word typed without accents matches any accents; a word typed with accents must match them exactly (checked after the FTS query); deleted content is skipped; page titles rank first.
-- A result opens the page scrolled to the block, which is briefly highlighted.
+- Two FTS5 tables with external content on `blocks(search_text)`, keyed by `seq`, both with prefix indexes for 1 to 6 characters: `blocks_fts` (tokenizer `unicode61 remove_diacritics 2`, accents removed) and `blocks_fts_exact` (`remove_diacritics 0`, accents kept). Triggers on `blocks` keep both in step per row. Every query word is a prefix, and Vietnamese syllables share short prefixes, so without prefix indexes a short word made FTS5 merge every word starting with it first (up to 460 ms on 100,000 encrypted blocks).
+- Matching rules: every query word must start a word of a page title or of one block's text; case never matters; a word typed without accents matches any accents; a word typed with accents must match them exactly; deleted content and everything under a deleted block is skipped. The rules are pure functions in `packages/model/src/search.ts`; the store asks an index for candidates and keeps those the rules accept.
+- How a query runs (`searchBlocks`, `packages/store/src/search.ts`):
+  1. **Page titles**: every live page row (few, read through the `blocks_containers` index) is checked against the query. A title equal to the query comes first, then the rest by score.
+  2. **Block text**: when every word was typed with accents, `blocks_fts_exact` answers (đ is folded, the rules check it); otherwise `blocks_fts`, and the rules check the accented words. Matches are read newest first in the index's own order, with no sort, until 200 blocks pass the rules and the trash check; those are ordered by score. Reading stops after 20,000 rows in any case.
+  - Score: whole words over prefixes, short texts over long ones; ties go to the newer row. No bm25: ranking every match of a common word cost 90–260 ms on 100,000 blocks.
+  - At most 50 results. Each carries the page to open, the titles above it (a record's database included) and a snippet with the matched ranges.
+- The search dialog (Ctrl+P or Ctrl+K, or **Search** in the sidebar) searches as you type. With nothing typed it lists pages. A result opens the page scrolled to the block, which is briefly highlighted (drawn by a style rule, since ProseMirror redraws a block whose DOM attributes change). Enter opens in the current view, Shift+Enter in the side peek, Ctrl+Enter in a new tab; clicks follow the usual modifiers.
 
 **`assets`** (`id`, `sha256`, `path`, `media_type`, `size`, `created_at`, `source`)
 - Files live in `assets/<first two hash chars>/<sha256>` inside the workspace folder. Writes go to `assets/.staging`, are verified by size and hash, then moved into place; identical bytes are stored once. Storing bytes that are already known rewrites the file only if it is missing or damaged. The worker does the writing (synchronously, like every store call); chosen files are streamed in, never loaded whole.
@@ -585,23 +590,22 @@ export const meta = sqliteTable('meta', {
 });
 ```
 
-The FTS5 table and its triggers are in a hand-written migration:
+The FTS5 tables and their triggers are in hand-written migrations (`0002_blocks_fts`, then `0004_search_prefixes`):
 
 ```sql
 CREATE VIRTUAL TABLE blocks_fts USING fts5(
   search_text, content='blocks', content_rowid='seq',
-  tokenize='unicode61 remove_diacritics 2'
+  tokenize='unicode61 remove_diacritics 2', prefix='1 2 3 4 5 6'
+);
+CREATE VIRTUAL TABLE blocks_fts_exact USING fts5(
+  search_text, content='blocks', content_rowid='seq',
+  tokenize='unicode61 remove_diacritics 0', prefix='1 2 3 4 5 6'
 );
 CREATE TRIGGER blocks_fts_insert AFTER INSERT ON blocks BEGIN
   INSERT INTO blocks_fts(rowid, search_text) VALUES (new.seq, new.search_text);
+  INSERT INTO blocks_fts_exact(rowid, search_text) VALUES (new.seq, new.search_text);
 END;
-CREATE TRIGGER blocks_fts_delete AFTER DELETE ON blocks BEGIN
-  INSERT INTO blocks_fts(blocks_fts, rowid, search_text) VALUES ('delete', old.seq, old.search_text);
-END;
-CREATE TRIGGER blocks_fts_update AFTER UPDATE OF search_text ON blocks BEGIN
-  INSERT INTO blocks_fts(blocks_fts, rowid, search_text) VALUES ('delete', old.seq, old.search_text);
-  INSERT INTO blocks_fts(rowid, search_text) VALUES (new.seq, new.search_text);
-END;
+-- blocks_fts_delete and blocks_fts_update do the same with 'delete' rows for both tables.
 ```
 
 ### 6.11 Invariants (checked by tests and by a "check workspace" command)
@@ -610,7 +614,7 @@ END;
 2. No cycles in `parent_id`.
 3. A `page` block's parent type allows pages (registry rule).
 4. `content` and `props` pass their type's schema.
-5. `block_links`, `blocks_fts` and `text`/`search_text` match what the codec derives from each row (rebuildable).
+5. `block_links`, `blocks_fts`, `blocks_fts_exact` and `text`/`search_text` match what the codec derives from each row (rebuildable).
 6. Every asset a block refers to (`assetId`, `thumbnailAssetId`, web mention thumbnails) exists in `assets`, or is reported by the check; missing files on disk are reported when the workspace opens.
 7. An acknowledged write is durable (WAL, `synchronous = FULL`).
 
@@ -852,7 +856,7 @@ interface TabSession { tabs: Tab[]; activeTabId: string; peekWidth: number }
 - **Titles and icons** on the tab strip come from the store and update with renames, like mentions.
 - **Missing pages.** If a tab's page goes to the trash or is purged, that tab shows a notice ("This page is in the trash" with **Restore**, or "This page was deleted") instead of an empty editor. A trashed side-peek page just closes the peek. Pages and blocks shown by reference (tab titles, page blocks, mentions, breadcrumbs) read their label and state from one renderer cache that refreshes whenever the store changes.
 - **Opening in a new tab**: Ctrl+click or middle-click on a page link, mention, sidebar row, page block or database record; **Open in new tab** in the ⋯ menu. Ctrl+Shift+click opens the new tab in front. New tabs open to the right of the current one.
-- **Keys**: Ctrl+T new tab (shows the search dialog to pick a page; until search exists in P7, a page picker that filters titles), Ctrl+W close tab (closing the last tab opens the workspace's first page), Ctrl+Shift+T reopen the last closed tab (last 10 kept, in memory only), Ctrl+Tab / Ctrl+Shift+Tab next and previous, Ctrl+1…8 tab by position, Ctrl+9 last tab, Alt+Left / Alt+Right and the mouse back/forward buttons for history.
+- **Keys**: Ctrl+T new tab (the search dialog; the chosen page or block opens in a new tab in front; the tab strip's **+** does the same), Ctrl+W close tab (closing the last tab opens the workspace's first page), Ctrl+Shift+T reopen the last closed tab (last 10 kept, in memory only), Ctrl+Tab / Ctrl+Shift+Tab next and previous, Ctrl+1…8 tab by position, Ctrl+9 last tab, Alt+Left / Alt+Right and the mouse back/forward buttons for history.
 - **Tab strip**: drag to reorder; middle-click closes; at most ~20 tabs shrink to fit, then the strip scrolls. Duplicate tab copies the view and history.
 - **Persistence.** The `TabSession` is saved, debounced by 500 ms and on quit, to `ui-state.json` in the app's user-data folder, keyed by workspace ID. It is UI state for this device, so it is **not** stored in the workspace database and never travels with backups or exports. On start, missing pages are dropped from history; a tab whose current page is gone shows the notice above.
 - One window only in the first release. Tearing a tab off into a second window is On demand (it would need the one-page-one-editor rule to span windows).
@@ -1074,6 +1078,12 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
   - The link menu's placement rules; the preview fetcher's guards in detail (every DNS answer public, connected address checked, embedded IPv4 forms refused); YouTube's player gets its own origin as referrer (§10).
   - Media block props and caption editing outside the editor (§7.4).
   - Test builds can point previews at a local server and keep player windows offline (§10).
+- 2026-12-08: P7 search:
+  - Prefix indexes on `blocks_fts`, and a second index that keeps accents, `blocks_fts_exact`, for queries typed with accents (§6.9, §6.10, §6.11).
+  - Page titles are matched directly, block text is read newest first and ranked by a score instead of bm25, with fixed limits (§6.9).
+  - `search_text` is NFC, rewritten once at open for older rows (§6.2).
+  - The search dialog and its keys; Ctrl+T and the tab strip's **+** open it for a new tab (§6.9, §9.2).
+  - The reveal highlight is drawn by a style rule, not a class on the block (§6.9).
 
 ---
 

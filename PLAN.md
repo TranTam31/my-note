@@ -23,7 +23,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 | P4 | Editing parity | Notion-like selection, menus, keyboard rules, simple tables, Notion paste | In progress: P4.1–P4.6 done locally; P4.7 needs real Notion samples; manual A14 and A17 open; CI not yet run |
 | P5 | Databases | Database block, Table and List views, records as pages | In progress: all tasks done locally; CI not yet run |
 | P6 | Media | Local images and files, link previews, bookmarks, embeds | In progress: all tasks done locally; previews against the real web and Play in a visible window are manual checks; CI not yet run |
-| P7 | Search | Full-text search with Vietnamese rules | Not started |
+| P7 | Search | Full-text search with Vietnamese rules | In progress: all tasks done locally; CI not yet run |
 | P8 | Import, export, backup | Notion/Markdown/CSV import, native archive, backup and restore | Not started |
 | P9 | Password lock | Optional encryption on disk, password screen, change password, recovery key, automatic lock | Not started |
 | P10 | Release validation | All acceptance scenarios, manual Windows checks, budgets, installer | Not started |
@@ -478,8 +478,8 @@ Goal: search as you type (§6.9).
 
 ### Tasks
 
-- [ ] **P7.1 Query** over `blocks_fts` with the matching rules (accents optional without accents, exact with accents; titles first; deleted content skipped).
-- [ ] **P7.2 Search dialog** (Ctrl+P / Ctrl+K) opening the page at the highlighted block.
+- [x] **P7.1 Query** over `blocks_fts` with the matching rules (accents optional without accents, exact with accents; titles first; deleted content skipped).
+- [x] **P7.2 Search dialog** (Ctrl+P / Ctrl+K) opening the page at the highlighted block.
 
 ### Done when
 
@@ -488,7 +488,62 @@ Goal: search as you type (§6.9).
 
 ### Evidence
 
-_(not started)_
+**2026-12-08, local run.** Same machine as P2–P6: Windows 11, Intel Core i5-1240P, 8 GB RAM, Node 22.16 for tooling, Electron 45.6.1. No new dependency.
+
+These exited 0:
+
+- **`pnpm check`**: lint, Prettier, license check and `tsc -b`.
+- **`pnpm test:unit`**: 18 files, 163 tests. New: `tests/unit/model/search.test.ts` (13):
+  - Query words: split on anything but letters and digits, lowercased, deduplicated. đ counts as an accent, and decomposed input reads like composed input. Every word goes to FTS5 as a prefix, quoted, so `OR` or `*` typed are plain words.
+  - Rules: every word starts a word of the text. Without accents, any accents match ("tieng viet" finds "TIẾNG VIỆT", "da nang" finds "Đà Nẵng"). With accents, exactly those accents ("bạn" is not "bán", "đi" is not "di", "viêt" is not "việt"). Mixed queries, decomposed text and other scripts work.
+  - Scores rank whole words above prefixes and short texts above long ones. Snippets keep short text whole and cut long text around the first match at word boundaries.
+- **`pnpm test:integration`**: 9 files, 109 tests. New: `tests/integration/store/search.test.ts` (13):
+  - **The Vietnamese examples, with and without accents**: ban / bạn / bán / bằng, đi / di / Đà Nẵng, tiếng Việt in any case. Words must start words of the same block.
+  - Each result carries the page to open, its icon, the path above it and the matched ranges.
+  - **Page titles first**, a title equal to the query at the top. Whole words rank above prefixes.
+  - **Deleted blocks and everything inside a deleted page are left out**, and found again after Restore.
+  - Records are found by title, and blocks inside records with the database in the path.
+  - The index follows edits and renames. The 50-result limit holds.
+  - **An accented word is found behind 400 newer blocks** that differ only in accents.
+  - Decomposed text is found. Search text from an older version is refreshed once at open: before that, an accented query missed it and the check reported `derived-text`.
+  - **A workspace made with the migrations before 0004 is upgraded**: both indexes are rebuilt, find old and new rows, and pass the check. A damaged index is reported as `search-index`.
+- **`pnpm test:e2e`: all 41 tests passed.** The 2 new tests in `tests/e2e/search.spec.ts` also passed 3 times in a row (`--repeat-each=3`, 6 of 6):
+  - Ctrl+P opens the dialog with the focus in it, listing pages. The rules hold in the app: "han chot ban" finds the deadline with Hạn, chót and bàn highlighted, and with its path. "bán" finds only the shopping line, "ban" finds both.
+  - Page titles come first, and "No results" shows when nothing matches. Escape gives the focus back to the editor.
+  - **Ctrl+K, arrows and Enter open the page at a block inside a closed toggle**, 300 blocks down: the toggle opens, the block is scrolled into view and highlighted for a moment.
+  - Shift+Enter opens the side peek and a click opens a page. Ctrl+T opens the result in a new tab in front.
+  - Text just saved is found. A page moved to the trash is left out, and so is its text.
+- **`pnpm bench`** (search over 103,011 blocks: 1,011 pages and ten pages of 10,000 blocks built from 20 repeated words, so common words match nearly every block). Median / p95 in ms, budget 50:
+
+  | Query | Plain | Encrypted |
+  |---|---|---|
+  | `ghi` | 10.8 / 17.7 | 7.3 / 10.3 |
+  | `d` | 13.7 / 15.3 | 11.1 / 13.3 |
+  | `quan trong` | 28.3 / 44.9 | 18.5 / 25.9 |
+  | `quan trọng` | 18.6 / 24.9 | 7.8 / 18.6 |
+  | `dự án mới` | 16.3 / 19.9 | 15.0 / 17.7 |
+  | `dự an` | 17.7 / 19.6 | 12.4 / 16.3 |
+  | `trang 5` (titles) | 16.6 / 24.4 | 15.9 / 17.0 |
+  | `trống` (an accented word whose unaccented form is in every block) | 4.3 / 6.4 | 3.9 / 5.6 |
+  | `zzz` (nothing) | 8.2 / 9.7 | 8.9 / 10.0 |
+
+  - **How the budget was met.** The first version ranked every match by bm25: 90–125 ms plain and up to 260 ms encrypted.
+    - Without prefix indexes, a short word made FTS5 merge every word starting with it: up to 460 ms encrypted.
+    - The title query scanned the whole table: a partial index is not used with a bound `type IN (?)`.
+    - A join of the two indexes, tried for mixed queries, was slower still.
+  - **Index size**, the cost of the prefix indexes: each index is 17.6 MB here for 6.0 MB of block text. The fixture's tiny vocabulary may overstate this; real notes will be measured in P10.
+- **`pnpm test:e2e:packaged`**: passes. The packaged build carries migration 0004 in its resources folder and opens its workspace through it.
+
+Fixed along the way: the highlight of a block opened from a link was dropped within a frame. ProseMirror redraws a block whose DOM attributes change, so it is now drawn by a style rule. This affects mentions, backlinks and deep links too.
+
+Decisions taken in P7 are in ARCHITECTURE.md (§6.2, §6.9, §6.10, §6.11, §9.2; changelog 2026-12-08).
+
+Open:
+
+- **Manual pass in a visible window (P10)**: typing a query with Telex and VNI while results update, and how the dialog looks in dark mode.
+- **Index size on real notes** (P10, with the budgets).
+- Search sees what blocks expose as text: database cell values other than titles, and the text inside files, are not searched.
+- **CI** has not run (P1.11).
 
 ---
 
