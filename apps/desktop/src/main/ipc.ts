@@ -9,6 +9,7 @@ import {
   type Payload,
   type WorkerOperationName,
 } from '../shared/bridge';
+import { exportArchive, openArchive, takeOpenedWorkspace } from './archive';
 import { validateRequest } from './bridge-validation';
 import { chooseCsv, chooseMarkdown, chooseNotionExport, importCsv } from './imports';
 import type { ClipboardSampleStore } from './clipboard-samples';
@@ -35,6 +36,10 @@ export interface BridgeOptions {
   failSaves?: boolean;
   /** The window dialogs belong to. */
   window(): BrowserWindow | null;
+  /** Saves the window's pending edits (before an export). */
+  flush(): Promise<void>;
+  /** Closes the open workspace and opens the one in `dir`; the window reloads. */
+  switchWorkspace(dir: string): Promise<BridgeResult<null>>;
   /** Network rules for link previews; tests swap the web for a local stand-in. */
   previews: Omit<PreviewDeps, 'storeImage'>;
   /** Test builds: player windows make no requests. */
@@ -137,6 +142,20 @@ async function handleMain(
           options.window(),
           (payload as Payload<'import.markdown'>).from,
         );
+      case 'archive.export':
+        return await exportArchive(options.host, options.window(), options.flush);
+      case 'archive.open':
+        return await openArchive(options.host, options.window());
+      case 'workspace.switch': {
+        const dir = takeOpenedWorkspace((payload as Payload<'workspace.switch'>).token);
+        if (!dir) {
+          return {
+            ok: false,
+            error: { code: 'invalid-request', message: 'That workspace is no longer waiting.' },
+          };
+        }
+        return await options.switchWorkspace(dir);
+      }
       case 'import.csvChoose':
         return await chooseCsv(options.host, options.window());
       case 'import.csv':

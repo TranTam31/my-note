@@ -30,3 +30,4 @@ export {
   type WorkspaceDb,
 } from './workspace';
 export * as schema from './schema';
+export * from './archive';

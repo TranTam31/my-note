@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { app } from 'electron';
 import { z } from 'zod';
@@ -34,6 +34,25 @@ export function readSettings(): Settings {
     throw new Error(`settings.json is not valid: ${parsed.error.issues[0]?.message ?? 'unknown'}`);
   }
   return parsed.data;
+}
+
+/**
+ * Changes keys in `settings.json`, keeping every other key as it is. Written to a temporary
+ * file first, so a crash never leaves half a file.
+ */
+export function updateSettings(change: Partial<Settings>): void {
+  const path = join(app.getPath('userData'), 'settings.json');
+  const current = existsSync(path)
+    ? (JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>)
+    : {};
+  const next = { ...current, ...change };
+  const temporary = `${path}.tmp`;
+  writeFileSync(
+    temporary,
+    `${JSON.stringify(next, null, 2)}
+`,
+  );
+  renameSync(temporary, path);
 }
 
 export function workspaceDir(settings: Settings): string {

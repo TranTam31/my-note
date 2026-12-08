@@ -1,13 +1,19 @@
 import { join } from 'node:path';
 import { app, dialog, Menu, type BrowserWindow } from 'electron';
-import { DEEP_LINK_CHANNEL, type PingResult } from '../shared/bridge';
+import { DEEP_LINK_CHANNEL, type BridgeResult, type PingResult } from '../shared/bridge';
 import { DeepLinkRouter } from './deep-links';
 import { requestFlush } from './flush';
 import { ClipboardSampleStore } from './clipboard-samples';
 import { installAssetProtocol, openedPlayers, registerAssetScheme } from './media';
 import { isPublicAddress } from './previews';
 import { registerBridge } from './ipc';
-import { applyUserDataOverride, migrationsFolder, readSettings, workspaceDir } from './paths';
+import {
+  applyUserDataOverride,
+  migrationsFolder,
+  readSettings,
+  updateSettings,
+  workspaceDir,
+} from './paths';
 import { RecoveryStore } from './recovery';
 import { blockedRequests, installSecurity } from './security';
 import { applyTheme } from './theme';
@@ -57,6 +63,37 @@ const deepLinks = new DeepLinkRouter({
       mainWindow.webContents.send(DEEP_LINK_CHANNEL, event);
   },
 });
+
+/**
+ * Switches to the workspace in `dir` (ARCHITECTURE.md §11.3): saves the window's edits, closes
+ * the open workspace, opens the new one and remembers it in settings.json, then reloads the
+ * window. If the new workspace does not open, the previous one is opened again.
+ */
+async function switchWorkspace(dir: string): Promise<BridgeResult<null>> {
+  if (!host) return { ok: false, error: { code: 'internal', message: 'No workspace is open.' } };
+  if (mainWindow) await requestFlush(mainWindow);
+  const previous = host.workspaceDir;
+  await host.restart({ workspaceDir: dir, migrationsFolder: migrationsFolder() });
+  workspaceId = null;
+  const ping = await host.request('ping', {});
+  if (!ping.ok) {
+    await host.restart({ workspaceDir: previous, migrationsFolder: migrationsFolder() });
+    workspaceId = null;
+    return {
+      ok: false,
+      error: {
+        code: ping.error.code,
+        message: `The new workspace could not be opened: ${ping.error.message}`,
+      },
+    };
+  }
+  updateSettings({ workspaceDir: dir });
+  // After this answer reaches the renderer: the reload starts it fresh on the new workspace.
+  setTimeout(() => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload();
+  }, 0);
+  return { ok: true, value: null };
+}
 
 /** Flushes the main window once, however many close and quit events ask for it. */
 function flushWindow(): Promise<void> {
@@ -135,6 +172,8 @@ function start(): void {
       : new ClipboardSampleStore(join(app.getPath('userData'), 'clipboard-samples')),
     failSaves: !app.isPackaged && process.env.MYNOTE_E2E_FAIL_SAVES === '1',
     window: () => mainWindow,
+    flush: () => (mainWindow ? requestFlush(mainWindow) : Promise.resolve()),
+    switchWorkspace,
     previews: fakeWeb
       ? {
           rewrite: (url) => new URL(`/${encodeURIComponent(url.href)}`, fakeWeb),

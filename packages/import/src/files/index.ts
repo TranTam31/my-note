@@ -11,3 +11,5 @@ export * from './notion-inline';
 export * from './notion-export';
 export * from './markdown';
 export * from './csv';
+export * from './zip-writer';
+export * from './archive';

@@ -19,14 +19,27 @@ interface Pending {
 
 /** Starts the data worker and turns its messages into request/response promises. */
 export class WorkerHost {
-  private readonly worker: Worker;
+  private worker: Worker;
   private readonly pending = new Map<number, Pending>();
   private nextId = 1;
   private exited = false;
 
-  constructor(entry: string, config: WorkerConfig) {
-    this.worker = new Worker(entry, { workerData: config });
-    this.worker.on('message', (message: WorkerMessage) => {
+  constructor(
+    private readonly entry: string,
+    private config: WorkerConfig,
+  ) {
+    this.worker = this.start(config);
+  }
+
+  /** The workspace folder the worker has open (or tried to open). */
+  get workspaceDir(): string {
+    return this.config.workspaceDir;
+  }
+
+  private start(config: WorkerConfig): Worker {
+    const worker = new Worker(this.entry, { workerData: config });
+    this.exited = false;
+    worker.on('message', (message: WorkerMessage) => {
       if (message.kind !== 'response') return;
       const pending = this.pending.get(message.id);
       if (!pending) return;
@@ -34,14 +47,27 @@ export class WorkerHost {
       this.pending.delete(message.id);
       pending.resolve(message.result);
     });
-    this.worker.on('error', (error) => {
+    worker.on('error', (error) => {
       console.error('[main] data worker failed', error);
-      this.failAll('The data worker stopped unexpectedly.');
+      if (worker === this.worker) this.failAll('The data worker stopped unexpectedly.');
     });
-    this.worker.on('exit', () => {
+    worker.on('exit', () => {
+      if (worker !== this.worker) return;
       this.exited = true;
       this.failAll('The data worker is not running.');
     });
+    return worker;
+  }
+
+  /**
+   * Closes the open workspace and starts a worker on another one (switching workspaces). Requests
+   * still waiting on the old worker fail.
+   */
+  async restart(config: WorkerConfig): Promise<void> {
+    await this.shutdown();
+    this.failAll('The workspace was switched.');
+    this.config = config;
+    this.worker = this.start(config);
   }
 
   /** A worker operation only the main process uses (§4.1), with its result type. */

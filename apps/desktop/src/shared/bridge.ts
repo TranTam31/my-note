@@ -124,6 +124,24 @@ export interface CsvChoices {
   decimal: '.' | ',';
 }
 
+/** What an archive holds or was made of (§11.3). */
+export interface ArchiveSummary {
+  pages: number;
+  blocks: number;
+  assets: number;
+}
+
+/** Export everything: where it went (the file name only), or `saved: false` when cancelled. */
+export type ArchiveExportResult =
+  { saved: false } | ({ saved: true; name: string } & ArchiveSummary);
+
+/** An archive opened as a new workspace in a folder; `token` switches to it. */
+export interface ArchiveOpened extends ArchiveSummary {
+  token: string;
+  /** The new workspace folder's name. */
+  folder: string;
+}
+
 export interface PingResult {
   workspaceId: string;
   database: {
@@ -286,6 +304,12 @@ export interface Operations {
   'import.csvChoose': { payload: Record<string, never>; result: CsvChosen | null };
   /** Import → CSV, step 2: the chosen file (by its token) imported with the person's choices. */
   'import.csv': { payload: CsvChoices & { token: string }; result: ImportResult };
+  /** Export everything: the whole workspace as a MyNote archive, saved where the person chooses. */
+  'archive.export': { payload: Record<string, never>; result: ArchiveExportResult };
+  /** Open a MyNote archive as a new workspace in an empty folder; null when cancelled. */
+  'archive.open': { payload: Record<string, never>; result: ArchiveOpened | null };
+  /** Switches to the workspace an opened archive made (by its token); the window reloads. */
+  'workspace.switch': { payload: { token: string }; result: null };
   /** Save a copy…: writes the asset to a place chosen in the system dialog. */
   'assets.saveCopy': { payload: { id: string; name?: string }; result: { saved: boolean } };
   /** Show in folder: the asset's file in the system file manager. */
@@ -352,6 +376,9 @@ export const OPERATION_NAMES = [
   'import.markdown',
   'import.csvChoose',
   'import.csv',
+  'archive.export',
+  'archive.open',
+  'workspace.switch',
   'assets.saveCopy',
   'assets.showInFolder',
   'previews.fetch',
@@ -397,6 +424,9 @@ export const MAIN_OPERATIONS = [
   'import.markdown',
   'import.csvChoose',
   'import.csv',
+  'archive.export',
+  'archive.open',
+  'workspace.switch',
   'assets.saveCopy',
   'assets.showInFolder',
   'previews.fetch',
@@ -427,6 +457,13 @@ export interface InternalOperations {
   };
   /** Reads the CSV at `path` for its columns and first rows. */
   'import.csvPreview': { payload: { path: string }; result: CsvPreview };
+  /** Writes the whole workspace as an archive at `path`. */
+  'archive.write': { payload: { path: string; app: string }; result: ArchiveSummary };
+  /** Builds a new workspace in the empty folder `dir` from the archive at `path`. */
+  'archive.restore': {
+    payload: { path: string; dir: string };
+    result: ArchiveSummary & { workspaceId: string };
+  };
   /** Imports the CSV at `path` as a page holding a database. */
   'import.csvFile': {
     payload: { path: string; name: string; choices: CsvChoices };

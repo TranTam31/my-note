@@ -11,6 +11,7 @@
   "dependencies": {
     "@mynote/model": "workspace:*",
     "marked": "18.4.0",
-    "parse5": "8.1.1"
+    "parse5": "8.1.1",
+    "zod": "4.6.7"
   }
 }

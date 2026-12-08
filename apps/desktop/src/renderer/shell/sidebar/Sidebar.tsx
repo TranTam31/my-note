@@ -15,6 +15,7 @@ import {
   updatePage,
 } from '../../services/page-actions';
 import { pickPage } from '../../dialogs/page-picker/picker';
+import { exportArchive, openArchive } from '../../dialogs/import-report/archive';
 import { importCsv } from '../../dialogs/import-report/CsvImport';
 import { importMarkdown, importNotionExport } from '../../dialogs/import-report/ImportReport';
 import styles from './Sidebar.module.css';
@@ -352,7 +353,7 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
         </div>
         <div className={styles.foot}>
           <Menu
-            label="Import"
+            label="Import and export"
             testId="open-import"
             className={styles.item}
             items={() => [
@@ -376,10 +377,21 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
                 icon: 'db',
                 run: () => void importCsv(),
               },
+              {
+                label: 'Open a MyNote archive',
+                icon: 'arrow-in',
+                separated: true,
+                run: () => void openArchive(),
+              },
+              {
+                label: 'Export everything (MyNote archive)',
+                icon: 'copy',
+                run: () => void exportArchive(),
+              },
             ]}
           >
             <Icon name="import" />
-            Import
+            Import &amp; export
           </Menu>
           <button
             type="button"

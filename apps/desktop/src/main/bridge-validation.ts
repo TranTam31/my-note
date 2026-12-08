@@ -161,6 +161,9 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'import.notion': z.object({}).strict(),
   'import.markdown': z.object({ from: z.enum(['files', 'folder']) }).strict(),
   'import.csvChoose': z.object({}).strict(),
+  'archive.export': z.object({}).strict(),
+  'archive.open': z.object({}).strict(),
+  'workspace.switch': z.object({ token: z.string().min(1).max(100) }).strict(),
   'import.csv': z
     .object({
       token: z.string().min(1).max(100),

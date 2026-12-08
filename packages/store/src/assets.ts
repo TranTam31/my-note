@@ -193,6 +193,28 @@ export function storeAssetBytes(
   );
 }
 
+/**
+ * Writes an asset's file (no row) into a workspace folder, checked against the hash and size it
+ * must have: how an archive's files arrive in a new workspace (§11.3).
+ */
+export function writeAssetFile(dir: string, bytes: Uint8Array, sha256: string, size: number): void {
+  if (bytes.byteLength !== size || createHash('sha256').update(bytes).digest('hex') !== sha256) {
+    throw new StoreError('invalid-change', 'A stored file does not match its checksum.');
+  }
+  const staged = newStagingFile(dir);
+  try {
+    try {
+      writeAll(staged.fd, bytes);
+      fsyncSync(staged.fd);
+    } finally {
+      closeSync(staged.fd);
+    }
+    placeStaged(dir, staged.path, sha256, size);
+  } finally {
+    rmSync(staged.path, { force: true });
+  }
+}
+
 /** Copies a file chosen by the user into the asset store, streaming, without loading it whole. */
 export function importAssetFile(
   ws: AssetWorkspace,

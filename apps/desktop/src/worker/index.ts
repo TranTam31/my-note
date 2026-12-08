@@ -4,6 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { parentPort, workerData } from 'node:worker_threads';
 import {
+  ArchiveError,
+  openArchive,
+  writeArchive,
   CsvError,
   FolderSourceError,
   HtmlLimitError,
@@ -23,6 +26,8 @@ import {
 import {
   addRecord,
   assetFilePath,
+  collectWorkspaceRows,
+  restoreWorkspace,
   describeAssets,
   getAsset,
   importAssetFile,
@@ -59,6 +64,7 @@ import {
   type Workspace,
 } from '@mynote/store';
 import type {
+  ArchiveSummary,
   CsvChoices,
   CsvPreview,
   InternalOperationName,
@@ -274,6 +280,56 @@ async function readCsvFile(path: string) {
   return readCsv(bytes);
 }
 
+/** Live pages in archive rows: what a person counts. */
+function summary(rows: {
+  blocks: { type: string; deletedAt: number | null }[];
+  assets: unknown[];
+}): ArchiveSummary {
+  return {
+    pages: rows.blocks.filter((b) => b.type === 'page' && b.deletedAt === null).length,
+    blocks: rows.blocks.length,
+    assets: rows.assets.length,
+  };
+}
+
+/** Export everything (§11.3): one snapshot of every row, then the files it names. */
+async function writeWorkspaceArchive(
+  ws: Workspace,
+  input: { path: string; app: string },
+): Promise<ArchiveSummary> {
+  const rows = collectWorkspaceRows(ws.db);
+  await writeArchive(input.path, rows, {
+    app: input.app,
+    readAsset: async (sha256) => new Uint8Array(await readFile(assetFilePath(ws.dir, sha256))),
+  });
+  return summary(rows);
+}
+
+/** Open an archive as a new workspace (§11.3): checked whole, then built in the empty folder. */
+async function restoreArchive(input: {
+  path: string;
+  dir: string;
+}): Promise<ArchiveSummary & { workspaceId: string }> {
+  let source;
+  try {
+    source = await openFileSource(input.path);
+  } catch (error) {
+    throw new StoreError('not-found', 'The file could not be read.', { cause: error });
+  }
+  try {
+    const archive = await openArchive(await openZip(source));
+    const restored = await restoreWorkspace({
+      dir: input.dir,
+      migrationsFolder: config.migrationsFolder,
+      rows: archive.rows,
+      readAsset: archive.readAsset,
+    });
+    return { ...summary(archive.rows), workspaceId: restored.workspaceId };
+  } finally {
+    await source.close();
+  }
+}
+
 /** CSV, step 1: the columns and first rows, for the dialog. */
 async function csvPreview(input: { path: string }): Promise<CsvPreview> {
   return previewCsv(await readCsvFile(input.path));
@@ -309,6 +365,8 @@ const internalHandlers: { [K in InternalOperationName]: InternalHandler<K> } = {
   'import.markdownFiles': (ws, input) => importMarkdown(ws, input),
   'import.csvPreview': (_ws, input) => csvPreview(input),
   'import.csvFile': (ws, input) => importCsvFile(ws, input),
+  'archive.write': (ws, input) => writeWorkspaceArchive(ws, input),
+  'archive.restore': (_ws, input) => restoreArchive(input),
   'assets.import': (ws, input) => importAssetFile(ws, input),
   'assets.store': (ws, input) => storeAssetBytes(ws, input),
   'assets.locate': (ws, { id }) => {
@@ -352,6 +410,7 @@ function toBridgeError(error: unknown): BridgeError {
   if (error instanceof ImportFileError) return { code: 'invalid-file', message: error.message };
   if (error instanceof HtmlLimitError) return { code: 'invalid-file', message: error.message };
   if (error instanceof CsvError) return { code: 'invalid-file', message: error.message };
+  if (error instanceof ArchiveError) return { code: 'invalid-file', message: error.message };
   if (error instanceof FolderSourceError) {
     return {
       code: error.code === 'not-found' ? 'not-found' : 'invalid-file',
@@ -373,7 +432,7 @@ function toBridgeError(error: unknown): BridgeError {
 function zipMessage(error: ZipError): string {
   switch (error.code) {
     case 'not-zip':
-      return 'The file is not a ZIP archive. Choose the ZIP that Notion’s Export (HTML) makes.';
+      return 'The file is not a ZIP archive.';
     case 'encrypted':
       return 'The archive is password-protected, so it cannot be read.';
     case 'too-large':

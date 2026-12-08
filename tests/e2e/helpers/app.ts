@@ -78,10 +78,19 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
 /** Replaces native file dialogs in the main process with canned answers. */
 export async function mockDialogs(
   app: ElectronApplication,
-  answers: { open?: string[]; save?: string },
+  answers: {
+    open?: string[];
+    save?: string;
+    /** Answers for successive open dialogs (a file, then a folder); `open` after they run out. */
+    openSequence?: string[][];
+  },
 ): Promise<void> {
-  await app.evaluate(({ dialog }, { open, save }) => {
-    dialog.showOpenDialog = (async () => ({ canceled: !open, filePaths: open ?? [] })) as never;
+  await app.evaluate(({ dialog }, { open, save, openSequence }) => {
+    const queue = [...(openSequence ?? [])];
+    dialog.showOpenDialog = (async () => {
+      const next = queue.shift() ?? open;
+      return { canceled: !next, filePaths: next ?? [] };
+    }) as never;
     dialog.showSaveDialog = (async () => ({ canceled: !save, filePath: save })) as never;
   }, answers);
 }
