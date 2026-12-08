@@ -262,7 +262,7 @@ my-note/
       styles/          design tokens (light and dark) and base styles
       ui/              presentational building blocks: menu, popover, dialog styles, input islands
       services/        non-visual modules: bridge calls, workspace, navigation, notices, page actions
-      shell/           window frame: sidebar, tabs, side peek, status bar, notices
+      shell/           window frame: sidebar, tabs, view bar, side peek, notices
       page/            one page in a view: header, title, backlinks, icon picker
       dialogs/         search, page picker, trash, paste report (each with its own store)
       editor/          BlockNote setup and menus; saving/, clipboard/, selection/
@@ -859,7 +859,8 @@ interface TabSession { tabs: Tab[]; activeTabId: string; peekWidth: number }
 - **A tab is one view, not one page.** Opening, closing or switching the side peek changes the current tab's view. Navigating to another page pushes the old view onto `back` and clears `forward`. Opening and closing the side peek replaces the current view instead of adding history steps, so Back leaves the page rather than stepping through peeks.
 - **Only the active tab is live.** Inactive tabs are plain `View` data with no editors and no loaded documents. Switching tabs: flush both save queues (8.3), wait for the acknowledgements, unmount the editors, then load the new tab's pages and restore scroll positions. While a flush fails, the switch still happens; the dirty set and the retry stay with the save queue, which outlives the editor (8.4).
 - **Titles and icons** on the tab strip come from the store and update with renames, like mentions.
-- **Missing pages.** If a tab's page goes to the trash or is purged, that tab shows a notice ("This page is in the trash" with **Restore**, or "This page was deleted") instead of an empty editor. A trashed side-peek page just closes the peek. Pages and blocks shown by reference (tab titles, page blocks, mentions, breadcrumbs) read their label and state from one renderer cache that refreshes whenever the store changes.
+- **Layout.** The tab strip runs along the top on the sidebar's colour; the active tab flows into the main view's bar, which holds back/forward, the breadcrumb (ancestors, then the page), the save status, the number of places that link to the page and the page's ⋯ menu. There is no status bar.
+- **Missing pages.** If a tab's page goes to the trash or is purged, that tab says so in place of the editor ("“Title” is in the trash" with **Restore** and **Close tab**, or "This page was deleted" with **Go back** and **Close tab**), and the breadcrumb reads "Trash / title". A trashed side-peek page just closes the peek. Pages and blocks shown by reference (tab titles, page blocks, mentions, breadcrumbs) read their label and state from one renderer cache that refreshes whenever the store changes.
 - **Opening in a new tab**: Ctrl+click or middle-click on a page link, mention, sidebar row, page block or database record; **Open in new tab** in the ⋯ menu. Ctrl+Shift+click opens the new tab in front. New tabs open to the right of the current one.
 - **Keys**: Ctrl+T new tab (the search dialog; the chosen page or block opens in a new tab in front; the tab strip's **+** does the same), Ctrl+W close tab (closing the last tab opens the workspace's first page), Ctrl+Shift+T reopen the last closed tab (last 10 kept, in memory only), Ctrl+Tab / Ctrl+Shift+Tab next and previous, Ctrl+1…8 tab by position, Ctrl+9 last tab, Alt+Left / Alt+Right and the mouse back/forward buttons for history.
 - **Tab strip**: drag to reorder; middle-click closes; at most ~20 tabs shrink to fit, then the strip scrolls. Duplicate tab copies the view and history.
@@ -1098,6 +1099,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
   - The reveal highlight is drawn by a style rule, not a class on the block (§6.9).
 - 2026-12-08: Renderer folders by purpose (`styles`, `ui`, `services`, `shell`, `page`, `dialogs`, `editor`, `blocks`) with one-way imports checked by lint, the first step of the UI redesign in docs/UI-REDESIGN.md (§4.2).
 - 2026-12-08: Theme setting (Light / Dark / System) through `nativeTheme.themeSource`, stored in `ui-state.json`; the prototype's design tokens, with BlockNote's colours mapped to them (§9.3).
+- 2026-12-08: Shell layout from the prototype: tab strip on top, a bar per main view with the breadcrumb, save status, backlink count and page menu; no status bar; a page in the trash or deleted is explained in its tab with Restore / Go back / Close tab (§9.2).
 
 ---
 

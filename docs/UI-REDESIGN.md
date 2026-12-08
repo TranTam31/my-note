@@ -2,7 +2,7 @@
 
 Bring the desktop app's look in line with the prototype in [design/ui-prototype.html](../design/ui-prototype.html), and give the renderer a folder structure that says what each file is for.
 
-Status: **stages 0–2 done** (folders and import rules; tokens and theme; building blocks); stages 3–9 not started. When a stage starts, record it in [PLAN.md](../PLAN.md) and in the changelog of [ARCHITECTURE.md](ARCHITECTURE.md), as for any phase.
+Status: **stages 0–3 done** (folders and import rules; tokens and theme; building blocks; shell layout); stages 4–9 not started. When a stage starts, record it in [PLAN.md](../PLAN.md) and in the changelog of [ARCHITECTURE.md](ARCHITECTURE.md), as for any phase.
 
 ## 1. Decisions
 
@@ -53,15 +53,17 @@ src/renderer/
     App.module.css
     sidebar/                   Sidebar.tsx, ThemeSwitch.tsx and their CSS (PageTree: stage 4)
     tabs/                      TabStrip.tsx, tabs.ts (reducer), TabStrip.module.css
-    view/                      StatusBar.tsx today; ViewBar.tsx (back/forward, breadcrumb,
-                               save status, page menu) and Breadcrumbs.tsx replace it  [stage 3]
+    view/                      ViewBar.tsx (back/forward, breadcrumb, save status, backlink
+                               count, page menu), Breadcrumbs.tsx, SaveStatus.tsx,
+                               page-menu.ts, View.module.css
     peek/                      SidePeek.tsx, SidePeek.module.css
     notices/                   Notices.tsx, Notices.module.css (draws services/notices.ts)
   page/                        one page as shown in a view
     PageView.tsx, PageView.module.css
     IconPicker.tsx, IconPicker.module.css
+    GoneView.tsx, GoneView.module.css (page in the trash or deleted, in its tab)
     reveal.ts
-    (PageHeader, Backlinks, GoneView split out of PageView in stages 3 and 5)
+    (PageHeader and Backlinks split out of PageView in stage 5)
   dialogs/                     each dialog with its own store
     search/                    SearchDialog.tsx, search.ts, SearchDialog.module.css
     page-picker/               PagePicker.tsx, picker.ts
@@ -144,12 +146,13 @@ Each stage ends with `pnpm check` and all three test layers green, and with scre
 - Replace emoji and characters used as icons (🔍, 🗑, ←, →, ×, ⤢) with `Icon`.
 - As built: `icons.tsx` is generated from the prototype's `<symbol>` elements. `Dialog` owns Escape (an input inside that takes Escape first calls `preventDefault`), the scrim click and the focus; the search and page picker no longer handle Escape themselves. Menu items can carry an icon and a separator, and arrow keys move between them. Toasts are dark in both themes, as in the prototype. Characters that stay until their stage: page emoji (they are content), sort arrows (↑ ↓) and media symbols (📎 ↻ ▶) in stage 8. New E2E test `ui.spec.ts` covers the focus trap, focus return, scrim click and menu keys.
 
-### Stage 3: shell layout
+### Stage 3: shell layout — done
 
 - Tab strip on top, in the sidebar's "chrome" colour; the active tab takes the page colour and flows into the view bar (prototype "Tab strip"). Thin separators, close button on hover, peek badge on a tab whose view has a side peek.
 - View bar per view: back/forward, breadcrumb (moved out of the page), save status, backlink count that scrolls to "Linked from", page ⋯ menu.
 - Remove the bottom status bar. `worker-status` and the save-status test hooks move to the view bar.
 - Gone page (trash / deleted) drawn as the prototype's `gone-view`.
+- As built: the side peek sits beside the main column at full height, with its own 44 px bar level with the view bar (stage 6 makes it push the page). The breadcrumb ends with the page itself; a page in the trash reads "Trash / title", struck through. The save status shows nothing before the first change. The page menu offers Open in new tab, Copy link, Duplicate, Move to… and Move to trash. `worker-status` stays as a visually hidden live region once the workspace is open; before that, the startup message sits in the middle of the window. Tests that looked for the breadcrumb inside the page now find it in the view bar; new E2E test `shell.spec.ts`.
 
 ### Stage 4: sidebar
 
