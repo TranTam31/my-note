@@ -934,7 +934,7 @@ A ZIP with `manifest.json` (format, version, counts, SHA-256 of every file), `bl
 
 - As built (P8.4): `manifest.json` (written last) lists every other file with its size and SHA-256, the counts and the block files in order; `meta.json`; `blocks/NNNN.jsonl` (chunks of 20,000 rows or 64 MB, so no entry nears the reader's limits); `assets.jsonl`; `imports.json` (import runs and origins); `assets/<sha256>`. Derived data (text, search text, links) and applied batches are not archived.
 - Export reads every row in one transaction after the window's edits are saved, and writes to a `.partial` file renamed when complete.
-- Opening checks the whole archive (ZIP limits, manifest, exact file list, checksums, shapes, counts, assets) before writing anything, then the store checks each block against the registry, writes the asset files (hashes checked again), inserts the rows with foreign keys deferred to commit, derives links and search text, and runs the workspace check (§6.11). A failure leaves the chosen folder as it was. The workspace ID is kept too: an archive is the same workspace.
+- Opening checks the whole archive (ZIP limits, manifest, exact file list, checksums, shapes, counts, assets) before writing anything, then the store checks each block against the registry, writes the asset files (hashes checked again), inserts the rows with foreign keys deferred to commit, derives links and search text, and runs the workspace check (§6.11). A failure leaves the chosen folder as it was. The workspace ID is kept too: an archive is the same workspace (unless that ID is already known on this device, §11.4).
 - **Switch to it**: the main process saves the window's edits, restarts the worker on the new folder (back on the old one if it does not open), records `workspaceDir` in `settings.json` and reloads the window.
 
 ### 11.4 Backup and restore
@@ -942,6 +942,10 @@ A ZIP with `manifest.json` (format, version, counts, SHA-256 of every file), `bl
 - **Back up now**: `VACUUM INTO` a new folder while the workspace stays open (never the online backup API, which refuses an encrypted source; `VACUUM INTO` keeps the copy encrypted with the same key), copy assets verified by hash, write `backup.json` (with checksums) last.
 - **Restore**: verify checksums and SQLite's integrity check, copy into a new folder, open it once (migrating if older), and offer to switch to it. The current workspace is never replaced.
 - A backup of a locked workspace stays encrypted and opens with the same password or recovery key (4.3).
+- As built (P8.5): a backup is a folder `MyNote backup YYYY-MM-DD HH-mm` (written as `.partial`, renamed when complete) holding `mynote.sqlite` (the `VACUUM INTO` copy, switched to a single file with no journal and checked by SQLite), `assets/<xx>/<sha256>` for the files its `assets` table names, and `backup.json` (format, version, app, time, workspace ID, newest migration, counts, size and SHA-256 of every file). An asset file missing or damaged in the workspace is left out and reported.
+- Restore checks the manifest and every file's size before writing, hashes every file again as it is copied, runs SQLite's integrity and foreign-key checks, refuses a copy from a newer schema or one that does not match its manifest, opens it once (migrating) and runs the workspace check (§6.11). A failure leaves the chosen folder as it was.
+- **Workspace identity.** A restored backup or opened archive keeps its workspace ID unless that ID is already known on this device (the open workspace or a recent one); then the copy gets a new ID, so two copies never share tabs or `mynote://` links.
+- **Workspace menu.** The sidebar's workspace name opens a menu of the default workspace and recently opened ones (`recentWorkspaces` in `settings.json`, folder and ID, ten at most), named to the renderer by one-time tokens. Switching uses the path of §11.3; the default workspace is stored as no `workspaceDir` at all.
 
 ---
 
@@ -1125,6 +1129,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-12-08: The prototype's motion (page, tab, side peek, breadcrumb, filter chips), with one reduced-motion rule for the whole renderer; the UI redesign in docs/UI-REDESIGN.md is complete (§9.3).
 - 2026-12-08: Safe ZIP reader and tolerant HTML parser in `@mynote/import/files` (worker only), with what a real Notion export looks like; per-block creation times from Notion settled as unavailable (§6.8, §11.2, §15.5).
 - 2026-12-08: Notion HTML export import: sidebar Import menu, two-pass conversion, `writeImport` in one transaction with `import_runs` and `import_origins` (migration `0005_imports`), and an import report (§6.9, §11.2).
+- 2026-12-08: Backup and restore as built: `VACUUM INTO` folder with `backup.json`, restore checks, a new workspace ID for a copy whose ID is already known here, and the workspace menu with recent workspaces (§11.3, §11.4).
 - 2026-12-08: Native archive: export everything, open as a new workspace after checking the whole archive, switch to it (worker restart, `settings.json`) (§11.3).
 - 2026-12-08: Markdown (files, ZIP, folder) and CSV imports; folders read without leaving them (real paths checked); CSV column dialog with date order and decimal separator (§11.2).
 
