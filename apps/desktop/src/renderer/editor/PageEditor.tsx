@@ -57,6 +57,12 @@ import {
   type EditorRole,
 } from './saving/open-editors';
 import { CodeBlockControls } from './CodeBlockControls';
+import {
+  columnDropExtension,
+  columnDropPosition,
+  insertColumns,
+  unwrapColumnsAround,
+} from './columns';
 import { codeBlockInputExtension } from './code-block-input';
 import { codeHighlighter } from './code-highlighting';
 import { dividerCaretExtension } from './divider-caret';
@@ -233,7 +239,10 @@ export function PageEditor({
         codeBlockInputExtension,
         equationInputExtension,
         codeHighlighter,
+        columnDropExtension(),
       ],
+      // Dragging a block beside another makes columns (P11.7): the cursor is drawn upright there.
+      dropCursor: { hooks: { computeDropPosition: columnDropPosition } },
       tables: { headers: true, cellBackgroundColor: true, cellTextColor: true },
       pasteHandler: ({ event, defaultPasteHandler }) =>
         pasteRef.current?.(event) ? true : defaultPasteHandler(),
@@ -892,6 +901,14 @@ export function PageEditor({
         icon: <span aria-hidden="true">📎</span>,
         onItemClick: () => void commands()?.addAsset('file'),
       },
+      ...[2, 3, 4, 5].map((count): DefaultReactSuggestionItem => ({
+        title: `${count} columns`,
+        subtext: `Blocks side by side in ${count} columns`,
+        aliases: ['columns', 'column', 'layout', `${count} columns`, `${count}col`],
+        group: 'Layout',
+        icon: <span aria-hidden="true">{'▥'}</span>,
+        onItemClick: () => insertColumns(editor, count),
+      })),
       {
         title: 'Table view',
         subtext: 'A database of pages shown as a table (not a simple table)',
@@ -950,6 +967,12 @@ export function PageEditor({
           turnIntoPage={(id) => void commandsRef.current?.turnIntoPage(id)}
         />
         <BlockActionItem
+          label="Unwrap columns"
+          testId="block-unwrap-columns"
+          when={(block) => editor.getParentBlock(block.id)?.type === 'column'}
+          run={(block) => editor.isEditable && unwrapColumnsAround(editor, block.id)}
+        />
+        <BlockActionItem
           label="Duplicate"
           testId="block-duplicate"
           run={(block) => void commandsRef.current?.duplicate([block.id])}
@@ -967,7 +990,8 @@ export function PageEditor({
     return function MyNoteSideMenu() {
       return <SideMenu dragHandleMenu={DragMenu} />;
     };
-  }, []);
+    // The editor never changes for this component, so the menu is still made once.
+  }, [editor]);
   const tableHandle = useMemo(
     () =>
       function MyNoteTableHandle(props: TableHandleProps) {
@@ -982,8 +1006,12 @@ export function PageEditor({
   );
 
   // The selected blocks are drawn as selected (scoped to this editor).
+  // A column list is its own element (BlockNote's layout block), not a block container.
   const selectionStyle = selected
-    .map((id) => `[data-role="${role}"] .bn-block-outer[data-id="${CSS.escape(id)}"] > .bn-block`)
+    .flatMap((id) => [
+      `[data-role="${role}"] .bn-block-outer[data-id="${CSS.escape(id)}"] > .bn-block`,
+      `[data-role="${role}"] [data-node-type="columnList"][data-id="${CSS.escape(id)}"]`,
+    ])
     .join(',\n');
 
   return (

@@ -4,9 +4,9 @@ import type { z } from 'zod';
 
 /**
  * What may sit under a block: ordinary blocks; pages too; pages only (the workspace root);
- * database records (pages); or nothing.
+ * database records (pages); columns only (a column list); or nothing.
  */
-export type Containment = 'blocks' | 'pages-and-blocks' | 'pages' | 'records' | 'none';
+export type Containment = 'blocks' | 'pages-and-blocks' | 'pages' | 'records' | 'columns' | 'none';
 
 export interface BlockData<P, C> {
   props: P;
@@ -39,6 +39,10 @@ export interface BlockTypeDefinition<P = unknown, C = unknown> {
   links(block: BlockData<P, C>): string[];
   markdown(block: BlockData<P, C>, children: string): string;
   canContain: Containment;
+  /** Types this block may not hold although `canContain` would allow them (a column list in a column). */
+  refusesChildren?: readonly string[];
+  /** The only parent types this block may sit under (a column: a column list). */
+  onlyIn?: readonly string[];
   /** False for pages and databases: their children load with their own editor, not their parent's. */
   loadChildrenWithParent: boolean;
   /** Page-like: has its own body, appears in the sidebar and the trash. */
@@ -104,13 +108,17 @@ export function allowsChild(
   parent: AnyBlockTypeDefinition,
   child: AnyBlockTypeDefinition,
 ): boolean {
+  if (child.onlyIn && !child.onlyIn.includes(parent.type)) return false;
+  if (parent.refusesChildren?.includes(child.type)) return false;
   switch (parent.canContain) {
     case 'none':
       return false;
+    case 'columns':
+      return child.type === 'column';
     case 'blocks':
-      return !child.isPage && child.type !== 'workspace';
+      return !child.isPage && child.type !== 'workspace' && !child.onlyIn;
     case 'pages-and-blocks':
-      return child.type !== 'workspace';
+      return child.type !== 'workspace' && !child.onlyIn;
     case 'pages':
     case 'records':
       return child.isPage === true;

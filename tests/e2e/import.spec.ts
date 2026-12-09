@@ -61,6 +61,16 @@ test('a Notion export imports as pages with databases, files and a report', asyn
   await expect(view.getByTestId('image-block')).toHaveCount(1);
   await expect(view.getByTestId('file-block')).toContainText('tep-dinh-kem.txt');
   await expect(view.getByTestId('fallback-block').first()).toBeVisible();
+  // The two columns sit side by side (P11.6).
+  const columns = view.getByTestId('column');
+  await expect(columns).toHaveCount(2);
+  await expect(columns.nth(0)).toContainText('Cột trái');
+  const [left, right] = await Promise.all([
+    columns.nth(0).boundingBox(),
+    columns.nth(1).boundingBox(),
+  ]);
+  expect(right!.x).toBeGreaterThan(left!.x + left!.width);
+  expect(Math.abs(right!.y - left!.y)).toBeLessThan(2);
   await expect(
     view.locator('.bn-block-content[data-content-type="heading"]').first(),
   ).toContainText('Tiêu đề cấp 1');
@@ -71,7 +81,7 @@ test('a Notion export imports as pages with databases, files and a report', asyn
   await notice.getByTestId('notice-action').click();
   const report = page.getByTestId('import-report');
   await expect(report.getByTestId('import-summary')).toContainText('Imported 3 pages');
-  await expect(report.locator('[data-code="columns-flattened"]')).toHaveCount(1);
+  await expect(report.locator('[data-code="columns-flattened"]')).toHaveCount(0);
   await expect(report.locator('[data-code="file-skipped"]')).toContainText('bien-ban.txt');
   await page.keyboard.press('Escape');
   await expect(report).toHaveCount(0);

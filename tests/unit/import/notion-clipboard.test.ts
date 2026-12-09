@@ -264,6 +264,67 @@ describe('Notion clipboard block types', () => {
   });
 });
 
+describe('Notion clipboard columns (P11.6)', () => {
+  const text = (n: number, title: string) => ({
+    value: { id: id(n), type: 'text', properties: { title: [[title]] } },
+  });
+
+  it('pastes a column list as columns with their widths and blocks', () => {
+    const records = {
+      [id(1)]: { value: { id: id(1), type: 'column_list', content: [id(2), id(3), id(9)] } },
+      [id(2)]: {
+        value: {
+          id: id(2),
+          type: 'column',
+          format: { column_ratio: 0.25 },
+          content: [id(4), id(5)],
+        },
+      },
+      [id(3)]: {
+        value: { id: id(3), type: 'column', format: { column_ratio: 0.75 }, content: [id(6)] },
+      },
+      // A column with no blocks is left out.
+      [id(9)]: { value: { id: id(9), type: 'column', content: [] } },
+      [id(4)]: text(4, 'trái 1'),
+      [id(5)]: text(5, 'trái 2'),
+      [id(6)]: text(6, 'phải'),
+    };
+    const result = parseNotionClipboard({
+      [NOTION_FORMATS.blocks]: JSON.stringify({
+        blocks: [{ blockId: id(1), blockSubtree: { block: records } }],
+      }),
+    });
+    expect(result.issues).toEqual([]);
+    const prepared = preparePaste(result.blocks, { ...ORDINARY_PASTE, outside: () => null });
+    const validated = validateFragment(blockTypes, prepared.blocks)!;
+    expect(validated.dropped).toBe(0);
+    const [list] = validated.blocks;
+    expect(list!.type).toBe('columnList');
+    expect(list!.children.map((c) => [c.type, c.props])).toEqual([
+      ['column', { width: 0.5 }],
+      ['column', { width: 1.5 }],
+    ]);
+    expect(list!.children.map((c) => c.children.length)).toEqual([2, 1]);
+  });
+
+  it('pastes the blocks of a lone column, or of a list left with one column, one after another', () => {
+    const records = {
+      [id(1)]: { value: { id: id(1), type: 'column_list', content: [id(2), id(3)] } },
+      [id(2)]: { value: { id: id(2), type: 'column', content: [id(4)] } },
+      [id(3)]: { value: { id: id(3), type: 'column', content: [] } },
+      [id(4)]: text(4, 'một'),
+      [id(5)]: { value: { id: id(5), type: 'column', content: [id(6)] } },
+      [id(6)]: text(6, 'hai'),
+    };
+    const result = parseNotionClipboard({
+      [NOTION_FORMATS.blocks]: JSON.stringify({
+        blocks: [1, 5].map((n) => ({ blockId: id(n), blockSubtree: { block: records } })),
+      }),
+    });
+    expect(result.blocks.map((b) => b.type)).toEqual(['paragraph', 'paragraph']);
+  });
+});
+
 describe('Notion clipboard parser limits and bad input', () => {
   it('never throws, and reports what it could not read', () => {
     for (const raw of [

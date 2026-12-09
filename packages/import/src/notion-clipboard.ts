@@ -4,6 +4,7 @@
 import {
   calloutIcon,
   codeContent,
+  columnWidthsFromShares,
   DEFAULT_CALLOUT_ICON,
   MAX_EQUATION_LENGTH,
   newId,
@@ -405,14 +406,44 @@ function convertBlock(id: string, ctx: Context, depth: number): FragmentBlock[] 
       },
     ];
   }
-  if (type === 'column_list' || type === 'column') {
-    report(ctx, {
-      code: 'unsupported-type',
-      message: 'Columns are not supported yet; their content was pasted one column after another.',
-      sourceType: 'column_list',
-    });
-    return convertChildren(record, ctx, depth - 1);
+  if (type === 'column_list') {
+    // Columns side by side; a column with no blocks is left out, and with fewer than two left
+    // their blocks follow one another.
+    const columns = childIds(record)
+      .map((columnId) => ({ columnId, column: ctx.records.get(columnId) }))
+      .filter(({ column }) => column?.type === 'column' && column.alive !== false)
+      .map(({ columnId, column }) => ({
+        columnId,
+        column: column!,
+        blocks: convertChildren(column!, ctx, depth + 1),
+      }))
+      .filter(({ blocks }) => blocks.length > 0);
+    if (columns.length < 2) return columns.flatMap(({ blocks }) => blocks);
+    const widths = columnWidthsFromShares(
+      columns.map(({ column }) =>
+        isObject(column.format) && typeof column.format.column_ratio === 'number'
+          ? column.format.column_ratio
+          : undefined,
+      ),
+    );
+    return [
+      {
+        id,
+        type: 'columnList',
+        props: {},
+        content: null,
+        children: columns.map(({ columnId, blocks }, index) => ({
+          id: columnId,
+          type: 'column',
+          props: widths[index] === undefined ? {} : { width: widths[index] },
+          content: null,
+          children: blocks,
+        })),
+      },
+    ];
   }
+  // A column copied on its own: its blocks.
+  if (type === 'column') return convertChildren(record, ctx, depth - 1);
   if (DATABASE_TYPES.has(type)) {
     report(ctx, {
       code: 'reference-only',

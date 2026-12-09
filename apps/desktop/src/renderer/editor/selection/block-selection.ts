@@ -8,6 +8,11 @@ export interface SelectionDoc {
   parentId(id: string): string | undefined;
   /** A closed toggle: its children are hidden, so arrows skip them. */
   isCollapsed(id: string): boolean;
+  /**
+   * A column: a wrapper with nothing of its own to select. Arrows pass through it to its blocks,
+   * and Shift+↑ past its first block selects the column list around it.
+   */
+  isLayout?(id: string): boolean;
 }
 
 /** The first and last selected blocks; always siblings. `head` moves with Shift+arrows. */
@@ -34,7 +39,7 @@ export function visibleOrder(doc: SelectionDoc, rootId: string): string[] {
   const out: string[] = [];
   const walk = (parentId: string) => {
     for (const id of doc.childIds(parentId)) {
-      out.push(id);
+      if (!doc.isLayout?.(id)) out.push(id);
       if (!doc.isCollapsed(id)) walk(id);
     }
   };
@@ -81,7 +86,11 @@ export function extend(
   const siblings = doc.childIds(parent);
   const next = siblings[siblings.indexOf(range.head) + direction];
   if (next !== undefined) return { anchor: range.anchor, head: next };
-  if (direction < 0 && parent !== rootId) return single(parent);
+  if (direction < 0 && parent !== rootId) {
+    let holder = parent;
+    while (holder !== rootId && doc.isLayout?.(holder)) holder = doc.parentId(holder) ?? rootId;
+    return holder === rootId ? range : single(holder);
+  }
   return range;
 }
 

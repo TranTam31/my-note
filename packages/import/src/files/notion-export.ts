@@ -10,6 +10,7 @@ import {
   calloutIcon,
   checkValueForWrite,
   codeContent,
+  columnWidthsFromShares,
   COLORS,
   databasePropsSchema,
   DEFAULT_CALLOUT_ICON,
@@ -641,6 +642,48 @@ class Converter {
     return { id, type, props, content, children: [] };
   }
 
+  /**
+   * A Notion column list: its columns side by side, each holding its blocks. Widths come from
+   * `data-notion-column-ratio` (else the inline `width:%`). A column that converts to no blocks is
+   * left out; with fewer than two left, the blocks follow one another as plain blocks.
+   */
+  private async convertColumns(
+    element: HtmlElement,
+    ctx: PageContext,
+    key: string,
+  ): Promise<ImportBlock[]> {
+    const parts = childElements(element).filter((e) => hasClass(e, 'column'));
+    const converted: { element: HtmlElement; blocks: ImportBlock[] }[] = [];
+    for (const [index, part] of parts.entries()) {
+      const blocks = await this.convertChildren(part, ctx, `${key}/${index}`);
+      if (blocks.length > 0) converted.push({ element: part, blocks });
+    }
+    if (converted.length < 2) {
+      if (converted.length === 1 || parts.length > 1)
+        this.report.add(
+          'columns-flattened',
+          'A column layout with fewer than two columns of content was imported as plain blocks.',
+          ctx.page.title,
+        );
+      return converted.flatMap((c) => c.blocks);
+    }
+    const widths = columnWidthsFromShares(converted.map((c) => columnShare(c.element)));
+    const list = this.plainBlock('columnList', element, key, {}, null);
+    list.children = converted.map((c, index) => {
+      const width = widths[index];
+      const column = this.plainBlock(
+        'column',
+        c.element,
+        `${key}/column/${index}`,
+        width === undefined ? {} : { width },
+        null,
+      );
+      column.children = c.blocks;
+      return column;
+    });
+    return [list];
+  }
+
   private fallback(
     element: HtmlElement,
     key: string,
@@ -808,18 +851,8 @@ class Converter {
           const block = await this.convertDatabase(element, ctx, key);
           return block ? [block] : [];
         }
-        if (classes.includes('column-list')) {
-          this.report.add(
-            'columns-flattened',
-            'Columns are not supported yet; their content follows one column after another.',
-            ctx.page.title,
-          );
-          const out: ImportBlock[] = [];
-          for (const column of childElements(element))
-            out.push(...(await this.convertChildren(column, ctx, `${key}/${out.length}`)));
-          return out;
-        }
-        // Wrappers (`indented`, columns, unknown containers): their blocks, in order.
+        if (classes.includes('column-list')) return this.convertColumns(element, ctx, key);
+        // Wrappers (`indented`, unknown containers): their blocks, in order.
         return this.convertChildren(element, ctx, key);
       }
     }
@@ -1208,4 +1241,13 @@ export async function planNotionImport(
 ): Promise<NotionImportPlan> {
   const converter = new Converter(source, options);
   return converter.finish(await converter.plan());
+}
+
+/** A Notion column's share of its row: `data-notion-column-ratio`, else the inline `width:%`. */
+function columnShare(column: HtmlElement): number | undefined {
+  const ratio = Number(column.attrs['data-notion-column-ratio']);
+  if (Number.isFinite(ratio) && ratio > 0) return ratio;
+  const percent = /width:\s*([\d.]+)%/.exec(column.attrs.style ?? '');
+  const value = percent ? Number(percent[1]) : NaN;
+  return Number.isFinite(value) && value > 0 ? value : undefined;
 }

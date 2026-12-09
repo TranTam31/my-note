@@ -126,6 +126,15 @@ describe('archive round trip', () => {
     onTestFinished(() => copy.close());
     expect(checkWorkspace(copy.db, copy.sqlite)).toEqual([]);
     expect(copy.rootId).toBe(ws.rootId);
+    // Column layouts come back as they were (P11.6).
+    const columnRows = (w: Workspace) =>
+      w.sqlite
+        .prepare(
+          `SELECT type, parent_id FROM blocks WHERE type IN ('columnList', 'column') ORDER BY seq`,
+        )
+        .all();
+    expect(columnRows(ws)).toHaveLength(3);
+    expect(columnRows(copy)).toEqual(columnRows(ws));
     // Every row of every table that holds data, byte for byte.
     expect(tableRows(copy, 'blocks', 'seq')).toEqual(tableRows(ws, 'blocks', 'seq'));
     expect(tableRows(copy, 'block_links', 'source_id, target_id')).toEqual(

@@ -1,4 +1,4 @@
-// Pages may sit at the top level of a page and inside toggles only (§6.5). A page block that ends
+// Pages may sit at the top level of a page, inside toggles and in columns only (§6.5). A page block that ends
 // up anywhere else (dragged or indented into a list item, left inside a block turned into another
 // type, moved by Ctrl+Shift+↑/↓) moves out to just after that block. The fix is appended to the
 // transaction that caused it, so it is part of the same undo step. Blocks that hold no children
@@ -21,14 +21,15 @@ interface Found {
   /** Its block group, removed whole when the page is its only child. */
   groupPos: number;
   group: PmNode;
-  /** The block container it goes after. */
+  /** The block it goes after. */
   targetPos: number;
   target: PmNode;
 }
 
-/** Whether a block container may hold pages: toggle list items and toggle headings. */
-function holdsPages(container: PmNode): boolean {
-  const content = container.firstChild;
+/** Whether a block may hold pages: toggle list items, toggle headings and columns. */
+function holdsPages(block: PmNode): boolean {
+  if (block.type.name === 'column') return true;
+  const content = block.type.name === 'blockContainer' ? block.firstChild : null;
   if (!content) return false;
   return (
     content.type.name === 'toggleListItem' ||
@@ -43,46 +44,47 @@ function isPageContainer(node: PmNode): boolean {
 /** The first misplaced page, outermost first. */
 function findMisplaced(doc: PmNode): Found | null {
   let found: Found | null = null;
-  // Ancestor block containers of the current position, with their positions (outermost first).
-  const walk = (node: PmNode, pos: number, containers: { pos: number; node: PmNode }[]) => {
-    node.forEach((child, offset) => {
+  // `holder` holds blocks (a block group, or a layout block such as a column) and starts at
+  // `holderPos`; `ancestors` are the blocks around it with their positions, outermost first.
+  const visit = (
+    holder: PmNode,
+    holderPos: number,
+    ancestors: { pos: number; node: PmNode }[],
+  ): void => {
+    holder.forEach((block, offset) => {
       if (found) return;
-      const childPos = pos + offset;
-      if (child.type.name === 'blockGroup') {
-        child.forEach((container, inner) => {
-          if (found) return;
-          const containerPos = childPos + 1 + inner;
-          const parent = containers.at(-1);
-          if (isPageContainer(container) && parent && !holdsPages(parent.node)) {
-            // Go after the outermost run of ancestors that may not hold pages.
-            let index = containers.length - 1;
-            while (index > 0 && !holdsPages(containers[index - 1]!.node)) index -= 1;
-            found = {
-              pos: containerPos,
-              node: container,
-              groupPos: childPos,
-              group: child,
-              targetPos: containers[index]!.pos,
-              target: containers[index]!.node,
-            };
-            return;
-          }
-          walk(container, containerPos + 1, [
-            ...containers,
-            { pos: containerPos, node: container },
-          ]);
-        });
+      const pos = holderPos + 1 + offset;
+      const parent = ancestors.at(-1);
+      if (isPageContainer(block) && parent && !holdsPages(parent.node)) {
+        // Go after the outermost run of ancestors that may not hold pages.
+        let index = ancestors.length - 1;
+        while (index > 0 && !holdsPages(ancestors[index - 1]!.node)) index -= 1;
+        found = {
+          pos,
+          node: block,
+          groupPos: holderPos,
+          group: holder,
+          targetPos: ancestors[index]!.pos,
+          target: ancestors[index]!.node,
+        };
+        return;
+      }
+      const inner = [...ancestors, { pos, node: block }];
+      if (block.type.name === 'blockContainer') {
+        const content = block.firstChild;
+        const group = block.lastChild;
+        if (content && group && group !== content && group.type.name === 'blockGroup')
+          visit(group, pos + 1 + content.nodeSize, inner);
+      } else if (block.type.isInGroup('bnBlock')) {
+        // A layout block (column list, column) holds its blocks directly.
+        visit(block, pos, inner);
       }
     });
   };
-  // The document's top-level block group: its containers have no parent container.
+  // The document's top-level block group: its blocks have no parent block.
   doc.forEach((group, offset) => {
     if (found || group.type.name !== 'blockGroup') return;
-    group.forEach((container, inner) => {
-      if (found) return;
-      const containerPos = offset + 1 + inner;
-      walk(container, containerPos + 1, [{ pos: containerPos, node: container }]);
-    });
+    visit(group, offset, []);
   });
   return found;
 }

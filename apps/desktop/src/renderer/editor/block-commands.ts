@@ -127,10 +127,13 @@ export function moveBlocks(
     );
     return true;
   }
-  const parent = editor.getParentBlock(ids[0]!);
-  if (!parent) return false;
+  let parent = editor.getParentBlock(ids[0]!);
+  // A column's blocks leave the whole column list; a column itself stays in its list.
+  if (parent?.type === 'column') parent = editor.getParentBlock(parent.id);
+  if (!parent || editor.getBlock(ids[0]!)?.type === 'column') return false;
+  const anchor = parent.id;
   relocate(editor, ids, (blocks) =>
-    editor.insertBlocks(blocks, parent.id, direction < 0 ? 'before' : 'after'),
+    editor.insertBlocks(blocks, anchor, direction < 0 ? 'before' : 'after'),
   );
   return true;
 }
@@ -169,7 +172,8 @@ export function indentBlocks(editor: MyNoteEditor, ids: readonly string[]): bool
 export function outdentBlocks(editor: MyNoteEditor, ids: readonly string[]): boolean {
   if (ids.length === 0) return false;
   const parent = editor.getParentBlock(ids[0]!);
-  if (!parent) return false;
+  // The blocks of a column (or the columns of a list) cannot move out of it this way.
+  if (!parent || parent.type === 'column' || parent.type === 'columnList') return false;
   relocate(editor, ids, (blocks) => editor.insertBlocks(blocks, parent.id, 'after'));
   return true;
 }

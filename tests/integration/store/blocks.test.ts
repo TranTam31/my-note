@@ -272,6 +272,41 @@ describe('applyChanges', () => {
     );
   });
 
+  it('saves columns side by side, and refuses columns outside a column list (P11.6)', () => {
+    const { ws, pageId, apply } = openTestWorkspace();
+    const [list, left, right, a, b] = [id(), id(), id(), id(), id()];
+    const block = (bid: string, type: string, parentId: string, props = {}) => ({
+      op: 'upsert' as const,
+      id: bid,
+      type,
+      parentId,
+      sortKey: nextKey(),
+      props,
+      content: null,
+    });
+    apply([
+      block(list, 'columnList', pageId),
+      block(left, 'column', list, { width: 0.6 }),
+      block(right, 'column', list, { width: 1.4 }),
+      paragraph(a, left, 'trái'),
+      paragraph(b, right, 'phải'),
+    ]);
+    const tree = buildTree(pageId, loadTree(ws.db, pageId).rows);
+    const shown = tree.find((n) => n.row.id === list)!;
+    expect(shown.children.map((c) => [c.row.type, c.row.props])).toEqual([
+      ['column', { width: 0.6 }],
+      ['column', { width: 1.4 }],
+    ]);
+    // A page may sit in a column, as in Notion.
+    const child = insertPage(ws, pageId, 'Trong cột');
+    apply([{ op: 'place', id: child, parentId: right, sortKey: nextKey() }]);
+    // A column outside a column list, a block directly in a list, a list in a column: refused.
+    expectStoreError(() => apply([block(id(), 'column', pageId)]), 'invalid-change');
+    expectStoreError(() => apply([paragraph(id(), list, 'lạc chỗ')]), 'invalid-change');
+    expectStoreError(() => apply([block(id(), 'columnList', left)]), 'invalid-change');
+    expectStoreError(() => apply([block(id(), 'column', list, { width: 1 })]), 'invalid-change');
+  });
+
   it('refuses cycles, in the store and within one batch', () => {
     const { pageId, apply } = openTestWorkspace();
     const [a, b, c] = [id(), id(), id()];

@@ -1,0 +1,63 @@
+/* Columns side by side (PLAN.md P11.6). Each column's flex-grow is its width share. */
+.columnList {
+  display: flex;
+  flex-direction: row;
+  gap: 0 46px;
+  width: 100%;
+  margin: 2px 0;
+}
+
+.column {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.slot {
+  min-width: 0;
+}
+
+/* BlockNote's click area after the last block adds height under every column: not in columns. */
+.slot :global(.bn-trailing-block) {
+  display: none;
+}
+
+/* Each column is drawn inside a React wrapper of BlockNote's, one per column, in order. */
+.columnList :global(.node-column:first-child) .resize {
+  display: none;
+}
+
+/* The handle is a narrow strip in the middle of the gap before the column; its line shows on
+   hover. It lies above BlockNote's side menu (z-index 20), which opens in the same gap. */
+.resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -27px;
+  width: 8px;
+  cursor: col-resize;
+  user-select: none;
+  touch-action: none;
+  z-index: 21;
+}
+
+.resize::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 3px;
+  width: 2px;
+  border-radius: 1px;
+  background: transparent;
+  transition: background 0.12s;
+}
+
+.resize:hover::after,
+.resize[data-resizing='true']::after {
+  background: var(--accent-soft);
+}
+
+.resize[data-resizing='true']::after {
+  background: var(--accent);
+}

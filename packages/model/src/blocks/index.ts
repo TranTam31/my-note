@@ -1,5 +1,6 @@
 import { defineRegistry } from '../registry';
 import { codeBlock } from './code';
+import { column, columnList } from './columns';
 import { database } from './database';
 import { divider } from './divider';
 import { equation } from './equation';
@@ -22,6 +23,14 @@ import {
 export { page, workspace } from './page';
 export type { PageProps } from './page';
 export { database } from './database';
+export {
+  column,
+  columnList,
+  columnWidth,
+  columnWidthsFromShares,
+  COLUMN_WIDTH_RANGE,
+} from './columns';
+export type { ColumnProps, ColumnListProps } from './columns';
 export { divider } from './divider';
 export type { DividerProps } from './divider';
 export { equation } from './equation';
@@ -60,6 +69,8 @@ export const blockTypes = defineRegistry([
   codeBlock,
   equation,
   table,
+  columnList,
+  column,
   fallback,
   image,
   file,

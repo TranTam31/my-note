@@ -122,8 +122,7 @@ describe('Notion export: the test page fixture', () => {
       'equation',
       'fallback:table_of_contents',
       'table',
-      'paragraph',
-      'paragraph',
+      'columnList',
       'bookmark',
       'image',
       'file',
@@ -148,6 +147,16 @@ describe('Notion export: the test page fixture', () => {
     // The light bulb is the default icon, so only the colour is stored.
     expect(text(children[14]!.content)).toBe('Ghi chú nổi bật với biểu tượng bóng đèn.');
     expect(children[14]!.props).toEqual({ backgroundColor: 'yellow' });
+    // Two equal columns side by side, each holding its paragraph (P11.6).
+    const columns = children[20]!;
+    expect(columns.children.map((c) => [c.type, c.props])).toEqual([
+      ['column', {}],
+      ['column', {}],
+    ]);
+    expect(columns.children.map((c) => text(c.children[0]!.content))).toEqual([
+      'Cột trái: đoạn văn thứ nhất.',
+      'Cột phải: đoạn văn thứ hai.',
+    ]);
   });
 
   it('keeps inline styles, colours, links and equations', async () => {
@@ -248,7 +257,7 @@ describe('Notion export: the test page fixture', () => {
       caption: 'Chú thích ảnh mẫu',
     });
     const codes = plan.report.issues.map((i) => i.code);
-    expect(codes).toContain('columns-flattened');
+    expect(codes).not.toContain('columns-flattened');
     expect(codes).toContain('property-as-text');
     expect(codes).toContain('value-simplified');
     expect(plan.report.issues.find((i) => i.code === 'file-skipped')!.examples).toEqual([
@@ -307,6 +316,43 @@ describe('Notion export: shapes beyond the fixtures', () => {
       { language: 'Shell' },
       { wrap: false },
     ]);
+    expectValid(plan.roots);
+  });
+
+  it('makes columns with their widths, and flattens a layout left with one column', async () => {
+    const column = (n: number, ratio: string, body: string) =>
+      `<div id="${ID(n)}" style="width:${Number(ratio) * 100}%" class="column" data-notion-column-ratio="${ratio}">${body}</div>`;
+    const plan = await planNotionImport(
+      memorySource({
+        [`Cột ${HEX(1)}.html`]: page(
+          ID(1),
+          'Cột',
+          `<div id="${ID(2)}" class="column-list">` +
+            column(3, '0.25', `<p id="${ID(4)}">hẹp</p><p id="${ID(5)}">hẹp 2</p>`) +
+            column(
+              6,
+              '0.75',
+              `<figure id="${ID(7)}" class="image"><a href="x.png"><img src="x.png"/></a></figure>`,
+            ) +
+            `</div>` +
+            // The second column holds nothing that imports: the first one's blocks stand alone.
+            `<div id="${ID(8)}" class="column-list">` +
+            column(9, '0.5', `<p id="${ID(10)}">một mình</p>`) +
+            column(11, '0.5', '') +
+            `</div>`,
+        ),
+      }),
+      { runId: RUN, storeAsset: () => null },
+    );
+    const [list, alone] = plan.roots[0]!.children;
+    expect(list!.type).toBe('columnList');
+    expect(list!.children.map((c) => [c.type, c.props, c.children.length])).toEqual([
+      ['column', { width: 0.5 }, 2],
+      ['column', { width: 1.5 }, 1],
+    ]);
+    expect(alone).toMatchObject({ type: 'paragraph' });
+    expect(plan.roots[0]!.children).toHaveLength(2);
+    expect(plan.report.issues.map((i) => i.code)).toContain('columns-flattened');
     expectValid(plan.roots);
   });
 

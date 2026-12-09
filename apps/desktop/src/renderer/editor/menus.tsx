@@ -112,13 +112,16 @@ export function BlockActionItem({
   label,
   testId,
   run,
+  when,
 }: {
   label: string;
   testId: string;
   run(block: EditorBlock): void;
+  /** Shown only for the blocks this accepts. */
+  when?(block: EditorBlock): boolean;
 }) {
   const block = useMenuBlock();
-  if (!block) return null;
+  if (!block || (when && !when(block))) return null;
   return (
     <MenuItem testId={testId} onClick={() => run(block)}>
       {label}

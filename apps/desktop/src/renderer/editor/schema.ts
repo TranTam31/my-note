@@ -9,6 +9,7 @@ import {
   defaultInlineContentSpecs,
 } from '@blocknote/core';
 import { calloutBlockSpec } from '../blocks/callout/CalloutBlock';
+import { columnBlockSpec, columnListBlockSpec } from '../blocks/columns/ColumnBlocks';
 import { databaseBlockSpec } from '../blocks/database/DatabaseBlock';
 import { equationBlockSpec, inlineEquationSpec } from '../blocks/equation/EquationBlocks';
 import { fallbackBlockSpec } from '../blocks/fallback/FallbackBlock';
@@ -57,6 +58,8 @@ export const schema = BlockNoteSchema.create({
     ),
     equation: equationBlockSpec(),
     table: defaultBlockSpecs.table,
+    columnList: columnListBlockSpec(),
+    column: columnBlockSpec(),
     page: pageBlockSpec(),
     database: databaseBlockSpec(),
     fallback: fallbackBlockSpec(),

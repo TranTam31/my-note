@@ -16,6 +16,7 @@ import {
   type SelectionDoc,
 } from './block-selection';
 import { deleteBlocks, indentBlocks, moveBlocks, outdentBlocks } from '../block-commands';
+import { moveToColumn } from '../columns';
 import { isToggle, type MyNoteEditor } from '../schema';
 import { inIsland } from '../../ui/islands';
 
@@ -48,6 +49,7 @@ export class BlockSelectionController {
         const block = editor.getBlock(id);
         return !!block && isToggle(block as never) && !isToggleOpen(block as never);
       },
+      isLayout: (id) => editor.getBlock(id)?.type === 'column',
     };
     const signal = this.abort.signal;
     container.addEventListener('keydown', (e) => this.onKeyDown(e), { capture: true, signal });
@@ -167,6 +169,11 @@ export class BlockSelectionController {
       case (event.key === 'ArrowUp' || event.key === 'ArrowDown') && mod && event.shiftKey:
         take();
         moveBlocks(this.editor, ids, event.key === 'ArrowUp' ? -1 : 1);
+        this.selectIds(ids);
+        return;
+      case (event.key === 'ArrowLeft' || event.key === 'ArrowRight') && mod && event.shiftKey:
+        take();
+        moveToColumn(this.editor, ids, event.key === 'ArrowLeft' ? -1 : 1);
         this.selectIds(ids);
         return;
       case (event.key === 'ArrowUp' || event.key === 'ArrowDown') && !mod:

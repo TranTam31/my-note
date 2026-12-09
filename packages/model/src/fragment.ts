@@ -110,6 +110,12 @@ export function validateFragment(registry: Registry, value: unknown): ValidatedF
     for (const block of list) {
       const definition = registry.get(block.type);
       const parent = parentType === null ? null : registry.get(parentType);
+      // A block that lives only inside certain parents (a column copied on its own) gives its
+      // blocks to wherever the fragment is pasted.
+      if (parentType === null && definition?.onlyIn) {
+        out.push(...walk(block.children, null, depth));
+        continue;
+      }
       const props = definition?.props.safeParse(block.props);
       const content = definition?.content
         ? definition.content.safeParse(block.content)

@@ -44,6 +44,49 @@ function makeDoc(): SelectionDoc {
   };
 }
 
+/**
+ * root
+ * ├ a
+ * ├ list (column list)
+ * │ ├ col1 (column) ─ l1, l2
+ * │ └ col2 (column) ─ r1
+ * └ z
+ */
+function columnsDoc(): SelectionDoc {
+  const children: Record<string, string[]> = {
+    root: ['a', 'list', 'z'],
+    list: ['col1', 'col2'],
+    col1: ['l1', 'l2'],
+    col2: ['r1'],
+  };
+  const parents = new Map<string, string>();
+  for (const [parent, ids] of Object.entries(children))
+    for (const id of ids) parents.set(id, parent);
+  return {
+    childIds: (id) => children[id] ?? [],
+    parentId: (id) => parents.get(id),
+    isCollapsed: () => false,
+    isLayout: (id) => id.startsWith('col'),
+  };
+}
+
+describe('block selection in columns (P11.6)', () => {
+  it('arrows pass through columns to their blocks', () => {
+    const doc = columnsDoc();
+    expect(visibleOrder(doc, 'root')).toEqual(['a', 'list', 'l1', 'l2', 'r1', 'z']);
+    expect(step(doc, 'root', single('l2'), 1)).toEqual(single('r1'));
+    expect(step(doc, 'root', single('list'), 1)).toEqual(single('z'));
+    expect(step(doc, 'root', single('l1'), -1)).toEqual(single('list'));
+  });
+
+  it('Shift+↑ past the first block of a column selects the column list', () => {
+    const doc = columnsDoc();
+    expect(extend(doc, 'root', single('l2'), -1)).toEqual({ anchor: 'l2', head: 'l1' });
+    expect(extend(doc, 'root', single('l1'), -1)).toEqual(single('list'));
+    expect(extend(doc, 'root', single('r1'), -1)).toEqual(single('list'));
+  });
+});
+
 describe('block selection', () => {
   const doc = makeDoc();
 
