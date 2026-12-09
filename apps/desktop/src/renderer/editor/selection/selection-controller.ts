@@ -119,13 +119,25 @@ export class BlockSelectionController {
     this.select({ anchor: first.id, head: last.id });
   }
 
+  /** The caret is in an inline equation's source, or a block equation's popup is open. */
+  private editingEquationSource(): boolean {
+    if (this.editor.prosemirrorState.selection.$from.parent.type.name === 'inlineEquation') {
+      return true;
+    }
+    const popup = this.editor.getExtension('sourceBlockWithPreview') as
+      { store: { state: { popupOpen?: string } } } | undefined;
+    return popup?.store.state.popupOpen !== undefined;
+  }
+
   private onKeyDown(event: KeyboardEvent): void {
     if (event.isComposing || event.keyCode === 229 || inIsland(event.target)) return;
     const mod = event.ctrlKey || event.metaKey;
     if (!this.active) {
-      // Escape selects the block, unless a menu (slash, mentions) is open and wants it.
+      // Escape selects the block, unless a menu (slash, mentions) is open and wants it, or it
+      // closes an equation's source popup (BlockNote's preview extensions handle it then).
       if (
         event.key === 'Escape' &&
+        !this.editingEquationSource() &&
         !event.shiftKey &&
         !mod &&
         !this.editor.getExtension(SuggestionMenu)?.shown()

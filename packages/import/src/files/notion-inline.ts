@@ -3,6 +3,7 @@
 // the export become mentions, other web links stay links, and anything else keeps its text.
 import {
   COLORS,
+  MAX_EQUATION_LENGTH,
   parseWebUrl,
   type Color,
   type Inline,
@@ -131,9 +132,10 @@ export function inlineOf(nodes: readonly HtmlNode[], ctx: InlineContext): Inline
       // Emoji and images inside mentions and text: the page's own icon is shown by MyNote.
       if (node.tag === 'img' || (node.tag === 'span' && classes.includes('icon'))) continue;
       if (node.attrs['data-notion-inline-equation'] !== undefined) {
-        const tex = node.attrs['data-notion-inline-equation'];
-        const target = (inLink ?? out) as Inline[];
-        pushText(target, tex, { ...styles, code: true });
+        const tex = node.attrs['data-notion-inline-equation'].slice(0, MAX_EQUATION_LENGTH);
+        // A link holds text only: an equation inside one keeps its source as code.
+        if (inLink) pushText(inLink as Inline[], tex, { ...styles, code: true });
+        else out.push({ type: 'equation', expression: tex });
         continue;
       }
       if (node.tag === 'a' && !inLink) {

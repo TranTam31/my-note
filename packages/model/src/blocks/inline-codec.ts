@@ -64,6 +64,17 @@ export function encodeInline(content: unknown): Inline[] {
           ...optional('thumbnailAssetId'),
         } as Inline;
       }
+      case 'inlineEquation': {
+        // Plain content: the editor gives the source as a string (or as text runs).
+        const raw = node.content;
+        const expression =
+          typeof raw === 'string'
+            ? raw
+            : Array.isArray(raw)
+              ? (raw as { text?: unknown }[]).map((part) => String(part.text ?? '')).join('')
+              : '';
+        return { type: 'equation', expression };
+      }
       default:
         throw new UnsupportedContentError(`Unsupported inline content ${String(node.type)}.`);
     }
@@ -95,6 +106,8 @@ export function decodeInline(content: readonly Inline[]): unknown[] {
         };
       case 'mention':
         return { type: 'mention', props: { targetId: item.targetId } };
+      case 'equation':
+        return { type: 'inlineEquation', props: {}, content: item.expression };
       case 'webMention':
         return {
           type: 'webMention',

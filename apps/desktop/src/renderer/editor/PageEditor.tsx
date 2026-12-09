@@ -60,6 +60,11 @@ import { CodeBlockControls } from './CodeBlockControls';
 import { codeBlockInputExtension } from './code-block-input';
 import { codeHighlighter } from './code-highlighting';
 import { dividerCaretExtension } from './divider-caret';
+import {
+  equationInputExtension,
+  inlineEquationFromSelection,
+  openBlockEquation,
+} from './equation-input';
 import { pageContainmentExtension } from './page-containment';
 import {
   captureNextPaste,
@@ -226,6 +231,7 @@ export function PageEditor({
         pageContainmentExtension,
         dividerCaretExtension,
         codeBlockInputExtension,
+        equationInputExtension,
         codeHighlighter,
       ],
       tables: { headers: true, cellBackgroundColor: true, cellTextColor: true },
@@ -925,7 +931,7 @@ export function PageEditor({
     ];
     return filterSuggestionItems(
       [
-        ...withCallout(editor, getDefaultReactSlashMenuItems(editor)).map((item) =>
+        ...withMyNoteItems(editor, getDefaultReactSlashMenuItems(editor)).map((item) =>
           newBlockFromSlash(editor, item),
         ),
         ...own,
@@ -1037,8 +1043,11 @@ export function PageEditor({
   );
 }
 
-/** BlockNote's items with MyNote's callout right after the quote, in the same group. */
-function withCallout(
+/**
+ * BlockNote's items with MyNote's own block types beside their neighbours, in the same groups:
+ * the callout after the quote, the equations after the code block.
+ */
+function withMyNoteItems(
   editor: MyNoteEditor,
   items: DefaultReactSuggestionItem[],
 ): DefaultReactSuggestionItem[] {
@@ -1053,7 +1062,36 @@ function withCallout(
       insertOrUpdateBlockForSlashMenu(editor, { type: 'callout' } as never);
     },
   };
-  return [...items.slice(0, index + 1), callout, ...items.slice(index + 1)];
+  const withCalloutItem = [...items.slice(0, index + 1), callout, ...items.slice(index + 1)];
+  const code = withCalloutItem.findIndex((item) => (item as { key?: string }).key === 'code_block');
+  const group = withCalloutItem[code]?.group ?? 'Basic blocks';
+  const equations: DefaultReactSuggestionItem[] = [
+    {
+      title: 'Block equation',
+      subtext: 'A centred formula written in TeX',
+      aliases: ['equation', 'math', 'tex', 'latex', 'katex', 'formula', 'block equation'],
+      group,
+      icon: <span aria-hidden="true">∑</span>,
+      onItemClick: () => {
+        insertOrUpdateBlockForSlashMenu(editor, { type: 'equation' } as never);
+        // After the slash command has settled (it may re-create the block with a new ID).
+        requestAnimationFrame(() => openBlockEquation(editor));
+      },
+    },
+    {
+      title: 'Inline equation',
+      subtext: 'A formula inside the line (Ctrl+Shift+E)',
+      aliases: ['inline equation', 'inline math', 'equation', 'math', 'tex', 'latex'],
+      group,
+      icon: <span aria-hidden="true">√x</span>,
+      onItemClick: () => {
+        const view = editor.prosemirrorView;
+        const tr = inlineEquationFromSelection(view.state);
+        if (tr) view.dispatch(tr.scrollIntoView());
+      },
+    },
+  ];
+  return [...withCalloutItem.slice(0, code + 1), ...equations, ...withCalloutItem.slice(code + 1)];
 }
 
 /**

@@ -10,6 +10,7 @@ import {
 } from '@blocknote/core';
 import { calloutBlockSpec } from '../blocks/callout/CalloutBlock';
 import { databaseBlockSpec } from '../blocks/database/DatabaseBlock';
+import { equationBlockSpec, inlineEquationSpec } from '../blocks/equation/EquationBlocks';
 import { fallbackBlockSpec } from '../blocks/fallback/FallbackBlock';
 import {
   bookmarkBlockSpec,
@@ -54,6 +55,7 @@ export const schema = BlockNoteSchema.create({
     codeBlock: withWrapProp(
       createCodeBlockSpec({ supportedLanguages, defaultLanguage: 'text', indentLineWithTab: true }),
     ),
+    equation: equationBlockSpec(),
     table: defaultBlockSpecs.table,
     page: pageBlockSpec(),
     database: databaseBlockSpec(),
@@ -67,6 +69,7 @@ export const schema = BlockNoteSchema.create({
     ...defaultInlineContentSpecs,
     mention: mentionSpec,
     webMention: webMentionSpec,
+    inlineEquation: inlineEquationSpec,
   },
 });
 

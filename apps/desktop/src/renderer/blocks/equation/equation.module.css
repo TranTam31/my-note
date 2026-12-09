@@ -1,0 +1,33 @@
+/* Equations (PLAN.md P11.5). BlockNote lays out the preview and the source popup
+   (`.bn-preview-with-source-popup`); these rules size the drawing and give it the app's colours. */
+.block {
+  width: 100%;
+}
+
+.display {
+  display: block;
+  color: var(--text);
+}
+
+/* KaTeX centres display equations; a long one scrolls inside the block instead of overflowing. */
+.display :global(.katex-display) {
+  margin: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+}
+
+.inline {
+  color: var(--text);
+}
+
+.inlineEquation {
+  display: inline;
+}
+
+/* Hovered or selected, an equation shows where it is, as in Notion. */
+.block :global(.bn-preview-container):hover,
+.inlineEquation :global(.bn-preview-container):hover {
+  border-radius: 4px;
+  background: var(--bg-hover);
+}

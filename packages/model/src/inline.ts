@@ -56,7 +56,13 @@ export interface WebMentionInline {
   thumbnailAssetId?: string;
 }
 
-export type Inline = TextInline | LinkInline | MentionInline | WebMentionInline;
+/** An inline equation (PLAN.md P11.5): LaTeX source, drawn with KaTeX; its text is the source. */
+export interface EquationInline {
+  type: 'equation';
+  expression: string;
+}
+
+export type Inline = TextInline | LinkInline | MentionInline | WebMentionInline | EquationInline;
 
 const nonDefaultColor = z.enum(COLORS.filter((c) => c !== 'default') as [string, ...string[]]);
 
@@ -107,11 +113,19 @@ const webMentionInlineSchema = z
   })
   .strict();
 
+/** The longest equation source kept, inline or as a block. */
+export const MAX_EQUATION_LENGTH = 100_000;
+
+const equationInlineSchema = z
+  .object({ type: z.literal('equation'), expression: z.string().max(MAX_EQUATION_LENGTH) })
+  .strict();
+
 export const inlineSchema: z.ZodType<Inline> = z.discriminatedUnion('type', [
   textInlineSchema,
   linkInlineSchema,
   mentionInlineSchema,
   webMentionInlineSchema,
+  equationInlineSchema,
 ]) as z.ZodType<Inline>;
 
 export const richTextSchema = z.array(inlineSchema).max(100_000);
@@ -129,6 +143,9 @@ export function richTextToPlain(content: readonly Inline[]): string {
         break;
       case 'webMention':
         out += item.title;
+        break;
+      case 'equation':
+        out += item.expression;
         break;
       case 'mention':
         break;
@@ -159,6 +176,8 @@ export function richTextToMarkdown(content: readonly Inline[]): string {
           return `[[${item.targetId}]]`;
         case 'webMention':
           return `[${escapeMarkdown(item.title || item.url)}](${item.url})`;
+        case 'equation':
+          return item.expression.trim() === '' ? '' : `$${item.expression.trim()}$`;
       }
     })
     .join('');

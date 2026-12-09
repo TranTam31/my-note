@@ -4,15 +4,17 @@
 // marked's lexer (CommonMark and GitHub's tables, task lists and strikethrough); its tokens are
 // only read here.
 import { posix } from 'node:path';
-import { Lexer, type Token, type Tokens } from 'marked';
+import { Marked, type Token, type Tokens } from 'marked';
 import {
   alertCalloutProps,
   codeContent,
+  MAX_EQUATION_LENGTH,
   parseWebUrl,
   youTubeVideoId,
   type Inline,
   type TextStyles,
 } from '@mynote/model';
+import { blockMath, inlineMath, type MathToken } from './markdown-math';
 import {
   deriveId,
   ReportBuilder,
@@ -308,7 +310,7 @@ class MarkdownConverter {
     );
     let tokens: Token[];
     try {
-      tokens = new Lexer({ gfm: true }).lex(body);
+      tokens = new Marked({ gfm: true, extensions: [blockMath, inlineMath] }).lexer(body);
     } catch {
       // Nesting deep enough to exhaust the stack, or anything else the lexer cannot read.
       this.report.add('page-unreadable', 'Some files could not be read and were left empty.', path);
@@ -398,6 +400,19 @@ class MarkdownConverter {
       }
       case 'list':
         return this.convertList(token as Tokens.List, ctx, depth, before);
+      case 'blockMath': {
+        this.blockCount++;
+        const tex = (token as unknown as MathToken).text.slice(0, MAX_EQUATION_LENGTH);
+        return [
+          {
+            id: this.nextId(ctx.path),
+            type: 'equation',
+            props: {},
+            content: codeContent(tex),
+            children: [],
+          },
+        ];
+      }
       case 'code': {
         const t = token as Tokens.Code;
         const language = (t.lang ?? '').trim().slice(0, 100);
@@ -667,6 +682,10 @@ class MarkdownConverter {
         );
       case 'br':
         return text('\n');
+      case 'inlineMath': {
+        const tex = (token as unknown as MathToken).text.slice(0, MAX_EQUATION_LENGTH);
+        return [{ type: 'equation', expression: tex }];
+      }
       case 'link':
         return this.link(token as Tokens.Link, ctx, styles);
       case 'image': {

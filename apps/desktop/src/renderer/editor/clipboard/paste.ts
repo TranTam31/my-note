@@ -222,10 +222,13 @@ export function handlePaste(event: ClipboardEvent, target: PasteTarget): boolean
     return true;
   }
 
-  // Inside a code block, a paste is text as it came (Notion does the same).
+  // Inside a code block or an equation's source, a paste is text as it came (Notion does the
+  // same); an inline equation's source stays on one line.
   const raw = formats['text/plain'];
-  if (raw !== undefined && !target.tableCell && caretInCode(target)) {
-    const text = raw.replace(/\r\n?/g, '\n');
+  const source = raw === undefined || target.tableCell ? null : caretInSource(target);
+  if (raw !== undefined && source) {
+    const lines = raw.replace(/\r\n?/g, '\n');
+    const text = source === 'inline' ? lines.replace(/\n/g, ' ') : lines;
     target.editor.transact((tr) => tr.insertText(text));
     return true;
   }
@@ -368,12 +371,17 @@ function vscodeLanguage(data: string | undefined): string | null {
   }
 }
 
-function caretInCode(target: PasteTarget): boolean {
+/** Whether the caret is in plain source text: a code block, a block or an inline equation. */
+function caretInSource(target: PasteTarget): 'block' | 'inline' | null {
   try {
-    return target.editor.getTextCursorPosition().block.type === 'codeBlock';
+    if (target.editor.prosemirrorState.selection.$from.parent.type.name === 'inlineEquation') {
+      return 'inline';
+    }
+    const type = target.editor.getTextCursorPosition().block.type;
+    return type === 'codeBlock' || type === 'equation' ? 'block' : null;
   } catch {
-    // No text caret (block selection): not inside a code block.
-    return false;
+    // No text caret (block selection): not inside any source.
+    return null;
   }
 }
 

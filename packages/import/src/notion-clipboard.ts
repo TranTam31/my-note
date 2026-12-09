@@ -5,6 +5,7 @@ import {
   calloutIcon,
   codeContent,
   DEFAULT_CALLOUT_ICON,
+  MAX_EQUATION_LENGTH,
   newId,
   type FragmentBlock,
   type Inline,
@@ -383,6 +384,10 @@ function convertBlock(id: string, ctx: Context, depth: number): FragmentBlock[] 
   }
   if (type === 'table') return [convertTable(id, record, ctx)];
   if (type === 'divider') return [{ id, type: 'divider', props: {}, content: null, children: [] }];
+  if (type === 'equation') {
+    const tex = plainTitle(record).trim().slice(0, MAX_EQUATION_LENGTH);
+    return [{ id, type: 'equation', props: {}, content: codeContent(tex), children: [] }];
+  }
   if (type === 'code') {
     const properties = isObject(record.properties) ? record.properties : {};
     const language = richTextPlain(Array.isArray(properties.language) ? properties.language : [])
@@ -566,9 +571,8 @@ function richText(title: unknown[]): Inline[] {
           break;
         case 'e':
           special = {
-            type: 'text',
-            text: typeof value === 'string' ? value : text,
-            styles: { code: true },
+            type: 'equation',
+            expression: (typeof value === 'string' ? value : text).slice(0, MAX_EQUATION_LENGTH),
           };
           break;
         case 'lm': {

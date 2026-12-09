@@ -13,6 +13,7 @@ import {
   COLORS,
   databasePropsSchema,
   DEFAULT_CALLOUT_ICON,
+  MAX_EQUATION_LENGTH,
   isCalendarDate,
   parseWebUrl,
   youTubeVideoId,
@@ -999,12 +1000,14 @@ class Converter {
       ];
     }
     if (classes.includes('equation')) {
+      const tex = (figure.attrs['data-notion-equation'] ?? textOf(figure)).trim();
       return [
-        this.fallback(
+        this.plainBlock(
+          'equation',
           figure,
           key,
-          'equation',
-          figure.attrs['data-notion-equation'] ?? textOf(figure).trim(),
+          {},
+          codeContent(tex.slice(0, MAX_EQUATION_LENGTH)),
         ),
       ];
     }

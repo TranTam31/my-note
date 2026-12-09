@@ -2,6 +2,7 @@ import { defineRegistry } from '../registry';
 import { codeBlock } from './code';
 import { database } from './database';
 import { divider } from './divider';
+import { equation } from './equation';
 import { fallback } from './fallback';
 import { bookmark, embed, file, image } from './media';
 import { page, workspace } from './page';
@@ -23,6 +24,8 @@ export type { PageProps } from './page';
 export { database } from './database';
 export { divider } from './divider';
 export type { DividerProps } from './divider';
+export { equation } from './equation';
+export type { EquationProps } from './equation';
 export { codeBlock, codeContent } from './code';
 export {
   CODE_LANGUAGES,
@@ -55,6 +58,7 @@ export const blockTypes = defineRegistry([
   callout,
   divider,
   codeBlock,
+  equation,
   table,
   fallback,
   image,

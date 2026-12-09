@@ -119,7 +119,7 @@ describe('Notion export: the test page fixture', () => {
       'callout',
       'divider',
       'codeBlock',
-      'fallback:equation',
+      'equation',
       'fallback:table_of_contents',
       'table',
       'paragraph',
@@ -141,6 +141,9 @@ describe('Notion export: the test page fixture', () => {
     expect(children[12]!.props).toEqual({ level: 3 });
     expect(children[16]!.props).toEqual({ language: 'tsx' });
     expect(text(children[16]!.content)).toContain('Xin chào');
+    // A block equation keeps its TeX source as its text.
+    expect(children[17]!.props).toEqual({});
+    expect(text(children[17]!.content)).not.toBe('');
     expect(text(children[13]!.content)).toBe('Trích dẫn: “Học, học nữa, học mãi.”');
     // The light bulb is the default icon, so only the colour is stored.
     expect(text(children[14]!.content)).toBe('Ghi chú nổi bật với biểu tượng bóng đèn.');
@@ -158,7 +161,7 @@ describe('Notion export: the test page fixture', () => {
     expect(styled('mã nội tuyến')).toMatchObject({ styles: { code: true } });
     expect(styled('chữ đỏ')).toMatchObject({ styles: { textColor: 'red' } });
     expect(styled('nền xanh')).toMatchObject({ styles: { backgroundColor: 'blue' } });
-    expect(styled('E = mc^2')).toMatchObject({ styles: { code: true } });
+    expect(content).toContainEqual({ type: 'equation', expression: 'E = mc^2' });
     expect(content).toContainEqual({
       type: 'link',
       href: 'https://example.com/tai-lieu',
