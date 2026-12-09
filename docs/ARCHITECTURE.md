@@ -731,7 +731,13 @@ Note the page block carries **no props in the editor**: the title is read from t
 | `mention` (inline) | — | Link to a page or block by ID; current title or text; struck through when in trash or missing. |
 | `webMention` (inline) | — | Stored link preview (title, provider, thumbnail); opens the link in the default browser. |
 
-Built-in BlockNote blocks used as they are (with their model half defined): paragraph, headings, bulleted/numbered/check list items, toggle list items and toggle headings, simple table.
+Built-in BlockNote blocks used as they are (with their model half defined): paragraph, headings, bulleted/numbered/check list items, toggle list items and toggle headings, simple table, and since P11 the divider, quote and code block:
+
+- **`divider`**: no props, no content, no children; Markdown `---`. Typing `---` (or the slash item) leaves the caret on a new line below it, added in the same transaction (`editor/divider-caret.ts`).
+- **`quote`**: a text block (colours, rich text) that may hold blocks, like Notion's; Markdown `> `.
+- **`codeBlock`**: plain text in one unstyled run (styles and links are dropped on save) and `{ language? }`, stored as the source named it ("TypeScript", "tsx"); plain text is stored as no language. The editor opens it under the id its highlighter knows (`codeLanguageId`, a table kept equal to `@blocknote/code-block`'s list by a unit test). Highlighting is Shiki, bundled (offline), from `@blocknote/code-block` (MPL-2.0; Shiki MIT); token colours follow the app theme. A **Copy** button floats over the hovered block outside BlockNote's DOM, and the main process writes the clipboard (`clipboard.writeText`). Markdown fences are longer than any backtick run inside.
+
+Blocks whose type holds no children (`canContain: 'none'`: divider, code, media, tables) never keep any in the editor: a block that Tab or a drop nests under one moves back out right after it, caret included, in the same transaction (`editor/page-containment.ts`). Without this the store refuses the save.
 
 ### 7.5 Adding a new block type later
 
@@ -1152,6 +1158,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-12-09: Notion parity (P11) added before the Journal, which becomes P12 (AI access P13, user-defined blocks P14): divider, code, quote, callout, equations and column layouts, built without `@blocknote/xl-*` (§13).
 - 2026-12-09: Release validation (P10): the manual Windows checklist, license notices generated from the bundles, in-app budgets measured (cold start, 2,000-block page, memory) without vsync in test windows; the 2,000-block first paint is over budget and depends on virtualized rendering (§12.1, §12.2).
 - 2026-12-09: Password lock as built: scrypt-wrapped data key in `mynote.keys.json`, HKDF-derived keys, encrypted and keyed-name asset files, crash-safe turn on and off, the password screen and Settings dialog, locking on idle (default 15 minutes, computer idle time), sleep and screen lock, sealed recovery files, encrypted backups; archives stay unencrypted, with a warning (§4.3, §11.3, §11.4).
+- 2026-12-09: Notion parity, first types: divider, quote and code block become stored types (BlockNote's own blocks), imported as themselves from Notion exports, Notion paste and Markdown instead of fallback boxes; code highlighting with `@blocknote/code-block` (Shiki, offline); blocks that hold no children push nested blocks back out in the editor; inline code drops other styles when opened, and a page that cannot be built shows a notice instead of a blank window (§7.4).
 
 ---
 

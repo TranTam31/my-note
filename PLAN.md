@@ -27,7 +27,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 | P8 | Import, export, backup | Notion/Markdown/CSV import, native archive, backup and restore | In progress: P8.1–P8.5 done locally |
 | P9 | Password lock | Optional encryption on disk, password screen, change password, recovery key, automatic lock | In progress: P9.1–P9.4 done locally; CI not yet run |
 | P10 | Release validation | All acceptance scenarios, manual Windows checks, budgets, installer | In progress: P10.3 and P10.5 done; automated parts of P10.1, P10.2 and P10.4 done; the manual checklist, the 2,000-block first paint, a clipboard-blocked E2E rerun and P10.6 (low disk space) open |
-| P11 | Notion parity | Every block the user's Notion workspace uses shows and edits in MyNote, column layouts included | Not started |
+| P11 | Notion parity | Every block the user's Notion workspace uses shows and edits in MyNote, column layouts included | In progress: P11.1–P11.3 done, the quote of P11.4 done |
 | P12 | Journal | Days with real dates, topics, timeline and topic views, Notion journal conversion | Not started |
 | P13 | AI access (research first) | Read tools, read-only MCP server, then in-app chat | Not started |
 | P14 | User-defined blocks (research first) | Declarative block definitions and sandboxed widgets | Not started |
@@ -683,9 +683,9 @@ BlockNote 0.57 already ships a code block, a divider and a quote; MyNote's schem
 
 ### Tasks
 
-- [ ] **P11.1 Measure first.** Import the user's full "Life" export into a separate workspace and count the fallback boxes by Notion type (`SELECT json_extract(props, '$.sourceType'), count(*) FROM blocks WHERE type = 'fallback' AND deleted_at IS NULL GROUP BY 1`). The counts order the tasks below and may add new ones; record them in Evidence.
-- [ ] **P11.2 Divider.** Registry entry (model and editor halves, BlockNote's divider), `---` and the slash menu, copy and paste, Markdown in and out, the Notion export (`hr`) and paste (`divider`) importers.
-- [ ] **P11.3 Code block.** BlockNote's code block with the language kept from Notion and Markdown; monospace, Tab inside the block, a copy button; syntax colouring if it stays offline and license-clean.
+- [x] **P11.1 Measure first.** Import the user's full "Life" export into a separate workspace and count the fallback boxes by Notion type (`SELECT json_extract(props, '$.sourceType'), count(*) FROM blocks WHERE type = 'fallback' AND deleted_at IS NULL GROUP BY 1`). The counts order the tasks below and may add new ones; record them in Evidence.
+- [x] **P11.2 Divider.** Registry entry (model and editor halves, BlockNote's divider), `---` and the slash menu, copy and paste, Markdown in and out, the Notion export (`hr`) and paste (`divider`) importers.
+- [x] **P11.3 Code block.** BlockNote's code block with the language kept from Notion and Markdown; monospace, Tab inside the block, a copy button; syntax colouring if it stays offline and license-clean.
 - [ ] **P11.4 Quote and callout.** Quote from BlockNote; callout as a custom block with an emoji icon and a colour, holding children like Notion's.
 - [ ] **P11.5 Equations.** Block equations and inline equations rendered offline (KaTeX or similar, MIT), edited as LaTeX source, searchable by their source text, from the Notion export, paste and Markdown (`$…$`, `$$…$$`).
 - [ ] **P11.6 Column layouts: show and keep.** `columnList` and `column` block types with width ratios and containment rules; columns drawn side by side in the editor while typing, block IDs, saving, undo, block selection and drag handles keep working inside them; the Notion export (`div.column-list`, `data-notion-column-ratio`) and paste build them instead of flattening; archives and backups keep them, Markdown flattens them.
@@ -702,7 +702,9 @@ BlockNote 0.57 already ships a code block, a divider and a quote; MyNote's schem
 
 ### Evidence
 
-_(not started)_
+- **P11.1 Counts** (2026-12-09), from the user's full "Life" export imported into their own workspace: 277 pages, 48 databases, 378 records, 50,641 blocks, 2,128 files. Fallback boxes by Notion type: divider 4,455; code 3,985; quote 355; equation 352; callout 90 (9,237 in all). Report issues: columns flattened on 20 pages; 29 images and 2 files missing from the export (kept as links); 3 links to pages outside the export; 10 figure blocks of an unknown kind as plain text; image page icons dropped. Nothing else beyond the planned tasks, so P11.8 keeps image icons, unknown figures and Notion paste of bookmarks/embeds.
+- **A crash the import surfaced** (2026-12-09): the IT page blanked the whole window. Text that is both bold and inline code (Notion allows it) cannot be built by the editor, whose code mark excludes every other mark. Decoding now drops the extra styles (a link wins over code), and an error boundary turns any page that cannot be built into a notice.
+- **P11.2–P11.3, quote of P11.4** (2026-12-09): `divider`, `quote` and `codeBlock` are stored types using BlockNote's blocks; the Notion export (`hr`, `blockquote`, `pre` with `data-notion-code-syntax`), Notion paste (`divider`, `quote`, `code` with its language) and Markdown (`---`, `>`, fences) build them instead of boxes. `---` leaves the caret on a new line below the divider (one undo step); Tab under a divider, code block, image or table no longer nests (the store refused it and saving failed, images included, before this). Code: Shiki highlighting from `@blocknote/code-block` (bundled, offline), the language picker, Notion names opened under the editor's ids, a Copy button written through the main process, Notion-like colours in both themes. Tests: codec round trips and Markdown output (unit), Notion paste of all three (unit), the export fixture and Markdown sample mapped to the new types (unit), archive round trip with code searchable (integration), typing shortcuts, Tab, reload, undo, the language picker and Copy (E2E, `notion-blocks.spec.ts`). Existing boxes in a workspace are converted in P11.9.
 
 ---
 
