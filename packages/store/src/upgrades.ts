@@ -16,10 +16,11 @@ import type { SqliteConnection } from './workspace';
 
 const UPGRADE_KEY = 'fallback_upgrade_version';
 /**
- * Raise when another source type becomes convertible (P11: equation, columns next). 1: divider,
- * code, quote. 2: callout.
+ * Raise when another source type becomes convertible (P11: columns next). 1: divider, code, quote.
+ * 2: callout. 3: block equation (inline equations were imported as inline code, which cannot be
+ * told apart from real code, so they stay as they are).
  */
-export const FALLBACK_UPGRADE_VERSION = 2;
+export const FALLBACK_UPGRADE_VERSION = 3;
 
 /** Source systems whose boxes these rules understand (Notion export and paste, Markdown). */
 const SOURCES = new Set(['notion', 'markdown']);
@@ -96,6 +97,8 @@ export function convertFallback(props: Record<string, unknown>): Converted | nul
         content: codeContent(text),
       };
     }
+    case 'equation':
+      return { type: 'equation', props: {}, content: codeContent(text) };
     case 'quote':
     case 'callout':
       return {

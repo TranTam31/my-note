@@ -33,7 +33,7 @@ describe('fallback upgrade (P11.9)', () => {
   it('turns Notion and Markdown boxes for divider, code and quote into those types', () => {
     const { ws, pageId, apply } = openTestWorkspace();
     const [k1, k2, k3, k4, k5, k6] = keysBetween(null, null, 6);
-    const ids = { divider: id(), code: id(), pasted: id(), quote: id(), md: id(), equation: id() };
+    const ids = { divider: id(), code: id(), pasted: id(), quote: id(), md: id(), toc: id() };
     apply([
       box(ids.divider, pageId, k1!, { sourceSystem: 'notion', sourceType: 'divider', text: '' }),
       box(ids.code, pageId, k2!, {
@@ -55,10 +55,10 @@ describe('fallback upgrade (P11.9)', () => {
         text: 'echo hi',
         source: { language: '' },
       }),
-      box(ids.equation, pageId, k6!, {
+      box(ids.toc, pageId, k6!, {
         sourceSystem: 'notion',
-        sourceType: 'equation',
-        text: 'E = mc^2',
+        sourceType: 'table_of_contents',
+        text: '',
       }),
     ]);
     forgetUpgrade(ws);
@@ -91,7 +91,7 @@ describe('fallback upgrade (P11.9)', () => {
       content: [{ type: 'text', text: 'Đi xa', styles: {} }],
     });
     // Not convertible yet: stays a box.
-    expect(row(ids.equation).type).toBe('fallback');
+    expect(row(ids.toc).type).toBe('fallback');
     // Search text follows the new type.
     expect(searchBlocks(ws.sqlite, 'chao').map((hit) => hit.id)).toContain(ids.code);
     // Done once: a second run changes nothing.
@@ -153,6 +153,31 @@ describe('fallback upgrade (P11.9)', () => {
     });
     expect(stored(ids.image)).toEqual({ type: 'callout', props: {} });
     expect(searchBlocks(ws.sqlite, 'can than').map((hit) => hit.id)).toContain(ids.pasted);
+    expect(checkWorkspace(ws.db, ws.sqlite)).toEqual([]);
+  });
+
+  it('turns equation boxes into block equations, searchable by their source', () => {
+    const { ws, pageId, apply } = openTestWorkspace();
+    const box1 = id();
+    const tex = '\\boxed{\\mathbf{u}\\cdot\\mathbf{v}\n=u_1v_1+u_2v_2}';
+    apply([
+      box(box1, pageId, keysBetween(null, null, 1)[0]!, {
+        sourceSystem: 'notion',
+        sourceType: 'equation',
+        text: tex,
+        source: { id: 'n1' },
+      }),
+    ]);
+    // A workspace that ran the callout upgrade (version 2) before equations existed.
+    ws.sqlite.prepare("UPDATE meta SET value = '2' WHERE key = 'fallback_upgrade_version'").run();
+
+    expect(upgradeFallbackBlocks(ws.sqlite)).toBe(1);
+
+    const row = getRow(ws, box1)!;
+    expect(row.type).toBe('equation');
+    expect(JSON.parse(row.props)).toEqual({});
+    expect(JSON.parse(row.content!)).toEqual([{ type: 'text', text: tex, styles: {} }]);
+    expect(searchBlocks(ws.sqlite, 'mathbf').map((hit) => hit.id)).toContain(box1);
     expect(checkWorkspace(ws.db, ws.sqlite)).toEqual([]);
   });
 
