@@ -114,3 +114,106 @@ export function afterDelete(
   for (let i = first - 1; i >= 0; i -= 1) if (!gone.has(order[i]!)) return order[i]!;
   return null;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Sets of blocks (PLAN.md P11.8): what the mouse selects need not be one run of siblings. A set is
+// kept canonical: blocks that exist, no column (its blocks stand for it), no block inside another
+// selected block (the outer one carries it), in document order.
+
+/** Every block in document order, the children of closed toggles included. */
+export function documentOrder(doc: SelectionDoc, rootId: string): string[] {
+  const out: string[] = [];
+  const walk = (parentId: string) => {
+    for (const id of doc.childIds(parentId)) {
+      if (!doc.isLayout?.(id)) out.push(id);
+      walk(id);
+    }
+  };
+  walk(rootId);
+  return out;
+}
+
+/** The blocks between this one and the top of the page, nearest first. */
+function ancestors(doc: SelectionDoc, rootId: string, id: string): string[] {
+  const out: string[] = [];
+  for (let p = doc.parentId(id); p !== undefined && p !== rootId; p = doc.parentId(p)) out.push(p);
+  return out;
+}
+
+/** The canonical form of a set of block IDs (see above). */
+export function normalize(doc: SelectionDoc, rootId: string, ids: Iterable<string>): string[] {
+  const wanted = new Set<string>();
+  for (const id of ids) {
+    if (doc.parentId(id) === undefined) continue;
+    if (doc.isLayout?.(id)) for (const child of doc.childIds(id)) wanted.add(child);
+    else wanted.add(id);
+  }
+  if (wanted.size === 0) return [];
+  return documentOrder(doc, rootId).filter(
+    (id) => wanted.has(id) && !ancestors(doc, rootId, id).some((a) => wanted.has(a)),
+  );
+}
+
+/**
+ * Shift+click: from one block to another. Siblings give the run between them; blocks at different
+ * levels give every visible block between them, the outer ones carrying their children.
+ */
+export function rangeBetween(
+  doc: SelectionDoc,
+  rootId: string,
+  from: string,
+  to: string,
+): string[] {
+  const parent = doc.parentId(from);
+  if (parent !== undefined && parent === doc.parentId(to)) {
+    return selectedIds(doc, { anchor: from, head: to });
+  }
+  const order = visibleOrder(doc, rootId);
+  const a = order.indexOf(from);
+  const b = order.indexOf(to);
+  if (a < 0 || b < 0) return normalize(doc, rootId, [to]);
+  return normalize(doc, rootId, order.slice(Math.min(a, b), Math.max(a, b) + 1));
+}
+
+/**
+ * Alt+Shift+click: one block in or out. A block inside a selected block is already carried by it,
+ * so nothing changes; a block holding selected blocks takes their place.
+ */
+export function toggleBlock(
+  doc: SelectionDoc,
+  rootId: string,
+  ids: readonly string[],
+  id: string,
+): string[] {
+  if (ids.includes(id))
+    return normalize(
+      doc,
+      rootId,
+      ids.filter((other) => other !== id),
+    );
+  return normalize(doc, rootId, [...ids, id]);
+}
+
+/**
+ * A box dragged with Shift: the blocks it covers flip against the selection as it was when the drag
+ * started (selected ones leave, the others join).
+ */
+export function flipBlocks(
+  doc: SelectionDoc,
+  rootId: string,
+  base: readonly string[],
+  covered: readonly string[],
+): string[] {
+  const hit = new Set(covered);
+  return normalize(doc, rootId, [
+    ...base.filter((id) => !hit.has(id)),
+    ...covered.filter((id) => !base.includes(id)),
+  ]);
+}
+
+/** Whether the set is one run of siblings (the keyboard extends such a run). */
+export function isRun(doc: SelectionDoc, ids: readonly string[]): boolean {
+  if (ids.length === 0) return false;
+  const run = selectedIds(doc, { anchor: ids[0]!, head: ids.at(-1)! });
+  return run.length === ids.length && run.every((id, i) => id === ids[i]);
+}

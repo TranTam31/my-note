@@ -11,6 +11,7 @@ import {
   loadTree,
   locateBlock,
   moveBlock,
+  moveBlocks,
   pagePath,
   purgeBlocks,
   purgeExpired,
@@ -171,6 +172,28 @@ describe('moving', () => {
     // Undo puts it back with its old key.
     moveBlock(ws.db, { id: child, parentId: previous.parentId!, sortKey: previous.sortKey });
     expect(getRow(ws, child)).toMatchObject({ parent_id: pageId, sort_key: before.sort_key });
+  });
+
+  it('moves several selected blocks to another page in order, or none of them (P11.8)', () => {
+    const { ws, pageId, apply } = openTestWorkspace();
+    const [a, b, c] = [id(), id(), id()];
+    apply([paragraph(a, pageId, 'A'), paragraph(b, pageId, 'B'), paragraph(c, pageId, 'C')]);
+    const child = page(ws, pageId, 'Child');
+    const target = page(ws, ws.rootId, 'Target');
+    const kept = id();
+    apply([paragraph(kept, target, 'already there')], { rootId: target });
+
+    const change = moveBlocks(ws.db, { ids: [c, child, a], parentId: target });
+    expect(change.rows.map((r) => r.id)).toEqual([c, child, a]);
+    expect(loadTree(ws.db, target).rows.map((r) => r.id)).toEqual([kept, c, child, a]);
+    expect(loadTree(ws.db, pageId).rows.map((r) => r.id)).toEqual([b]);
+
+    // A move that is refused (a page into itself) leaves every block where it was.
+    expectStoreError(
+      () => moveBlocks(ws.db, { ids: [b, pageId], parentId: pageId }),
+      'invalid-change',
+    );
+    expect(getRow(ws, b)!.parent_id).toBe(pageId);
   });
 
   it('refuses dropping a page inside itself or inside one of its subpages (A15)', () => {

@@ -221,6 +221,9 @@ test('A05: five characters copy exactly; Escape and Shift+Up select two blocks; 
   expect(await selection(page)).toEqual([a]);
   await page.keyboard.press('Delete');
   expect(await ids(page)).toEqual([b]);
+  // Nothing stays selected after a delete (as in Notion).
+  expect(await selection(page)).toEqual([]);
+  await page.keyboard.press('Escape');
   expect(await selection(page)).toEqual([b]);
   await page.keyboard.press('Enter');
   await page.keyboard.type('!');

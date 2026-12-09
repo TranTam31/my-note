@@ -1,7 +1,7 @@
 // Commands on whole blocks (PLAN.md P4.1, P4.2): each one is a single editor transaction, so one
 // undo step reverts it. Pages moved where pages may not go are put back out by the page
 // containment plugin in the same step.
-import type { EditorBlock } from '@mynote/model';
+import { blockTypes, type EditorBlock } from '@mynote/model';
 import type { MyNoteEditor } from './schema';
 
 /** Turn into targets for text blocks (§2.1). `page` is handled by the worker (same ID). */
@@ -63,9 +63,16 @@ export function isTarget(block: EditorBlock, target: TurnIntoTarget): boolean {
   );
 }
 
+/** Whether Turn into applies: blocks with text of their own (not tables, media or pages). */
+export function canTurnInto(block: EditorBlock): boolean {
+  const definition = blockTypes.forEditorBlock(block);
+  return !!definition?.content && definition.type !== 'table';
+}
+
 /**
  * Turn into: same ID, content and children; props the new type does not have are dropped by
- * BlockNote, shared ones (colors, alignment) stay.
+ * BlockNote, shared ones (colors, alignment) stay. Selected blocks that cannot take the type
+ * (images, dividers, pages) are left as they are.
  */
 export function turnInto(
   editor: MyNoteEditor,
@@ -74,7 +81,8 @@ export function turnInto(
 ): void {
   editor.transact(() => {
     for (const id of ids) {
-      if (!editor.getBlock(id)) continue;
+      const block = editor.getBlock(id) as unknown as EditorBlock | undefined;
+      if (!block || !canTurnInto(block)) continue;
       editor.updateBlock(id, { type: target.type, props: target.props } as never);
     }
   });
@@ -96,6 +104,40 @@ function siblings(editor: MyNoteEditor, id: string): EditorBlock[] {
   return parent ? parent.children : (editor.document as unknown as EditorBlock[]);
 }
 
+/**
+ * The blocks grouped into runs of neighbouring siblings, in the order given (document order). A
+ * selection made with the mouse may skip blocks; each command moves every run on its own.
+ */
+export function siblingRuns(editor: MyNoteEditor, ids: readonly string[]): string[][] {
+  const runs: string[][] = [];
+  for (const id of ids) {
+    if (!editor.getBlock(id)) continue;
+    const run = runs.at(-1);
+    const previous = run?.at(-1);
+    const list = previous ? siblings(editor, previous) : [];
+    const next = list[list.findIndex((b) => b.id === previous) + 1];
+    if (run && next?.id === id) run.push(id);
+    else runs.push([id]);
+  }
+  return runs;
+}
+
+/** Runs a command on each run in one transaction (one undo step); true when any run moved. */
+function eachRun(
+  editor: MyNoteEditor,
+  ids: readonly string[],
+  order: 1 | -1,
+  command: (run: string[]) => boolean,
+): boolean {
+  const runs = siblingRuns(editor, ids);
+  if (order < 0) runs.reverse();
+  let moved = false;
+  editor.transact(() => {
+    for (const run of runs) moved = command(run) || moved;
+  });
+  return moved;
+}
+
 /** Re-inserts blocks (with their IDs and subtrees) at a new place, in one transaction. */
 function relocate(
   editor: MyNoteEditor,
@@ -110,12 +152,19 @@ function relocate(
   });
 }
 
-/** Ctrl+Shift+↑/↓ on selected siblings: past the neighbor, or out of the parent at the edge. */
+/**
+ * Ctrl+Shift+↑/↓ on selected blocks: each run of siblings goes past its neighbor, or out of the
+ * parent at the edge.
+ */
 export function moveBlocks(
   editor: MyNoteEditor,
   ids: readonly string[],
   direction: -1 | 1,
 ): boolean {
+  return eachRun(editor, ids, direction, (run) => moveRun(editor, run, direction));
+}
+
+function moveRun(editor: MyNoteEditor, ids: readonly string[], direction: -1 | 1): boolean {
   if (ids.length === 0) return false;
   const list = siblings(editor, ids[0]!);
   const first = list.findIndex((b) => b.id === ids[0]);
@@ -138,8 +187,12 @@ export function moveBlocks(
   return true;
 }
 
-/** Tab on selected siblings: they become the last children of the block above. */
+/** Tab on selected blocks: each run of siblings becomes the last children of the block above. */
 export function indentBlocks(editor: MyNoteEditor, ids: readonly string[]): boolean {
+  return eachRun(editor, ids, 1, (run) => indentRun(editor, run));
+}
+
+function indentRun(editor: MyNoteEditor, ids: readonly string[]): boolean {
   if (ids.length === 0) return false;
   const list = siblings(editor, ids[0]!);
   const index = list.findIndex((b) => b.id === ids[0]);
@@ -168,8 +221,15 @@ export function indentBlocks(editor: MyNoteEditor, ids: readonly string[]): bool
   return true;
 }
 
-/** Shift+Tab on selected siblings: they move out, right after their parent. */
+/**
+ * Shift+Tab on selected blocks: each run of siblings moves out, right after its parent (last run
+ * first, so runs from one parent keep their order).
+ */
 export function outdentBlocks(editor: MyNoteEditor, ids: readonly string[]): boolean {
+  return eachRun(editor, ids, -1, (run) => outdentRun(editor, run));
+}
+
+function outdentRun(editor: MyNoteEditor, ids: readonly string[]): boolean {
   if (ids.length === 0) return false;
   const parent = editor.getParentBlock(ids[0]!);
   // The blocks of a column (or the columns of a list) cannot move out of it this way.

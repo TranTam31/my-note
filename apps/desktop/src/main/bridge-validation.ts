@@ -107,6 +107,7 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
       revive: z.boolean().optional(),
     })
     .strict(),
+  'blocks.moveMany': z.object({ ids: z.array(id).min(1).max(10_000), parentId: id }).strict(),
   'blocks.trash': z.object({ id }).strict(),
   'blocks.restore': z.object({ id }).strict(),
   'blocks.turnIntoPage': z.object({ id, rootId: id }).strict(),

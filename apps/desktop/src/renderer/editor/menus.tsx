@@ -10,7 +10,7 @@ import {
   usePortalElement,
 } from '@blocknote/react';
 import { blockTypes, type EditorBlock } from '@mynote/model';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { isTarget, TURN_INTO, type TurnIntoTarget } from './block-commands';
 
 /** The block whose drag handle menu is open. */
@@ -126,6 +126,87 @@ export function BlockActionItem({
     <MenuItem testId={testId} onClick={() => run(block)}>
       {label}
     </MenuItem>
+  );
+}
+
+const COLORS = [
+  ['default', 'Default'],
+  ['gray', 'Gray'],
+  ['brown', 'Brown'],
+  ['red', 'Red'],
+  ['orange', 'Orange'],
+  ['yellow', 'Yellow'],
+  ['green', 'Green'],
+  ['blue', 'Blue'],
+  ['purple', 'Purple'],
+  ['pink', 'Pink'],
+] as const;
+
+export type ColorKind = 'textColor' | 'backgroundColor';
+
+/** BlockNote's colour swatch: an "A" in the colour, or on it (its own CSS draws both). */
+function ColorSwatch({ kind, color }: { kind: ColorKind; color: string }) {
+  return (
+    <div
+      className="bn-color-icon"
+      {...(kind === 'textColor'
+        ? { 'data-text-color': color }
+        : { 'data-background-color': color })}
+      style={{ pointerEvents: 'none', fontSize: 13, height: 18, lineHeight: '18px', width: 18 }}
+    >
+      A
+    </div>
+  );
+}
+
+/**
+ * Colors, as BlockNote's item draws it, for every selected block that has the colour (PLAN.md
+ * P11.8): BlockNote's own item colours only the block whose handle was clicked.
+ */
+export function SelectionColorsItem({
+  setColor,
+}: {
+  setColor(blockId: string, kind: ColorKind, color: string): void;
+}) {
+  const components = useComponentsContext()!;
+  const portal = usePortalElement();
+  const block = useMenuBlock();
+  const props = block?.props ?? {};
+  const kinds = (['textColor', 'backgroundColor'] as const).filter((kind) => kind in props);
+  if (!block || kinds.length === 0) return null;
+  return (
+    <components.Generic.Menu.Root position="right" sub portalElement={portal}>
+      <components.Generic.Menu.Trigger sub>
+        <components.Generic.Menu.Item
+          className="bn-menu-item"
+          subTrigger
+          data-testid="block-colors"
+        >
+          Colors
+        </components.Generic.Menu.Item>
+      </components.Generic.Menu.Trigger>
+      <components.Generic.Menu.Dropdown sub className="bn-menu-dropdown bn-color-picker-dropdown">
+        {kinds.map((kind) => (
+          <Fragment key={kind}>
+            <components.Generic.Menu.Label>
+              {kind === 'textColor' ? 'Text' : 'Background'}
+            </components.Generic.Menu.Label>
+            {COLORS.map(([color, label]) => (
+              <components.Generic.Menu.Item
+                key={color}
+                className="bn-menu-item"
+                icon={<ColorSwatch kind={kind} color={color} />}
+                checked={(props[kind] ?? 'default') === color}
+                data-testid={`${kind === 'textColor' ? 'text' : 'background'}-color-${color}`}
+                onClick={() => setColor(block.id, kind, color)}
+              >
+                {label}
+              </components.Generic.Menu.Item>
+            ))}
+          </Fragment>
+        ))}
+      </components.Generic.Menu.Dropdown>
+    </components.Generic.Menu.Root>
   );
 }
 

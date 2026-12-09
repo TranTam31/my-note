@@ -100,6 +100,7 @@ function ColumnFrame({ block, editor, slotRef }: ReactCustomBlockFrameProps<type
         aria-orientation="vertical"
         aria-label="Resize columns"
         data-testid="column-resize"
+        data-no-box-select
         onPointerDown={startResize}
       />
       <div ref={slotRef} className={styles.slot} />

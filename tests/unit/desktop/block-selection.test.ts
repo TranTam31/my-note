@@ -1,12 +1,19 @@
-// Block selection moves (PLAN.md P4.1, ARCHITECTURE.md §3.2 S2, S4) and table range paste (P4.5).
+// Block selection moves (PLAN.md P4.1, ARCHITECTURE.md §3.2 S2, S4), sets of blocks selected with
+// the mouse (P11.8) and table range paste (P4.5).
 import { describe, expect, it } from 'vitest';
 import {
   afterDelete,
+  documentOrder,
   extend,
+  flipBlocks,
+  isRun,
+  normalize,
+  rangeBetween,
   selectAll,
   selectedIds,
   single,
   step,
+  toggleBlock,
   visibleOrder,
   type SelectionDoc,
 } from '../../../apps/desktop/src/renderer/editor/selection/block-selection';
@@ -84,6 +91,50 @@ describe('block selection in columns (P11.6)', () => {
     expect(extend(doc, 'root', single('l2'), -1)).toEqual({ anchor: 'l2', head: 'l1' });
     expect(extend(doc, 'root', single('l1'), -1)).toEqual(single('list'));
     expect(extend(doc, 'root', single('r1'), -1)).toEqual(single('list'));
+  });
+});
+
+describe('sets of blocks selected with the mouse (P11.8)', () => {
+  const doc = makeDoc();
+
+  it('keeps a set canonical: present blocks, outer blocks only, in document order', () => {
+    expect(documentOrder(doc, 'root')).toEqual(['a', 't', 't1', 't2', 'c', 'c1', 'table', 'z']);
+    expect(normalize(doc, 'root', ['z', 't1', 'a', 'missing'])).toEqual(['a', 't1', 'z']);
+    // A selected toggle carries its children.
+    expect(normalize(doc, 'root', ['t2', 't', 'c1'])).toEqual(['t', 'c1']);
+    // A column stands for its blocks.
+    expect(normalize(columnsDoc(), 'root', ['col1', 'z'])).toEqual(['l1', 'l2', 'z']);
+  });
+
+  it('Shift+click selects from the anchor to the block, at any level', () => {
+    expect(rangeBetween(doc, 'root', 'z', 't')).toEqual(['t', 'c', 'table', 'z']);
+    expect(rangeBetween(doc, 'root', 't2', 't1')).toEqual(['t1', 't2']);
+    // From a toggle's child to a top-level block: the blocks between, the toggle not included.
+    expect(rangeBetween(doc, 'root', 't2', 'table')).toEqual(['t2', 'c', 'table']);
+    expect(rangeBetween(doc, 'root', 'a', 't1')).toEqual(['a', 't']);
+  });
+
+  it('Alt+Shift+click adds or removes one block', () => {
+    expect(toggleBlock(doc, 'root', ['a'], 'table')).toEqual(['a', 'table']);
+    expect(toggleBlock(doc, 'root', ['a', 'table'], 'a')).toEqual(['table']);
+    // Inside a selected block: already carried by it.
+    expect(toggleBlock(doc, 'root', ['t'], 't1')).toEqual(['t']);
+    // Around selected blocks: the outer block takes their place.
+    expect(toggleBlock(doc, 'root', ['t1', 'z'], 't')).toEqual(['t', 'z']);
+  });
+
+  it('a box with Shift flips what it covers against the selection it started from', () => {
+    expect(flipBlocks(doc, 'root', ['a', 't', 'z'], ['t', 'c'])).toEqual(['a', 'c', 'z']);
+    expect(flipBlocks(doc, 'root', ['a'], [])).toEqual(['a']);
+    expect(flipBlocks(doc, 'root', [], ['table'])).toEqual(['table']);
+  });
+
+  it('tells a run of siblings from a set that skips blocks', () => {
+    expect(isRun(doc, ['a', 't', 'c'])).toBe(true);
+    expect(isRun(doc, ['a', 'c'])).toBe(false);
+    expect(isRun(doc, ['t1', 'z'])).toBe(false);
+    expect(isRun(doc, [])).toBe(false);
+    expect(afterDelete(doc, 'root', ['a', 'c'])).toBe('t');
   });
 });
 

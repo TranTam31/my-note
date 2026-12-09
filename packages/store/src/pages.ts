@@ -179,23 +179,48 @@ export function moveBlock(
   options: OperationOptions = {},
 ): { previous: BlockRow; change: TreeChange } {
   const registry = options.registry ?? blockTypes;
+  return immediate(db, (tx) => moveIn(tx, registry, input));
+}
+
+/**
+ * Block handle → Move to on several selected blocks (PLAN.md P11.8): each goes to the end of the
+ * new parent, in the order given, in one transaction; any refused move refuses them all.
+ */
+export function moveBlocks(
+  db: WorkspaceDb,
+  input: { ids: readonly string[]; parentId: string },
+  options: OperationOptions = {},
+): TreeChange {
+  const registry = options.registry ?? blockTypes;
   return immediate(db, (tx) => {
-    const row = input.revive ? getRow(tx, input.id) : requireLive(tx, input.id);
-    if (!row) throw new StoreError('not-found', 'This page was deleted for good.');
-    if (row.parentId === null) throw invalid('The workspace root cannot be moved.');
-    const definition = definitionOf(registry, row.type);
-    if (input.revive && !definition.placementOnly) {
-      throw invalid('Only pages and databases come back with a move.');
+    const rows: BlockRow[] = [];
+    for (const id of input.ids) {
+      rows.push(...moveIn(tx, registry, { id, parentId: input.parentId }).change.rows);
     }
-    checkNewParent(tx, registry, definition, input.parentId, input.id);
-    const sortKey = input.sortKey ?? keyAt(tx, input.parentId, input.position ?? {}, input.id);
-    tx.update(blocks)
-      .set({ parentId: input.parentId, sortKey, deletedAt: null })
-      .where(eq(blocks.id, input.id))
-      .run();
-    const moved = toBlockRow({ ...row, parentId: input.parentId, sortKey });
-    return { previous: toBlockRow(row), change: { rows: [moved], removed: [] } };
+    return { rows, removed: [] };
   });
+}
+
+function moveIn(
+  tx: Db,
+  registry: Registry,
+  input: MoveInput,
+): { previous: BlockRow; change: TreeChange } {
+  const row = input.revive ? getRow(tx, input.id) : requireLive(tx, input.id);
+  if (!row) throw new StoreError('not-found', 'This page was deleted for good.');
+  if (row.parentId === null) throw invalid('The workspace root cannot be moved.');
+  const definition = definitionOf(registry, row.type);
+  if (input.revive && !definition.placementOnly) {
+    throw invalid('Only pages and databases come back with a move.');
+  }
+  checkNewParent(tx, registry, definition, input.parentId, input.id);
+  const sortKey = input.sortKey ?? keyAt(tx, input.parentId, input.position ?? {}, input.id);
+  tx.update(blocks)
+    .set({ parentId: input.parentId, sortKey, deletedAt: null })
+    .where(eq(blocks.id, input.id))
+    .run();
+  const moved = toBlockRow({ ...row, parentId: input.parentId, sortKey });
+  return { previous: toBlockRow(row), change: { rows: [moved], removed: [] } };
 }
 
 interface SubtreeRow extends Row {

@@ -291,6 +291,8 @@ export interface Operations {
     };
     result: { previous: BlockRow; change: TreeChange };
   };
+  /** Move to on several selected blocks: each to the end of the new parent, in order. */
+  'blocks.moveMany': { payload: { ids: string[]; parentId: string }; result: TreeChange };
   'blocks.trash': { payload: { id: string }; result: TreeChange };
   'blocks.restore': { payload: { id: string }; result: TreeChange };
   'blocks.turnIntoPage': { payload: { id: string; rootId: string }; result: TreeChange };
@@ -471,6 +473,7 @@ export const OPERATION_NAMES = [
   'blocks.loadTree',
   'blocks.applyChanges',
   'blocks.move',
+  'blocks.moveMany',
   'blocks.trash',
   'blocks.restore',
   'blocks.turnIntoPage',

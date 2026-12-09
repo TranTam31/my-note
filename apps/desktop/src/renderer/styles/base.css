@@ -58,6 +58,8 @@ body {
    BlockNote's black one. The highlighter writes each token's light and dark colours; BlockNote
    always uses the dark ones. */
 :root .bn-block-content[data-content-type='codeBlock'] {
+  /* Room above and below, so code blocks next to each other stay apart (as in Notion). */
+  margin: 4px 0;
   border-radius: var(--radius);
   background-color: var(--code-bg);
   color: var(--text);
