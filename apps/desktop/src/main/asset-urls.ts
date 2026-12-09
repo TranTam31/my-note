@@ -19,14 +19,21 @@ export function assetIdFromUrl(raw: string): string | null {
   return ASSET_ID.test(id) ? id.toLowerCase() : null;
 }
 
-/** Response headers for an asset: images as themselves, everything else as opaque bytes. */
-export function assetHeaders(mediaType: string, size: number): Record<string, string> {
+/**
+ * Response headers for an asset: images as themselves, everything else as opaque bytes. Files of
+ * an encrypted workspace (§4.3) are never cached, so nothing decrypted is left on disk.
+ */
+export function assetHeaders(
+  mediaType: string,
+  size: number,
+  options: { encrypted?: boolean } = {},
+): Record<string, string> {
   return {
     'Content-Type': isImageType(mediaType) ? mediaType : OCTET_STREAM,
     'Content-Length': String(size),
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': "default-src 'none'; sandbox",
     // Asset IDs never change content.
-    'Cache-Control': 'private, max-age=31536000, immutable',
+    'Cache-Control': options.encrypted ? 'no-store' : 'private, max-age=31536000, immutable',
   };
 }

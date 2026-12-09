@@ -49,9 +49,21 @@ export function takeWorkspace(token: string): string | null {
   return dir;
 }
 
+/** Name of the key file an encrypted workspace keeps beside its database (`@mynote/store`). */
+const KEYS_FILE = 'mynote.keys.json';
+
 function describe(dir: string) {
   const isDefault = same(dir, defaultWorkspaceDir());
-  return { name: isDefault ? DEFAULT_NAME : basename(dir), isDefault };
+  return {
+    name: isDefault ? DEFAULT_NAME : basename(dir),
+    isDefault,
+    locked: existsSync(join(dir, KEYS_FILE)),
+  };
+}
+
+/** The name the workspace menu and the password screen show for a folder. */
+export function workspaceName(dir: string): string {
+  return describe(dir).name;
 }
 
 /** The open workspace and the others: the default one, then recent ones that still exist. */

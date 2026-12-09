@@ -1,0 +1,179 @@
+/* The password screen (design/ui-prototype.html, "Lock screen"). */
+.lock {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  background: var(--bg-sidebar);
+  animation: fadeIn 220ms var(--ease);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(340px, calc(100vw - 32px));
+  text-align: center;
+  animation: cardIn 360ms var(--ease-out);
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 28px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #2f80d1, #7b5cc9);
+  box-shadow: 0 6px 18px rgba(47, 128, 209, 0.28);
+  color: #fff;
+}
+
+.title {
+  margin: -10px 0 6px;
+  font: 600 22px/1.25 var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+.sub {
+  margin: 0 0 18px;
+  color: var(--text-2);
+}
+
+.workspace {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  height: 40px;
+  margin-bottom: 14px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.workspace:hover {
+  border-color: var(--border-strong);
+}
+
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: linear-gradient(135deg, #2f80d1, #7b5cc9);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.workspaceName {
+  flex: 1;
+  overflow: hidden;
+  font-weight: 500;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge {
+  display: grid;
+  color: var(--text-3);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.primary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.link {
+  margin-top: 16px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.shake {
+  animation: shake 360ms var(--ease);
+}
+
+@keyframes shake {
+  20% {
+    transform: translateX(-6px);
+  }
+
+  40% {
+    transform: translateX(5px);
+  }
+
+  60% {
+    transform: translateX(-3px);
+  }
+
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lock,
+  .card,
+  .shake {
+    animation: none;
+  }
+}

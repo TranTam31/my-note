@@ -24,6 +24,7 @@ import {
 import { importCsv } from '../../dialogs/import-report/CsvImport';
 import { importMarkdown, importNotionExport } from '../../dialogs/import-report/ImportReport';
 import styles from './Sidebar.module.css';
+import { openSettings } from '../../dialogs/settings/settings';
 import { ThemeSwitch } from './ThemeSwitch';
 import { WorkspaceMenu } from './WorkspaceMenu';
 import { useRevision } from '../../services/workspace';
@@ -417,6 +418,17 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
                 {trashCount}
               </span>
             )}
+          </button>
+          <button
+            type="button"
+            className={styles.item}
+            data-testid="open-settings"
+            title="Settings (Ctrl+,)"
+            onClick={() => openSettings()}
+          >
+            <Icon name="gear" />
+            Settings
+            <Kbd>Ctrl ,</Kbd>
           </button>
           <ThemeSwitch />
         </div>

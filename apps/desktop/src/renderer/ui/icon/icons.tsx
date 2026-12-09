@@ -562,6 +562,102 @@ export const ICONS = {
       <path d="M5 3.5v9l7.5-4.5z" fill="currentColor" />
     </>
   ),
+  lock: (
+    <>
+      <rect
+        x="3"
+        y="7"
+        width="10"
+        height="7"
+        rx="1.6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </>
+  ),
+  gear: (
+    <>
+      <circle cx="8" cy="8" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <path
+        d="M8 1.6v1.8M8 12.6v1.8M14.4 8h-1.8M3.4 8H1.6M12.5 3.5l-1.3 1.3M4.8 11.2l-1.3 1.3M12.5 12.5l-1.3-1.3M4.8 4.8L3.5 3.5"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      <circle cx="8" cy="8" r="4.4" fill="none" stroke="currentColor" strokeWidth="1.4" />
+    </>
+  ),
+  eye: (
+    <>
+      <path
+        d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+    </>
+  ),
+  'eye-off': (
+    <>
+      <path
+        d="M6.3 3.8A6.6 6.6 0 0 1 8 3.5C12 3.5 14.5 8 14.5 8a12 12 0 0 1-1.9 2.4M10.1 10.9A3 3 0 0 1 8 12.5C4 12.5 1.5 8 1.5 8a12.4 12.4 0 0 1 2.6-3.1M2.5 2.5l11 11"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  palette: (
+    <>
+      <path
+        d="M8 1.8a6.2 6.2 0 1 0 0 12.4c1 0 1.4-.6 1.4-1.3 0-1-.9-1.2-.9-2s.6-1.3 1.5-1.3h1.6a2.6 2.6 0 0 0 2.6-2.6C14.2 4.1 11.5 1.8 8 1.8z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <circle cx="5" cy="7" r="0.9" fill="currentColor" />
+      <circle cx="7.5" cy="4.6" r="0.9" fill="currentColor" />
+      <circle cx="10.6" cy="5.4" r="0.9" fill="currentColor" />
+    </>
+  ),
+  warn: (
+    <>
+      <path
+        d="M8 2.2l6.2 11H1.8L8 2.2z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path d="M8 6.5v3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <circle cx="8" cy="11.4" r="0.85" fill="currentColor" />
+    </>
+  ),
+  download: (
+    <>
+      <path
+        d="M8 2.5v8M5 7.5l3 3 3-3M3 13h10"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;

@@ -133,6 +133,6 @@ test('the renderer has no Node access and only named bridge operations', async (
   expect(probe).toEqual({
     require: 'undefined',
     process: 'undefined',
-    bridge: ['call', 'onDeepLink', 'onFlushRequest'],
+    bridge: ['call', 'onDeepLink', 'onFlushRequest', 'onLockProgress'],
   });
 });

@@ -10,7 +10,8 @@ import {
   type WorkerOperationName,
 } from '../shared/bridge';
 import { exportArchive, openArchive } from './archive';
-import { createBackup, restoreBackup } from './backup';
+import { createBackup, restoreBackup, restoreEncryptedBackup } from './backup';
+import type { LockController } from './lock';
 import { validateRequest } from './bridge-validation';
 import { chooseCsv, chooseMarkdown, chooseNotionExport, importCsv } from './imports';
 import type { ClipboardSampleStore } from './clipboard-samples';
@@ -46,6 +47,8 @@ export interface BridgeOptions {
   previews: Omit<PreviewDeps, 'storeImage'>;
   /** Test builds: player windows make no requests. */
   offlinePlayer: boolean;
+  /** The password lock (§4.3). */
+  lock: LockController;
 }
 
 const isMainOperation = (op: OperationName): op is MainOperationName =>
@@ -152,6 +155,41 @@ async function handleMain(
         return await createBackup(options.host, options.window(), options.flush);
       case 'backup.restore':
         return await restoreBackup(options.host, options.window());
+      case 'backup.restoreEncrypted':
+        return await restoreEncryptedBackup(
+          options.host,
+          options.window(),
+          payload as Payload<'backup.restoreEncrypted'>,
+        );
+      case 'lock.status':
+        return await options.lock.status();
+      case 'lock.unlock':
+        return await options.lock.unlock(payload as Payload<'lock.unlock'>);
+      case 'lock.lockNow':
+        // Answered first: the reload that follows ends the renderer's wait anyway.
+        setTimeout(() => void options.lock.lockNow(), 0);
+        return { ok: true, value: null };
+      case 'lock.newRecoveryKey':
+        return await options.lock.newRecoveryKey();
+      case 'lock.enable':
+        return await options.lock.enable(payload as Payload<'lock.enable'>);
+      case 'lock.disable':
+        return await options.lock.disable(payload as Payload<'lock.disable'>);
+      case 'lock.changePassword':
+        return await options.lock.changePassword(payload as Payload<'lock.changePassword'>);
+      case 'lock.checkPassword':
+        return await options.lock.checkPassword(
+          (payload as Payload<'lock.checkPassword'>).password,
+        );
+      case 'lock.setRecoveryKey':
+        return await options.lock.setRecoveryKey(payload as Payload<'lock.setRecoveryKey'>);
+      case 'lock.saveRecoveryKey':
+        return await options.lock.saveRecoveryKey(
+          (payload as Payload<'lock.saveRecoveryKey'>).recoveryKey,
+        );
+      case 'lock.settings':
+        options.lock.updateSettings(payload as Payload<'lock.settings'>);
+        return { ok: true, value: null };
       case 'workspace.list':
         return { ok: true, value: listWorkspaces(options.host.workspaceDir) };
       case 'workspace.switch': {

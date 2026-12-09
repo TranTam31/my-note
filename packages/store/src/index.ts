@@ -21,6 +21,7 @@ export {
   applyKey,
   databaseInfo,
   DATABASE_FILE,
+  isPlainDatabase,
   openWorkspace,
   rekey,
   type DatabaseInfo,
@@ -32,3 +33,5 @@ export {
 export * as schema from './schema';
 export * from './archive';
 export * from './backup';
+export * from './keys';
+export * from './password-lock';

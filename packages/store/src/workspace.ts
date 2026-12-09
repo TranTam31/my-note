@@ -8,6 +8,7 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { cleanAssetStaging } from './assets';
 import { ensureWorkspaceContent } from './blocks';
 import { StoreError } from './errors';
+import type { WorkspaceKeys } from './keys';
 import { refreshSearchText } from './search';
 import { acquireWriterLock, type WriterLock } from './lock';
 import * as schema from './schema';
@@ -23,7 +24,9 @@ export type WorkspaceDb = BetterSQLite3Database<typeof schema>;
 export interface OpenWorkspaceOptions {
   /** Workspace folder. Created when `create` is true and it does not exist. */
   dir: string;
-  /** Data key of an encrypted workspace (P9). Omit for a plain workspace. */
+  /** Keys of an encrypted workspace, derived from its data key (§4.3). Omit for a plain one. */
+  keys?: WorkspaceKeys | null | undefined;
+  /** A raw database key, without asset keys (driver tests). `keys` wins when both are given. */
   key?: Buffer | undefined;
   /** Open for reading only: no lock, no migrations, no writes (ARCHITECTURE.md §4.1). */
   readonly?: boolean | undefined;
@@ -43,6 +46,11 @@ export interface Workspace {
   readonly workspaceId: string;
   /** The workspace root block; top-level pages are its children (§6.5). */
   readonly rootId: string;
+  /**
+   * Keys while an encrypted workspace is open; null for a plain one. Changed only by turning the
+   * password lock on or off (`lock.ts`).
+   */
+  keys: WorkspaceKeys | null;
   close(): void;
 }
 
@@ -69,8 +77,9 @@ export function openWorkspace(options: OpenWorkspaceOptions): Workspace {
   let sqlite: SqliteConnection | null = null;
   try {
     sqlite = new Database(databasePath, readonly ? { readonly: true, fileMustExist: true } : {});
-    if (options.key) applyKey(sqlite, options.key);
-    verifyReadable(sqlite, options.key !== undefined);
+    const databaseKey = options.keys?.database ?? options.key;
+    if (databaseKey) applyKey(sqlite, databaseKey);
+    verifyReadable(sqlite, databaseKey !== undefined);
 
     if (!readonly) {
       sqlite.pragma('journal_mode = WAL');
@@ -108,6 +117,7 @@ export function openWorkspace(options: OpenWorkspaceOptions): Workspace {
       db,
       workspaceId,
       rootId,
+      keys: options.keys ?? null,
       close() {
         if (closed) return;
         closed = true;
@@ -138,6 +148,22 @@ export function applyKey(sqlite: SqliteConnection, key: Buffer): void {
 export function rekey(sqlite: SqliteConnection, newKey: Buffer | null): void {
   sqlite.pragma(`cipher = '${CIPHER}'`);
   sqlite.rekey(newKey ?? Buffer.alloc(0));
+}
+
+/** True when the database file opens without a key (a plain workspace, or no database yet). */
+export function isPlainDatabase(dir: string): boolean {
+  const path = join(dir, DATABASE_FILE);
+  if (!existsSync(path)) return true;
+  const sqlite = new Database(path, { readonly: true, fileMustExist: true });
+  try {
+    sqlite.prepare('SELECT count(*) FROM sqlite_master').get();
+    return true;
+  } catch (error) {
+    if ((error as { code?: string }).code === 'SQLITE_NOTADB') return false;
+    throw error;
+  } finally {
+    sqlite.close();
+  }
 }
 
 /** Facts about the open database, reported by the worker's `ping`. */

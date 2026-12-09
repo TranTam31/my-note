@@ -3,7 +3,10 @@
 // an encrypted source, §4.3), the asset files it names, and `backup.json`, written last, with the
 // size and SHA-256 of every file. A restore checks all of that, copies it into a new empty folder,
 // opens it once (migrating an older copy) and runs the workspace check. The open workspace is
-// never touched, and a failed restore leaves the chosen folder as it was found.
+// never touched, and a failed restore leaves the chosen folder as it was found. A backup of an
+// encrypted workspace (§4.3) stays encrypted: the database copy keeps its key, the files keep
+// their encryption and keyed names, and the key file comes along, so the backup opens with the
+// same password or recovery key.
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { copyFile, open, readFile, stat } from 'node:fs/promises';
@@ -12,12 +15,19 @@ import { blockTypes, type Registry } from '@mynote/model';
 import Database from 'better-sqlite3-multiple-ciphers';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { z } from 'zod';
-import { ASSETS_FOLDER, assetFilePath, writeAssetFile } from './assets';
+import {
+  assetFilePath,
+  assetRelativePath,
+  readAssetBytes,
+  writeAssetFile,
+  writeStoredFile,
+} from './assets';
 import { isEmptyFolder, leaveFolderAsFound } from './archive';
 import { checkWorkspace } from './check';
 import { StoreError } from './errors';
+import { KEYS_FILE, readKeyFile, writeKeyFile, type KeyFile, type WorkspaceKeys } from './keys';
 import { acquireWriterLock } from './lock';
-import { DATABASE_FILE, openWorkspace, type Workspace } from './workspace';
+import { applyKey, DATABASE_FILE, openWorkspace, type Workspace } from './workspace';
 
 export const BACKUP_FILE = 'backup.json';
 export const BACKUP_FORMAT = 'mynote-backup';
@@ -46,6 +56,8 @@ const manifestSchema = z.object({
     assets: z.number().int().nonnegative(),
   }),
   files: z.array(fileSchema).max(1_000_000),
+  /** The workspace was encrypted: so are the database copy and the files, and `mynote.keys.json` is listed. */
+  encrypted: z.boolean().optional(),
 });
 
 export type BackupManifest = z.infer<typeof manifestSchema>;
@@ -147,14 +159,17 @@ export async function writeBackup(
   const name = freeBackupName(options.parent, now);
   const dir = join(options.parent, name);
   const partial = `${dir}.partial`;
+  const keys = ws.keys;
   mkdirSync(partial, { recursive: true });
   try {
     const databasePath = join(partial, DATABASE_FILE);
+    // Encrypted with the workspace's key when it has one (P1.6).
     ws.sqlite.prepare('VACUUM INTO ?').run(databasePath);
     // One file with no journal beside it; a restore switches it back to WAL when it opens.
     const copy = new Database(databasePath);
     let described: ReturnType<typeof describeCopy>;
     try {
+      if (keys) applyKey(copy, keys.database);
       copy.pragma('journal_mode = DELETE');
       const problem = integrityProblem(copy);
       if (problem) throw backupError(`The backup copy failed its check: ${problem}`);
@@ -166,10 +181,17 @@ export async function writeBackup(
     const files: BackupManifest['files'] = [
       { path: DATABASE_FILE, ...(await hashFile(databasePath)) },
     ];
+    if (keys) {
+      const keyFile = readKeyFile(ws.dir);
+      if (!keyFile) throw backupError('The workspace’s key file is missing.');
+      writeKeyFile(partial, keyFile);
+      files.push({ path: KEYS_FILE, ...(await hashFile(join(partial, KEYS_FILE))) });
+    }
+    const copied = { dir: partial, db: ws.db, keys };
     let missingAssets = 0;
     for (const asset of described.assets) {
-      const source = assetFilePath(ws.dir, asset.sha256);
-      const relative = `${ASSETS_FOLDER}/${asset.sha256.slice(0, 2)}/${asset.sha256}`;
+      const source = assetFilePath(ws.dir, asset.sha256, keys?.assets);
+      const relative = assetRelativePath(asset.sha256, keys?.assets);
       const target = join(partial, relative);
       try {
         mkdirSync(dirname(target), { recursive: true });
@@ -178,14 +200,15 @@ export async function writeBackup(
         missingAssets++;
         continue;
       }
-      const copied = await hashFile(target);
       // A damaged file is left out rather than kept under a name it does not match.
-      if (copied.sha256 !== asset.sha256 || copied.size !== asset.size) {
+      try {
+        readAssetBytes(copied, asset.sha256, asset.size).fill(0);
+      } catch {
         rmSync(target, { force: true });
         missingAssets++;
         continue;
       }
-      files.push({ path: relative, ...copied });
+      files.push({ path: relative, ...(await hashFile(target)) });
     }
 
     const manifest: BackupManifest = {
@@ -197,6 +220,7 @@ export async function writeBackup(
       schema: described.schema,
       counts: described.counts,
       files,
+      ...(keys ? { encrypted: true } : {}),
     };
     await writeJsonDurably(join(partial, BACKUP_FILE), manifest);
     renameSync(partial, dir);
@@ -232,6 +256,7 @@ export async function readBackupManifest(source: string): Promise<BackupManifest
   const parsed = manifestSchema.safeParse(json);
   if (!parsed.success) throw backupError('The backup’s backup.json is not valid.');
   const manifest = parsed.data;
+  const encrypted = manifest.encrypted === true;
   const paths = new Set<string>();
   let databases = 0;
   for (const file of manifest.files) {
@@ -241,13 +266,32 @@ export async function readBackupManifest(source: string): Promise<BackupManifest
       databases++;
       continue;
     }
+    if (file.path === KEYS_FILE && encrypted) continue;
     const match = ASSET_PATH.exec(file.path);
-    if (!match || !match[2]!.startsWith(match[1]!) || match[2] !== file.sha256) {
+    // Encrypted files are named by a keyed hash, so only plain names can be checked here.
+    if (!match || !match[2]!.startsWith(match[1]!) || (!encrypted && match[2] !== file.sha256)) {
       throw backupError('The backup lists a file MyNote does not write.');
     }
   }
   if (databases !== 1) throw backupError('The backup has no database.');
+  if (encrypted && !paths.has(KEYS_FILE)) throw backupError('The backup has no key file.');
   return manifest;
+}
+
+/** What a restore of this backup needs: nothing, or (encrypted) its key file to unlock. */
+export async function inspectBackup(
+  source: string,
+): Promise<{ manifest: BackupManifest; keyFile: KeyFile | null }> {
+  const manifest = await readBackupManifest(source);
+  if (!manifest.encrypted) return { manifest, keyFile: null };
+  try {
+    const keyFile = readKeyFile(source);
+    if (!keyFile) throw backupError('The backup has no key file.');
+    return { manifest, keyFile };
+  } catch (error) {
+    if (error instanceof StoreError && error.code === 'invalid-backup') throw error;
+    throw backupError('The backup’s key file is damaged.', error);
+  }
 }
 
 export interface RestoreBackupInput {
@@ -261,6 +305,11 @@ export interface RestoreBackupInput {
    * so the two never share tabs or links.
    */
   knownWorkspaceIds?: readonly string[];
+  /**
+   * An encrypted backup's keys, and the key file the new workspace keeps: the backup's own, or
+   * the open workspace's when both share the data key (so the current password opens it).
+   */
+  unlock?: { keys: WorkspaceKeys; keyFile: KeyFile } | undefined;
   registry?: Registry;
 }
 
@@ -274,6 +323,10 @@ export interface BackupRestored extends BackupSummary {
 export async function restoreBackup(input: RestoreBackupInput): Promise<BackupRestored> {
   const { source, dir } = input;
   const manifest = await readBackupManifest(source);
+  const unlock = manifest.encrypted ? input.unlock : undefined;
+  if (manifest.encrypted && !unlock) {
+    throw new StoreError('locked', 'The backup is encrypted: its password is needed.');
+  }
   if (!isEmptyFolder(dir)) {
     throw new StoreError('invalid-change', 'Choose an empty folder for the new workspace.');
   }
@@ -298,6 +351,14 @@ export async function restoreBackup(input: RestoreBackupInput): Promise<BackupRe
         if (copied.sha256 !== file.sha256 || copied.size !== file.size) {
           throw backupError(`${DATABASE_FILE} in the backup does not match its checksum.`);
         }
+      } else if (unlock) {
+        // Kept encrypted, byte for byte; whether each file opens is checked after opening.
+        const bytes = new Uint8Array(await readFile(from));
+        const sha256 = createHash('sha256').update(bytes).digest('hex');
+        if (sha256 !== file.sha256 || bytes.byteLength !== file.size) {
+          throw backupError(`${file.path} in the backup does not match its checksum.`);
+        }
+        if (file.path !== KEYS_FILE) writeStoredFile(dir, file.path, bytes);
       } else {
         const bytes = new Uint8Array(await readFile(from));
         try {
@@ -315,9 +376,11 @@ export async function restoreBackup(input: RestoreBackupInput): Promise<BackupRe
         (m) => m.folderMillis,
       ),
     );
+    if (unlock) writeKeyFile(dir, unlock.keyFile);
     let raw: Database.Database | null = null;
     try {
       raw = new Database(join(dir, DATABASE_FILE), { fileMustExist: true });
+      if (unlock) applyKey(raw, unlock.keys.database);
       const problem = integrityProblem(raw);
       if (problem) throw backupError(`The backup’s database is damaged: ${problem}`);
       const described = describeCopy(raw);
@@ -337,6 +400,9 @@ export async function restoreBackup(input: RestoreBackupInput): Promise<BackupRe
       }
     } catch (error) {
       if (error instanceof StoreError) throw error;
+      if ((error as { code?: string }).code === 'SQLITE_NOTADB' && unlock) {
+        throw backupError('The backup’s database does not open with its key.', error);
+      }
       throw backupError('The backup’s database could not be read.', error);
     } finally {
       raw?.close();
@@ -345,10 +411,23 @@ export async function restoreBackup(input: RestoreBackupInput): Promise<BackupRe
     lock.release();
     lock = null;
     // Opening it once migrates an older copy, refreshes search text and empties asset staging.
-    workspace = openWorkspace({ dir, migrationsFolder: input.migrationsFolder });
+    workspace = openWorkspace({
+      dir,
+      migrationsFolder: input.migrationsFolder,
+      keys: unlock?.keys,
+    });
     const problems = checkWorkspace(workspace.db, workspace.sqlite, input.registry ?? blockTypes);
     if (problems.length > 0) {
       throw backupError(`The backup does not make a valid workspace: ${problems[0]!.message}`);
+    }
+    if (unlock) {
+      for (const asset of describeCopy(workspace.sqlite).assets) {
+        try {
+          readAssetBytes(workspace, asset.sha256, asset.size).fill(0);
+        } catch (error) {
+          throw backupError('A stored file in the backup does not open with its key.', error);
+        }
+      }
     }
     let workspaceId = workspace.workspaceId;
     const renamed = (input.knownWorkspaceIds ?? []).includes(workspaceId);

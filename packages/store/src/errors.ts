@@ -26,5 +26,13 @@ export type StoreErrorCode =
   | 'asset-too-large'
   /** A folder chosen as a backup is not one, or fails its checks (§11.4); nothing was written. */
   | 'invalid-backup'
+  /** The password or recovery key does not open the workspace (§4.3). */
+  | 'wrong-password'
+  /** The workspace's key file is missing, damaged or from a newer version (§4.3). */
+  | 'invalid-keys'
+  /** The workspace is encrypted and has not been unlocked (§4.3). */
+  | 'locked'
+  /** A stored file is missing, damaged or does not open with the workspace's key. */
+  | 'damaged-asset'
   /** An unexpected failure; the cause is logged, not shown. */
   | 'internal';

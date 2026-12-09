@@ -2,6 +2,7 @@ import { Worker } from 'node:worker_threads';
 import type {
   BridgeResult,
   InternalOperationName,
+  LockProgress,
   InternalOperations,
   WorkerMessage,
   WorkerOperationName,
@@ -23,6 +24,8 @@ export class WorkerHost {
   private readonly pending = new Map<number, Pending>();
   private nextId = 1;
   private exited = false;
+  /** Receives progress while the password lock is turned on or off. */
+  onProgress: ((progress: LockProgress) => void) | null = null;
 
   constructor(
     private readonly entry: string,
@@ -40,6 +43,10 @@ export class WorkerHost {
     const worker = new Worker(this.entry, { workerData: config });
     this.exited = false;
     worker.on('message', (message: WorkerMessage) => {
+      if (message.kind === 'progress') {
+        this.onProgress?.(message.progress);
+        return;
+      }
       if (message.kind !== 'response') return;
       const pending = this.pending.get(message.id);
       if (!pending) return;

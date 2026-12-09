@@ -4,6 +4,7 @@ import { DEEP_LINK_CHANNEL, type BridgeResult, type PingResult } from '../shared
 import { DeepLinkRouter } from './deep-links';
 import { requestFlush } from './flush';
 import { ClipboardSampleStore } from './clipboard-samples';
+import { LockController } from './lock';
 import { installAssetProtocol, openedPlayers, registerAssetScheme } from './media';
 import { isPublicAddress } from './previews';
 import { registerBridge } from './ipc';
@@ -47,6 +48,7 @@ let shutdownDone = false;
 let windowFlushed = false;
 let flushing: Promise<void> | null = null;
 let workspaceId: Promise<string | null> | null = null;
+let lock: LockController | null = null;
 
 /**
  * The open workspace's ID, asked of the worker once (deep links name a workspace, §9.1). The
@@ -56,7 +58,11 @@ function openWorkspaceId(): Promise<string | null> {
   if (!host) return Promise.resolve(null);
   const dir = host.workspaceDir;
   workspaceId ??= host.request('ping', {}).then((result) => {
-    if (!result.ok) return null;
+    if (!result.ok) {
+      // Locked, or failed to open: asked again later (after unlocking).
+      workspaceId = null;
+      return null;
+    }
     const id = (result.value as PingResult).workspaceId;
     try {
       rememberWorkspace(dir, id);
@@ -87,7 +93,13 @@ async function switchWorkspace(dir: string): Promise<BridgeResult<null>> {
   const previous = host.workspaceDir;
   await host.restart({ workspaceDir: dir, migrationsFolder: migrationsFolder() });
   workspaceId = null;
-  const ping = await host.request('ping', {});
+  lock?.reset();
+  // A locked workspace answers that it is locked: it opens on the password screen.
+  const status = await host.requestInternal('lock.status', {});
+  const ping =
+    status.ok && status.value.encrypted
+      ? ({ ok: true, value: null } as const)
+      : await host.request('ping', {});
   if (!ping.ok) {
     await host.restart({ workspaceDir: previous, migrationsFolder: migrationsFolder() });
     workspaceId = null;
@@ -176,10 +188,25 @@ function start(): void {
   const uiState = new UiStateStore(join(app.getPath('userData'), 'ui-state.json'));
   // Before the window exists, so it opens in the right colours.
   applyTheme(uiState.loadTheme());
+  const recovery = new RecoveryStore(join(app.getPath('userData'), 'recovery'));
+  const testIdle = app.isPackaged ? undefined : Number(process.env.MYNOTE_E2E_IDLE_LOCK_MS);
+  lock = new LockController({
+    host: () => host,
+    window: () => mainWindow,
+    recovery,
+    flush: () => (mainWindow ? requestFlush(mainWindow) : Promise.resolve()),
+    onOpened: () => {
+      workspaceId = null;
+      void openWorkspaceId();
+    },
+    testIdleMs: testIdle && testIdle > 0 ? testIdle : undefined,
+  });
+  lock.watch();
   registerBridge({
     host,
     policy,
-    recovery: new RecoveryStore(join(app.getPath('userData'), 'recovery')),
+    recovery,
+    lock,
     uiState,
     deepLinks,
     workspaceId: openWorkspaceId,
@@ -205,6 +232,7 @@ function start(): void {
     devServerUrl,
   });
   mainWindow = window;
+  window.webContents.on('before-input-event', () => lock?.noteInput());
   if (!app.isPackaged) {
     // Developer tools stay reachable in development without the default menu.
     window.webContents.on('before-input-event', (_event, input) => {

@@ -6,8 +6,10 @@ import {
   DEEP_LINK_CHANNEL,
   FLUSH_CHANNEL,
   FLUSHED_CHANNEL,
+  LOCK_PROGRESS_CHANNEL,
   OPERATION_NAMES,
   type DeepLinkEvent,
+  type LockProgress,
   type MyNoteBridge,
 } from '../shared/bridge';
 
@@ -31,6 +33,11 @@ ipcRenderer.on(DEEP_LINK_CHANNEL, (_event, payload: DeepLinkEvent) => {
   deepLinkHandler?.(payload);
 });
 
+let lockProgressHandler: ((progress: LockProgress) => void) | null = null;
+ipcRenderer.on(LOCK_PROGRESS_CHANNEL, (_event, payload: LockProgress) => {
+  lockProgressHandler?.(payload);
+});
+
 const bridge: MyNoteBridge = {
   call: (op, payload) => {
     if (typeof op !== 'string' || !allowed.has(op)) {
@@ -46,6 +53,9 @@ const bridge: MyNoteBridge = {
   },
   onDeepLink: (handler) => {
     deepLinkHandler = handler;
+  },
+  onLockProgress: (handler) => {
+    lockProgressHandler = handler;
   },
 };
 

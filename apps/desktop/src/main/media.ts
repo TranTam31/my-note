@@ -2,7 +2,7 @@
 // Save a copy… and Show in folder, the isolated YouTube player and opening web links.
 import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { access, copyFile } from 'node:fs/promises';
+import { access, copyFile, writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { Readable } from 'node:stream';
 import { parseWebUrl, youTubePlayerUrl, youTubeVideoId } from '@mynote/model';
@@ -29,7 +29,16 @@ export function installAssetProtocol(host: () => WorkerHost | null): void {
     if (!id || !worker || request.method !== 'GET') return new Response(null, { status: 404 });
     const located = await worker.requestInternal('assets.locate', { id });
     if (!located.ok || !located.value) return new Response(null, { status: 404 });
-    const { path, mediaType, size } = located.value;
+    const { path, mediaType, size, encrypted } = located.value;
+    if (encrypted) {
+      // Decrypted and checked by the worker; served from memory, never cached (§4.3).
+      const read = await worker.requestInternal('assets.read', { id });
+      if (!read.ok || !read.value) return new Response(null, { status: 404 });
+      return new Response(read.value.bytes as Uint8Array<ArrayBuffer>, {
+        status: 200,
+        headers: assetHeaders(mediaType, size, { encrypted: true }),
+      });
+    }
     try {
       // A file deleted by hand fails here, not halfway through the response.
       await access(path);
@@ -95,7 +104,14 @@ export async function saveAssetCopy(
     : await dialog.showSaveDialog(options);
   if (chosen.canceled || !chosen.filePath) return { ok: true, value: { saved: false } };
   try {
-    await copyFile(located.value.path, chosen.filePath);
+    if (located.value.encrypted) {
+      const read = await worker.requestInternal('assets.read', { id: input.id });
+      if (!read.ok) return read;
+      if (!read.value) return fail('not-found', 'The file is not in this workspace.');
+      await writeFile(chosen.filePath, read.value.bytes);
+    } else {
+      await copyFile(located.value.path, chosen.filePath);
+    }
   } catch {
     return fail('internal', 'The copy could not be written there.');
   }
@@ -109,6 +125,12 @@ export async function showAssetInFolder(
   const located = await worker.requestInternal('assets.locate', { id });
   if (!located.ok) return located;
   if (!located.value) return fail('not-found', 'The file is not in this workspace.');
+  if (located.value.encrypted) {
+    return fail(
+      'encrypted',
+      'Stored files are encrypted while the password lock is on. Use Save a copy… instead.',
+    );
+  }
   shell.showItemInFolder(located.value.path);
   return { ok: true, value: null };
 }

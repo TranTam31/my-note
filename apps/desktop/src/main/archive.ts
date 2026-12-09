@@ -18,6 +18,25 @@ export async function exportArchive(
   window: BrowserWindow | null,
   flush: () => Promise<void>,
 ): Promise<BridgeResult<ArchiveExportResult>> {
+  // An archive is for reading the notes elsewhere, so it is not encrypted (§11.3): say so first.
+  const state = await worker.requestInternal('lock.status', {});
+  if (state.ok && state.value.encrypted) {
+    const message: Electron.MessageBoxOptions = {
+      type: 'warning',
+      title: 'Export everything',
+      message: 'The archive will not be encrypted.',
+      detail:
+        'Anyone who gets the file can read these notes without the password. To keep a copy that stays encrypted, use Back up now instead.',
+      buttons: ['Export anyway', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    };
+    const answer = window
+      ? await dialog.showMessageBox(window, message)
+      : await dialog.showMessageBox(message);
+    if (answer.response !== 0) return { ok: true, value: { saved: false } };
+  }
   const options: Electron.SaveDialogOptions = {
     title: 'Export the workspace as a MyNote archive',
     defaultPath: join(app.getPath('documents'), `MyNote ${today()}.zip`),

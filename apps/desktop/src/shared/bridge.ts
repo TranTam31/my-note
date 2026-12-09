@@ -53,6 +53,8 @@ export const FLUSH_CHANNEL = 'mynote:flush';
 export const FLUSHED_CHANNEL = 'mynote:flushed';
 /** Main → renderer: a `mynote://` link arrived (launch argument or second instance, §9.1). */
 export const DEEP_LINK_CHANNEL = 'mynote:deep-link';
+/** Main → renderer: how far turning the password lock on or off has got (§4.3). */
+export const LOCK_PROGRESS_CHANNEL = 'mynote:lock-progress';
 
 /** A failure the user can be told about in plain words (ARCHITECTURE.md §1 goal 8). */
 export interface BridgeError {
@@ -148,18 +150,60 @@ export interface ArchiveOpened extends ArchiveSummary {
 export type BackupResult =
   { saved: false } | ({ saved: true; name: string; missingAssets: number } & ArchiveSummary);
 
+/** Restore a backup: an encrypted backup asks for its password first; `token` names the folder. */
+export interface BackupNeedsPassword {
+  needsPassword: true;
+  token: string;
+  /** The backup folder's name. */
+  name: string;
+}
+
 /** A workspace the person can switch to; `token` names it for `workspace.switch`, once. */
 export interface KnownWorkspace {
   name: string;
   /** The workspace in the profile folder (`<profile>/workspace`). */
   isDefault: boolean;
+  /** Its password lock is on: it opens on the password screen. */
+  locked: boolean;
   token: string;
 }
 
 /** The open workspace and the others known on this device, most recently opened first. */
 export interface WorkspaceList {
-  current: { name: string; isDefault: boolean };
+  current: { name: string; isDefault: boolean; locked: boolean };
   others: KnownWorkspace[];
+}
+
+/** What opens an encrypted workspace: its password, or its recovery key. */
+export type LockSecret = { password: string } | { recoveryKey: string };
+
+/** Choices for locking after inactivity, in minutes; null never locks by itself. */
+export const LOCK_IDLE_CHOICES = [1, 5, 15, 30, 60] as const;
+export const DEFAULT_LOCK_IDLE_MINUTES = 15;
+
+/** The password lock of the open workspace (§4.3). */
+export interface LockStatus {
+  /** The workspace is encrypted. */
+  enabled: boolean;
+  /** Encrypted and not unlocked: the window shows the password screen. */
+  locked: boolean;
+  /** Milliseconds before another password may be tried, after several wrong ones. */
+  waitMs: number;
+  /** Wrong passwords in a row. */
+  failedAttempts: number;
+  /** Lock after this many minutes without use; null never. */
+  idleMinutes: number | null;
+  /** Lock when the computer sleeps or the session is locked. */
+  lockOnSleep: boolean;
+  /** The workspace's name, as the workspace menu shows it. */
+  workspaceName: string;
+}
+
+/** Where turning the password lock on or off stands, for the progress bar. */
+export interface LockProgress {
+  step: 'files' | 'database' | 'check' | 'cleanup';
+  done: number;
+  total: number;
 }
 
 export interface PingResult {
@@ -330,8 +374,47 @@ export interface Operations {
   'archive.open': { payload: Record<string, never>; result: ArchiveOpened | null };
   /** Back up now: a backup folder of the whole workspace, inside a folder the person chooses. */
   'backup.create': { payload: Record<string, never>; result: BackupResult };
-  /** Restore a backup into an empty folder as a new workspace; null when cancelled. */
-  'backup.restore': { payload: Record<string, never>; result: ArchiveOpened | null };
+  /**
+   * Restore a backup into an empty folder as a new workspace; null when cancelled. An encrypted
+   * backup that does not share this workspace's key asks for its password first.
+   */
+  'backup.restore': {
+    payload: Record<string, never>;
+    result: ArchiveOpened | BackupNeedsPassword | null;
+  };
+  /** Restore an encrypted backup (named by its token) with its password. */
+  'backup.restoreEncrypted': {
+    payload: { token: string; password: string };
+    result: ArchiveOpened | null;
+  };
+  /** The password lock's state and settings (§4.3). */
+  'lock.status': { payload: Record<string, never>; result: LockStatus };
+  /** Unlocks the workspace; after several wrong tries, refused (`wait`) until the delay passes. */
+  'lock.unlock': { payload: LockSecret; result: null };
+  /** Saves what is pending, closes the workspace, drops the key and reloads the window. */
+  'lock.lockNow': { payload: Record<string, never>; result: null };
+  /** A new recovery key, to show the person before it is used. */
+  'lock.newRecoveryKey': { payload: Record<string, never>; result: { recoveryKey: string } };
+  /** Turns the lock on: the database and every stored file are encrypted. */
+  'lock.enable': {
+    payload: { password: string; recoveryKey: string };
+    result: { skippedFiles: number };
+  };
+  /** Turns the lock off with the password: everything is decrypted again. */
+  'lock.disable': { payload: { password: string }; result: { skippedFiles: number } };
+  /** Changes the password, with the current password or the recovery key. */
+  'lock.changePassword': { payload: { current: LockSecret; next: string }; result: null };
+  /** Whether the password is right (before a new recovery key is made). */
+  'lock.checkPassword': { payload: { password: string }; result: { ok: boolean } };
+  /** Replaces the recovery key; the old one stops working. */
+  'lock.setRecoveryKey': { payload: { password: string; recoveryKey: string }; result: null };
+  /** Saves the recovery key as a text file where the person chooses. */
+  'lock.saveRecoveryKey': { payload: { recoveryKey: string }; result: { saved: boolean } };
+  /** Locking after inactivity and on sleep, for this device. */
+  'lock.settings': {
+    payload: { idleMinutes?: number | null; lockOnSleep?: boolean };
+    result: null;
+  };
   /** The open workspace and the others the person can switch to. */
   'workspace.list': { payload: Record<string, never>; result: WorkspaceList };
   /**
@@ -409,6 +492,18 @@ export const OPERATION_NAMES = [
   'archive.open',
   'backup.create',
   'backup.restore',
+  'backup.restoreEncrypted',
+  'lock.status',
+  'lock.unlock',
+  'lock.lockNow',
+  'lock.newRecoveryKey',
+  'lock.enable',
+  'lock.disable',
+  'lock.changePassword',
+  'lock.checkPassword',
+  'lock.setRecoveryKey',
+  'lock.saveRecoveryKey',
+  'lock.settings',
   'workspace.list',
   'workspace.switch',
   'assets.saveCopy',
@@ -460,6 +555,18 @@ export const MAIN_OPERATIONS = [
   'archive.open',
   'backup.create',
   'backup.restore',
+  'backup.restoreEncrypted',
+  'lock.status',
+  'lock.unlock',
+  'lock.lockNow',
+  'lock.newRecoveryKey',
+  'lock.enable',
+  'lock.disable',
+  'lock.changePassword',
+  'lock.checkPassword',
+  'lock.setRecoveryKey',
+  'lock.saveRecoveryKey',
+  'lock.settings',
   'workspace.list',
   'workspace.switch',
   'assets.saveCopy',
@@ -479,9 +586,15 @@ export type WorkerOperationName = Exclude<OperationName, MainOperationName>;
 export interface InternalOperations {
   'assets.import': { payload: { path: string; source: 'file' }; result: AssetInfo };
   'assets.store': { payload: { bytes: Uint8Array; source: 'preview' }; result: AssetInfo };
+  /** Where an asset's file is; an encrypted one must be read with `assets.read` instead. */
   'assets.locate': {
     payload: { id: string };
-    result: { path: string; mediaType: string; size: number } | null;
+    result: { path: string; mediaType: string; size: number; encrypted: boolean } | null;
+  };
+  /** An asset's plain bytes (decrypted when the workspace is encrypted), checked against its hash. */
+  'assets.read': {
+    payload: { id: string };
+    result: { bytes: Uint8Array; mediaType: string; size: number } | null;
   };
   /** Imports the Notion export at `path` (a ZIP) at the end of the workspace's top level. */
   'import.notionExport': { payload: { path: string; name: string }; result: ImportResult };
@@ -507,11 +620,40 @@ export interface InternalOperations {
     payload: { parent: string; app: string };
     result: ArchiveSummary & { dir: string; missingAssets: number };
   };
-  /** Restores the backup folder `source` into the empty folder `dir` as a new workspace. */
+  /**
+   * Restores the backup folder `source` into the empty folder `dir` as a new workspace. An
+   * encrypted backup opens with this workspace's key when they share it, else with `password`.
+   */
   'backup.restoreFolder': {
-    payload: { source: string; dir: string; knownWorkspaceIds: string[] };
+    payload: { source: string; dir: string; knownWorkspaceIds: string[]; password?: string };
     result: ArchiveSummary & { workspaceId: string; newWorkspaceId: boolean };
   };
+  /** Whether a backup is encrypted, and whether it opens (same key, or with `password`). */
+  'backup.inspect': {
+    payload: { source: string; password?: string };
+    result: { encrypted: boolean; opens: boolean };
+  };
+  /** Whether the workspace is encrypted, and whether it is unlocked. Answered while locked. */
+  'lock.status': {
+    payload: Record<string, never>;
+    result: { encrypted: boolean; unlocked: boolean };
+  };
+  /** Unlocks and opens the workspace; answers the key the main process seals recovery files with. */
+  'lock.unlock': {
+    payload: { secret: LockSecret };
+    result: { recoveryFilesKey: Uint8Array | null };
+  };
+  /** Closes the workspace and drops its keys (only when it is encrypted). */
+  'lock.lock': { payload: Record<string, never>; result: null };
+  'lock.newRecoveryKey': { payload: Record<string, never>; result: string };
+  'lock.enable': {
+    payload: { password: string; recoveryKey: string };
+    result: { skippedFiles: number; recoveryFilesKey: Uint8Array };
+  };
+  'lock.disable': { payload: { password: string }; result: { skippedFiles: number } };
+  'lock.change': { payload: { current: LockSecret; next: string }; result: null };
+  'lock.check': { payload: { password: string }; result: boolean };
+  'lock.setRecoveryKey': { payload: { password: string; recoveryKey: string }; result: null };
   /** Imports the CSV at `path` as a page holding a database. */
   'import.csvFile': {
     payload: { path: string; name: string; choices: CsvChoices };
@@ -533,6 +675,8 @@ export interface MyNoteBridge {
   onFlushRequest(handler: () => Promise<void>): void;
   /** Registers the handler for deep links (§9.1). */
   onDeepLink(handler: (event: DeepLinkEvent) => void): void;
+  /** Registers the handler for progress while the password lock is turned on or off. */
+  onLockProgress(handler: (progress: LockProgress) => void): void;
 }
 
 /** Messages between the main process and the data worker (structured clone). */
@@ -547,5 +691,6 @@ export type WorkerRequest =
 
 export type WorkerMessage =
   | { kind: 'response'; id: number; result: BridgeResult<unknown> }
+  | { kind: 'progress'; progress: LockProgress }
   | { kind: 'ready' }
   | { kind: 'closed' };

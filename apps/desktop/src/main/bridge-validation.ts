@@ -2,6 +2,7 @@ import { applyChangesRequestSchema, MAX_ASSET_BYTES, parseWebUrl } from '@mynote
 import { z } from 'zod';
 import {
   CSV_COLUMN_TYPES,
+  LOCK_IDLE_CHOICES,
   THEME_CHOICES,
   type BridgeResult,
   type OperationName,
@@ -29,6 +30,18 @@ const recordValues = z
   )
   .refine((v) => Object.keys(v).length <= 200, 'too many values');
 const icon = z.string().min(1).max(64);
+/** Any password the person types; one that is set must have at least 8 characters (§4.3). */
+const password = z.string().min(1).max(1_000);
+const newPassword = z.string().min(8).max(1_000);
+/** 24 characters from the recovery alphabet, dashes and spaces allowed (`keys.ts`). */
+const recoveryKey = z
+  .string()
+  .max(64)
+  .refine(
+    (v) => /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{24}$/.test(v.toUpperCase().replace(/[\s-]/g, '')),
+    'not a recovery key',
+  );
+const lockSecret = z.union([z.object({ password }).strict(), z.object({ recoveryKey }).strict()]);
 
 /** Largest recovery document accepted, as JSON (a 10,000-block page is a few megabytes). */
 export const MAX_RECOVERY_BYTES = 64 * 1024 * 1024;
@@ -165,6 +178,27 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'archive.open': z.object({}).strict(),
   'backup.create': z.object({}).strict(),
   'backup.restore': z.object({}).strict(),
+  'backup.restoreEncrypted': z.object({ token: z.string().min(1).max(100), password }).strict(),
+  'lock.status': empty,
+  'lock.unlock': lockSecret,
+  'lock.lockNow': empty,
+  'lock.newRecoveryKey': empty,
+  'lock.enable': z.object({ password: newPassword, recoveryKey }).strict(),
+  'lock.disable': z.object({ password }).strict(),
+  'lock.changePassword': z.object({ current: lockSecret, next: newPassword }).strict(),
+  'lock.checkPassword': z.object({ password }).strict(),
+  'lock.setRecoveryKey': z.object({ password, recoveryKey }).strict(),
+  'lock.saveRecoveryKey': z.object({ recoveryKey }).strict(),
+  'lock.settings': z
+    .object({
+      idleMinutes: z
+        .number()
+        .refine((m) => (LOCK_IDLE_CHOICES as readonly number[]).includes(m), 'not a choice')
+        .nullable()
+        .optional(),
+      lockOnSleep: z.boolean().optional(),
+    })
+    .strict(),
   'workspace.list': z.object({}).strict(),
   'workspace.switch': z.object({ token: z.string().min(1).max(100) }).strict(),
   'import.csv': z

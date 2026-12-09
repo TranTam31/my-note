@@ -1,7 +1,8 @@
 // Asset store (ARCHITECTURE.md §6.9): files live in `assets/<first two hash chars>/<sha256>` inside
 // the workspace folder. Every write goes to `assets/.staging` first, is verified by size and hash,
 // then moved into place, so a crash never leaves a half-written asset under its final name.
-// Identical bytes are stored once. Synchronous on purpose: it runs in the data worker.
+// Identical bytes are stored once. Synchronous on purpose: it runs in the data worker. With the
+// password lock on (§4.3) files are encrypted (AES-256-GCM) and named by a keyed hash.
 import { createHash, randomUUID } from 'node:crypto';
 import {
   closeSync,
@@ -10,6 +11,7 @@ import {
   mkdirSync,
   openSync,
   readdirSync,
+  readFileSync,
   readSync,
   renameSync,
   rmSync,
@@ -17,10 +19,11 @@ import {
   unlinkSync,
   writeSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { MAX_ASSET_BYTES, SNIFF_BYTES, sniffMediaType } from '@mynote/model';
 import { eq } from 'drizzle-orm';
 import { StoreError } from './errors';
+import { assetFileName, decryptAsset, encryptAsset, type AssetKeys } from './keys';
 import { assets } from './schema';
 import type { WorkspaceDb } from './workspace';
 
@@ -43,7 +46,11 @@ export interface AssetInfo {
 export interface AssetWorkspace {
   readonly dir: string;
   readonly db: WorkspaceDb;
+  /** Set while an encrypted workspace is unlocked; null for a plain one. */
+  readonly keys?: { readonly assets: AssetKeys } | null;
 }
+
+const keysOf = (ws: AssetWorkspace): AssetKeys | null => ws.keys?.assets ?? null;
 
 interface StoreOptions {
   /** Largest accepted size; defaults to 100 MB (§6.9). */
@@ -53,9 +60,16 @@ interface StoreOptions {
 const stagingDir = (dir: string) => join(dir, ASSETS_FOLDER, STAGING_FOLDER);
 const relativePath = (sha256: string) => `${sha256.slice(0, 2)}/${sha256}`;
 
-/** Absolute path of a stored asset's file. */
-export function assetFilePath(dir: string, sha256: string): string {
-  return join(dir, ASSETS_FOLDER, sha256.slice(0, 2), sha256);
+/** Absolute path of a stored asset's file (its keyed name when the workspace is encrypted). */
+export function assetFilePath(dir: string, sha256: string, keys?: AssetKeys | null): string {
+  const name = assetFileName(sha256, keys);
+  return join(dir, ASSETS_FOLDER, name.slice(0, 2), name);
+}
+
+/** The asset's path inside the workspace folder, with forward slashes (`assets/ab/ab…`). */
+export function assetRelativePath(sha256: string, keys?: AssetKeys | null): string {
+  const name = assetFileName(sha256, keys);
+  return `${ASSETS_FOLDER}/${name.slice(0, 2)}/${name}`;
 }
 
 function tooLarge(maxBytes: number): StoreError {
@@ -105,7 +119,27 @@ function hashFile(path: string): { sha256: string; size: number } {
   return { sha256: hash.digest('hex'), size };
 }
 
-function fileMatches(path: string, sha256: string, size: number): boolean {
+const sha256Of = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+
+/** The plain bytes of an asset file, checked against its hash and size; null when they differ. */
+function readVerified(
+  path: string,
+  sha256: string,
+  size: number,
+  keys: AssetKeys | null,
+): Buffer | null {
+  try {
+    const file = readFileSync(path);
+    const plain = keys ? decryptAsset(file, sha256, keys) : file;
+    if (!plain || plain.length !== size || sha256Of(plain) !== sha256) return null;
+    return plain;
+  } catch {
+    return null;
+  }
+}
+
+function fileMatches(path: string, sha256: string, size: number, keys: AssetKeys | null): boolean {
+  if (keys) return readVerified(path, sha256, size, keys) !== null;
   try {
     if (statSync(path).size !== size) return false;
     return hashFile(path).sha256 === sha256;
@@ -115,17 +149,50 @@ function fileMatches(path: string, sha256: string, size: number): boolean {
 }
 
 /**
+ * An asset's plain bytes, decrypted when the workspace is encrypted and always checked against
+ * its hash. Throws `damaged-asset` when the file is missing or does not match.
+ */
+export function readAssetBytes(ws: AssetWorkspace, sha256: string, size: number): Buffer {
+  const keys = keysOf(ws);
+  const bytes = readVerified(assetFilePath(ws.dir, sha256, keys), sha256, size, keys);
+  if (!bytes) throw new StoreError('damaged-asset', 'A stored file is missing or damaged.');
+  return bytes;
+}
+
+/**
  * Moves a staged file into place after checking it holds exactly the expected bytes. An existing
  * file with the right bytes is kept; one with other bytes (damaged) is replaced.
  */
-function placeStaged(dir: string, staged: string, sha256: string, size: number): void {
-  if (!fileMatches(staged, sha256, size)) {
+function placeStaged(
+  dir: string,
+  staged: string,
+  sha256: string,
+  size: number,
+  keys: AssetKeys | null,
+): void {
+  if (!fileMatches(staged, sha256, size, keys)) {
     throw new StoreError('internal', 'The file changed while it was being stored.');
   }
-  const target = assetFilePath(dir, sha256);
-  if (fileMatches(target, sha256, size)) return;
-  mkdirSync(join(dir, ASSETS_FOLDER, sha256.slice(0, 2)), { recursive: true });
+  const target = assetFilePath(dir, sha256, keys);
+  if (fileMatches(target, sha256, size, keys)) return;
+  mkdirSync(dirname(target), { recursive: true });
   renameSync(staged, target);
+}
+
+/** Writes bytes (encrypted when there are keys) through the staging folder into place. */
+function writeStaged(dir: string, bytes: Uint8Array, sha256: string, keys: AssetKeys | null): void {
+  const staged = newStagingFile(dir);
+  try {
+    try {
+      writeAll(staged.fd, keys ? encryptAsset(bytes, sha256, keys) : bytes);
+      fsyncSync(staged.fd);
+    } finally {
+      closeSync(staged.fd);
+    }
+    placeStaged(dir, staged.path, sha256, bytes.byteLength, keys);
+  } finally {
+    rmSync(staged.path, { force: true });
+  }
 }
 
 function newStagingFile(dir: string): { path: string; fd: number } {
@@ -164,24 +231,14 @@ export function storeAssetBytes(
   const maxBytes = options.maxBytes ?? MAX_ASSET_BYTES;
   const { bytes } = input;
   if (bytes.byteLength > maxBytes) throw tooLarge(maxBytes);
-  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const sha256 = sha256Of(bytes);
+  const keys = keysOf(ws);
   const existing = bySha(ws.db, sha256);
   // Already stored: nothing to write unless its file went missing or was damaged.
-  if (existing && fileMatches(assetFilePath(ws.dir, sha256), sha256, existing.size)) {
+  if (existing && fileMatches(assetFilePath(ws.dir, sha256, keys), sha256, existing.size, keys)) {
     return existing;
   }
-  const staged = newStagingFile(ws.dir);
-  try {
-    try {
-      writeAll(staged.fd, bytes);
-      fsyncSync(staged.fd);
-    } finally {
-      closeSync(staged.fd);
-    }
-    placeStaged(ws.dir, staged.path, sha256, bytes.byteLength);
-  } finally {
-    rmSync(staged.path, { force: true });
-  }
+  writeStaged(ws.dir, bytes, sha256, keys);
   return (
     existing ??
     insertRow(ws.db, {
@@ -197,10 +254,25 @@ export function storeAssetBytes(
  * Writes an asset's file (no row) into a workspace folder, checked against the hash and size it
  * must have: how an archive's files arrive in a new workspace (§11.3).
  */
-export function writeAssetFile(dir: string, bytes: Uint8Array, sha256: string, size: number): void {
-  if (bytes.byteLength !== size || createHash('sha256').update(bytes).digest('hex') !== sha256) {
+export function writeAssetFile(
+  dir: string,
+  bytes: Uint8Array,
+  sha256: string,
+  size: number,
+  keys: AssetKeys | null = null,
+): void {
+  if (bytes.byteLength !== size || sha256Of(bytes) !== sha256) {
     throw new StoreError('invalid-change', 'A stored file does not match its checksum.');
   }
+  writeStaged(dir, bytes, sha256, keys);
+}
+
+/**
+ * Writes a file exactly as it is stored (already encrypted) at `relative` inside the workspace,
+ * through the staging folder: how an encrypted backup's files return (§11.4). The caller checks
+ * the bytes first; the asset check after opening proves they decrypt.
+ */
+export function writeStoredFile(dir: string, relative: string, bytes: Uint8Array): void {
   const staged = newStagingFile(dir);
   try {
     try {
@@ -209,7 +281,9 @@ export function writeAssetFile(dir: string, bytes: Uint8Array, sha256: string, s
     } finally {
       closeSync(staged.fd);
     }
-    placeStaged(dir, staged.path, sha256, size);
+    const target = join(dir, ...relative.split('/'));
+    mkdirSync(dirname(target), { recursive: true });
+    renameSync(staged.path, target);
   } finally {
     rmSync(staged.path, { force: true });
   }
@@ -230,6 +304,16 @@ export function importAssetFile(
   }
   if (!stat.isFile()) throw new StoreError('not-found', 'Only files can be added.');
   if (stat.size > maxBytes) throw tooLarge(maxBytes);
+  // Encrypted: the whole file is needed for one authenticated encryption (at most 100 MB).
+  if (keysOf(ws)) {
+    let bytes: Buffer;
+    try {
+      bytes = readFileSync(input.path);
+    } catch (error) {
+      throw new StoreError('not-found', 'The file could not be read.', { cause: error });
+    }
+    return storeAssetBytes(ws, { bytes, source: input.source }, options);
+  }
 
   const staged = newStagingFile(ws.dir);
   try {
@@ -260,7 +344,7 @@ export function importAssetFile(
     }
     const sha256 = hash.digest('hex');
     const existing = bySha(ws.db, sha256);
-    placeStaged(ws.dir, staged.path, sha256, size);
+    placeStaged(ws.dir, staged.path, sha256, size, null);
     return (
       existing ??
       insertRow(ws.db, {
@@ -305,7 +389,7 @@ export function missingAssetFiles(ws: AssetWorkspace): AssetInfo[] {
     .select()
     .from(assets)
     .all()
-    .filter((row) => !existsSync(assetFilePath(ws.dir, row.sha256)))
+    .filter((row) => !existsSync(assetFilePath(ws.dir, row.sha256, keysOf(ws))))
     .map(toInfo);
 }
 

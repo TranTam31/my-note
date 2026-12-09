@@ -26,6 +26,19 @@ import {
 import {
   addRecord,
   assetFilePath,
+  changePassword,
+  checkPassword,
+  createRecoveryKey,
+  disablePasswordLock,
+  enablePasswordLock,
+  inspectBackup,
+  isRecoveryKey,
+  readAssetBytes,
+  readKeyFile,
+  replaceRecoveryKey,
+  settlePasswordLock,
+  sweepAssetFiles,
+  unlockKeys,
   collectWorkspaceRows,
   restoreWorkspace,
   restoreBackup,
@@ -64,6 +77,7 @@ import {
   updateRecord,
   writeImport,
   type Workspace,
+  type WorkspaceKeys,
 } from '@mynote/store';
 import type {
   ArchiveSummary,
@@ -89,34 +103,52 @@ const port = parentPort;
 if (!port) throw new Error('The data worker must run in a worker thread.');
 const config = workerData as WorkerConfig;
 
+const LOCKED: BridgeError = { code: 'locked', message: 'The workspace is locked.' };
+
 let workspace: Workspace | null = null;
 let openError: BridgeError | null = null;
-try {
-  workspace = openWorkspace({
+/** The workspace is encrypted (§4.3): it opens only with its keys. */
+let encrypted = false;
+let missingAssets = 0;
+
+/** Opens the workspace (with its keys when encrypted) and does the work due at every open. */
+function openNow(keys: WorkspaceKeys | null): void {
+  const ws = openWorkspace({
     dir: config.workspaceDir,
     create: true,
     migrationsFolder: config.migrationsFolder,
+    keys,
   });
-} catch (error) {
-  openError = toBridgeError(error);
-}
-// Ordinary blocks deleted more than 30 days ago are purged at start (§6.6).
-if (workspace) {
+  workspace = ws;
+  openError = null;
+  // Ordinary blocks deleted more than 30 days ago are purged (§6.6).
   try {
-    purgeExpired(workspace.db);
+    purgeExpired(ws.db);
   } catch (error) {
     console.error('[worker] purging old deleted blocks failed', error);
   }
-}
-// Asset files missing from the folder are reported once, at open (§6.9).
-let missingAssets = 0;
-if (workspace) {
+  // Copies an interrupted turn on or off of the lock left behind (§4.3).
   try {
-    missingAssets = missingAssetFiles(workspace).length;
+    const swept = sweepAssetFiles(ws);
+    if (swept > 0) console.warn(`[worker] removed ${swept} stale asset files`);
+  } catch (error) {
+    console.error('[worker] sweeping asset files failed', error);
+  }
+  // Asset files missing from the folder are reported once, at open (§6.9).
+  try {
+    missingAssets = missingAssetFiles(ws).length;
     if (missingAssets > 0) console.warn(`[worker] ${missingAssets} asset files are missing`);
   } catch (error) {
     console.error('[worker] checking asset files failed', error);
   }
+}
+
+try {
+  encrypted = settlePasswordLock(config.workspaceDir).encrypted;
+  if (encrypted) openError = LOCKED;
+  else openNow(null);
+} catch (error) {
+  openError = toBridgeError(error);
 }
 
 type Handler<K extends WorkerOperationName> = (
@@ -300,12 +332,53 @@ async function writeWorkspaceArchive(
   input: { path: string; app: string },
 ): Promise<ArchiveSummary> {
   const rows = collectWorkspaceRows(ws.db);
+  const sizes = new Map(rows.assets.map((a) => [a.sha256, a.size]));
   await writeArchive(input.path, rows, {
     app: input.app,
-    readAsset: async (sha256) => new Uint8Array(await readFile(assetFilePath(ws.dir, sha256))),
+    // Plain bytes, decrypted when the workspace is encrypted; the writer checks the hash again.
+    readAsset: (sha256) => {
+      const size = sizes.get(sha256);
+      if (size === undefined) return Promise.reject(new Error('Unknown asset.'));
+      try {
+        return Promise.resolve(new Uint8Array(readAssetBytes(ws, sha256, size)));
+      } catch (error) {
+        return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    },
   });
   return summary(rows);
 }
+
+/**
+ * The keys an encrypted backup opens with: this workspace's own when the backup shares its data
+ * key (then the new workspace keeps this workspace's current key file, so today's password opens
+ * it), else the backup's, unlocked with `password`. Null for a plain backup.
+ */
+async function backupUnlock(ws: Workspace, source: string, password: string | undefined) {
+  const { keyFile } = await inspectBackup(source);
+  if (!keyFile) return null;
+  if (ws.keys && keyFile.keyId === ws.keys.keyId) {
+    const own = readKeyFile(ws.dir);
+    if (own) return { keys: ws.keys, keyFile: own };
+  }
+  if (password === undefined) {
+    throw new StoreError('locked', 'The backup is encrypted: its password is needed.');
+  }
+  try {
+    return { keys: await unlockKeys(source, { password }), keyFile };
+  } catch (error) {
+    // The recovery key opens a backup too.
+    if (error instanceof StoreError && error.code === 'wrong-password' && isRecoveryKey(password)) {
+      return { keys: await unlockKeys(source, { recoveryKey: password }), keyFile };
+    }
+    throw error;
+  }
+}
+
+/** Sends progress of a long lock change to the main process, which passes it to the window. */
+const reportProgress = (progress: { step: string; done: number; total: number }) =>
+  send({ kind: 'progress', progress: progress as WorkerProgress });
+type WorkerProgress = Extract<WorkerMessage, { kind: 'progress' }>['progress'];
 
 /** Open an archive as a new workspace (§11.3): checked whole, then built in the empty folder. */
 async function restoreArchive(
@@ -369,32 +442,114 @@ class ImportFileError extends Error {
   }
 }
 
+/** Lock operations that need no open workspace (it is closed while locked). */
+type FreeLockOp = 'lock.status' | 'lock.unlock' | 'lock.lock' | 'lock.newRecoveryKey';
+
 /** Operations the main process calls for itself (asset protocol, file dialog, previews). */
-const internalHandlers: { [K in InternalOperationName]: InternalHandler<K> } = {
-  'import.notionExport': (ws, input) => importNotionExport(ws, input),
-  'import.markdownFiles': (ws, input) => importMarkdown(ws, input),
-  'import.csvPreview': (_ws, input) => csvPreview(input),
-  'import.csvFile': (ws, input) => importCsvFile(ws, input),
-  'archive.write': (ws, input) => writeWorkspaceArchive(ws, input),
-  'archive.restore': (ws, input) => restoreArchive(ws, input),
-  'backup.write': (ws, input) => writeBackup(ws, input),
-  'backup.restoreFolder': (ws, input) =>
-    restoreBackup({
-      source: input.source,
-      dir: input.dir,
-      migrationsFolder: config.migrationsFolder,
-      knownWorkspaceIds: [ws.workspaceId, ...input.knownWorkspaceIds],
-    }),
-  'assets.import': (ws, input) => importAssetFile(ws, input),
-  'assets.store': (ws, input) => storeAssetBytes(ws, input),
-  'assets.locate': (ws, { id }) => {
-    const asset = getAsset(ws.db, id);
-    if (!asset) return null;
-    return {
-      path: assetFilePath(ws.dir, asset.sha256),
-      mediaType: asset.mediaType,
-      size: asset.size,
-    };
+const internalHandlers: { [K in Exclude<InternalOperationName, FreeLockOp>]: InternalHandler<K> } =
+  {
+    'import.notionExport': (ws, input) => importNotionExport(ws, input),
+    'import.markdownFiles': (ws, input) => importMarkdown(ws, input),
+    'import.csvPreview': (_ws, input) => csvPreview(input),
+    'import.csvFile': (ws, input) => importCsvFile(ws, input),
+    'archive.write': (ws, input) => writeWorkspaceArchive(ws, input),
+    'archive.restore': (ws, input) => restoreArchive(ws, input),
+    'backup.write': (ws, input) => writeBackup(ws, input),
+    'backup.restoreFolder': async (ws, input) =>
+      restoreBackup({
+        source: input.source,
+        dir: input.dir,
+        migrationsFolder: config.migrationsFolder,
+        knownWorkspaceIds: [ws.workspaceId, ...input.knownWorkspaceIds],
+        unlock: (await backupUnlock(ws, input.source, input.password)) ?? undefined,
+      }),
+    'backup.inspect': async (ws, input) => {
+      const { keyFile } = await inspectBackup(input.source);
+      if (!keyFile) return { encrypted: false, opens: true };
+      try {
+        await backupUnlock(ws, input.source, input.password);
+        return { encrypted: true, opens: true };
+      } catch (error) {
+        if (
+          error instanceof StoreError &&
+          (error.code === 'locked' || error.code === 'wrong-password')
+        ) {
+          return { encrypted: true, opens: false };
+        }
+        throw error;
+      }
+    },
+    'assets.import': (ws, input) => importAssetFile(ws, input),
+    'assets.store': (ws, input) => storeAssetBytes(ws, input),
+    'assets.locate': (ws, { id }) => {
+      const asset = getAsset(ws.db, id);
+      if (!asset) return null;
+      return {
+        path: assetFilePath(ws.dir, asset.sha256, ws.keys?.assets),
+        mediaType: asset.mediaType,
+        size: asset.size,
+        encrypted: ws.keys !== null,
+      };
+    },
+    'assets.read': (ws, { id }) => {
+      const asset = getAsset(ws.db, id);
+      if (!asset) return null;
+      return {
+        bytes: new Uint8Array(readAssetBytes(ws, asset.sha256, asset.size)),
+        mediaType: asset.mediaType,
+        size: asset.size,
+      };
+    },
+    'lock.enable': async (ws, input) => {
+      const result = await enablePasswordLock(ws, input, { onProgress: reportProgress });
+      encrypted = true;
+      return { ...result, recoveryFilesKey: new Uint8Array(ws.keys!.recoveryFiles) };
+    },
+    'lock.disable': async (ws, input) => {
+      const result = await disablePasswordLock(ws, input, { onProgress: reportProgress });
+      encrypted = false;
+      return result;
+    },
+    'lock.change': async (ws, input) => {
+      await changePassword(ws, input);
+      return null;
+    },
+    'lock.check': (ws, { password }) => checkPassword(ws, password),
+    'lock.setRecoveryKey': async (ws, input) => {
+      await replaceRecoveryKey(ws, input);
+      return null;
+    },
+  };
+
+/** Lock operations answered whether or not the workspace is open (it is closed while locked). */
+const lockHandlers: {
+  [K in FreeLockOp]: (
+    payload: InternalOperations[K]['payload'],
+  ) => InternalOperations[K]['result'] | Promise<InternalOperations[K]['result']>;
+} = {
+  'lock.status': () => ({ encrypted, unlocked: workspace !== null }),
+  'lock.newRecoveryKey': () => createRecoveryKey(),
+  'lock.unlock': async ({ secret }) => {
+    if (workspace) {
+      return {
+        recoveryFilesKey: workspace.keys ? new Uint8Array(workspace.keys.recoveryFiles) : null,
+      };
+    }
+    if (!encrypted) throw new StoreError('invalid-change', 'The workspace is not locked.');
+    const keys = await unlockKeys(config.workspaceDir, secret);
+    openNow(keys);
+    return { recoveryFilesKey: new Uint8Array(keys.recoveryFiles) };
+  },
+  'lock.lock': () => {
+    if (!encrypted || !workspace) return null;
+    try {
+      workspace.sqlite.pragma('wal_checkpoint(TRUNCATE)');
+    } finally {
+      workspace.close();
+      workspace = null;
+      openError = LOCKED;
+    }
+    return null;
   },
 };
 
@@ -402,12 +557,20 @@ async function handle(
   op: WorkerOperationName | InternalOperationName,
   payload: unknown,
 ): Promise<BridgeResult<unknown>> {
+  if (Object.hasOwn(lockHandlers, op)) {
+    try {
+      const handler = lockHandlers[op as keyof typeof lockHandlers] as (p: never) => unknown;
+      return { ok: true, value: await handler(payload as never) };
+    } catch (error) {
+      return { ok: false, error: toBridgeError(error) };
+    }
+  }
   if (!workspace) {
     return { ok: false, error: openError ?? { code: 'internal', message: 'No workspace.' } };
   }
   const handler = (
     Object.hasOwn(internalHandlers, op)
-      ? internalHandlers[op as InternalOperationName]
+      ? internalHandlers[op as Exclude<InternalOperationName, FreeLockOp>]
       : handlers[op as WorkerOperationName]
   ) as Handler<WorkerOperationName> | undefined;
   if (!handler) {
@@ -436,6 +599,8 @@ function toBridgeError(error: unknown): BridgeError {
     };
   }
   if (error instanceof StoreError) {
+    // A wrong password is an answer, not a failure.
+    if (error.code === 'wrong-password') return { code: error.code, message: error.message };
     if (error.cause) console.error(`[worker] ${error.code}`, error.cause);
     else if (error.code === 'invalid-change' || error.code === 'batch-conflict') {
       console.error(`[worker] ${error.code}: ${error.message}`);

@@ -29,6 +29,10 @@ const settingsSchema = z
         }),
       )
       .optional(),
+    /** Password lock (§4.3): minutes without use before it locks; null never. */
+    lockIdleMinutes: z.number().int().positive().nullable().optional(),
+    /** Password lock: lock when the computer sleeps or the session is locked. */
+    lockOnSleep: z.boolean().optional(),
   })
   .loose();
 

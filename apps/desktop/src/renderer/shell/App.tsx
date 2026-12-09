@@ -1,7 +1,13 @@
 // App shell (ARCHITECTURE.md §9, design/ui-prototype.html): sidebar, tab strip, the main view
 // with its bar, and the side peek.
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import type { BridgeError, RecoveryEntry, TabSession, WorkspaceInfo } from '../../shared/bridge';
+import type {
+  BridgeError,
+  LockStatus,
+  RecoveryEntry,
+  TabSession,
+  WorkspaceInfo,
+} from '../../shared/bridge';
 import { flushAll, registerFlush } from '../editor/saving/flush-registry';
 import { editorFor, flushEditors } from '../editor/saving/open-editors';
 import { bridge, call, errorMessage, request } from '../services/bridge';
@@ -14,6 +20,11 @@ import { SearchDialog } from '../dialogs/search/SearchDialog';
 import { PasteReport } from '../dialogs/paste-report/PasteReport';
 import { CsvImport } from '../dialogs/import-report/CsvImport';
 import { ImportReport } from '../dialogs/import-report/ImportReport';
+import { BackupPassword } from '../dialogs/import-report/BackupPassword';
+import { openSettings } from '../dialogs/settings/settings';
+import { SettingsDialog } from '../dialogs/settings/SettingsDialog';
+import { lockNow } from '../services/lock';
+import { LockScreen } from './lock/LockScreen';
 import { PageView } from '../page/PageView';
 import { setPendingReveal } from '../page/reveal';
 import { Notices } from './notices/Notices';
@@ -37,6 +48,7 @@ import { setWorkspace } from '../services/workspace';
 
 type Boot =
   | { state: 'loading' }
+  | { state: 'locked'; status: LockStatus }
   | { state: 'ready'; info: WorkspaceInfo; tabs: TabsState; recoveries: RecoveryEntry[] }
   | { state: 'failed'; error: BridgeError }
   | { state: 'no-bridge' };
@@ -58,6 +70,9 @@ async function firstPage(rootId: string): Promise<string> {
 async function boot(): Promise<Boot> {
   if (!bridge) return { state: 'no-bridge' };
   void loadTheme();
+  // An encrypted workspace starts on the password screen; nothing else is loaded (§4.3).
+  const lock = await request('lock.status', {});
+  if (lock.ok && lock.value.locked) return { state: 'locked', status: lock.value };
   const info = await request('workspace.info', {});
   if (!info.ok) return { state: 'failed', error: info.error };
   const { workspaceId, rootId, missingAssets } = info.value;
@@ -98,6 +113,8 @@ async function boot(): Promise<Boot> {
 
 export function App() {
   const [state, setState] = useState<Boot>(bridge ? { state: 'loading' } : { state: 'no-bridge' });
+  // Bumped when the workspace is unlocked, to load it.
+  const [generation, setGeneration] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -112,7 +129,29 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [generation]);
+
+  if (state.state === 'locked') {
+    return (
+      <>
+        <LockScreen
+          status={state.status}
+          onUnlocked={() => {
+            setState({ state: 'loading' });
+            setGeneration((n) => n + 1);
+          }}
+        />
+        <span
+          className={styles.srOnly}
+          role="status"
+          data-testid="worker-status"
+          data-state="locked"
+        >
+          Locked
+        </span>
+      </>
+    );
+  }
 
   if (state.state !== 'ready') {
     return (
@@ -289,6 +328,11 @@ function Workbench({
         void go({ type: 'activateLast' });
       } else if (ctrl && !event.altKey && !event.shiftKey && event.key === '\\') {
         toggleSidebar();
+      } else if (ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'l') {
+        // Ignored by the main process when the lock is off.
+        lockNow();
+      } else if (ctrl && !event.altKey && !event.shiftKey && event.key === ',') {
+        openSettings();
       } else if (event.altKey && !ctrl && event.key === 'ArrowLeft') {
         void go({ type: 'back' });
       } else if (event.altKey && !ctrl && event.key === 'ArrowRight') {
@@ -425,6 +469,8 @@ function Workbench({
       <PasteReport />
       <ImportReport />
       <CsvImport />
+      <BackupPassword />
+      <SettingsDialog />
       <Notices />
     </div>
   );
