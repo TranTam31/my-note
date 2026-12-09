@@ -71,16 +71,16 @@ body {
   line-height: 1.55;
 }
 
-:root .bn-block-content[data-content-type='codeBlock'] > div > select {
-  top: 10px;
-  left: 16px;
-  color: var(--text-3);
-  opacity: 1;
+/* "Wrap" turned off on a code block: long lines scroll instead of folding (ProseMirror's inline
+   content wraps by default). `data-wrap` is BlockNote's own attribute for the prop. */
+:root .bn-block-content[data-content-type='codeBlock'][data-wrap='false'] > pre > code {
+  white-space: pre;
+  overflow-wrap: normal;
 }
 
-:root .bn-block-content[data-content-type='codeBlock'] > div > select > option {
-  background: var(--bg-elevated);
-  color: var(--text);
+/* BlockNote's language <select> is replaced by MyNote's picker (editor/CodeBlockControls.tsx). */
+:root .bn-block-content[data-content-type='codeBlock'] > div:has(> select) {
+  display: none;
 }
 
 :root .bn-root .shiki {

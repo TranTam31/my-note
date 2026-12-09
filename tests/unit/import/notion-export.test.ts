@@ -289,6 +289,25 @@ describe('Notion export: the small page fixture', () => {
 });
 
 describe('Notion export: shapes beyond the fixtures', () => {
+  it('keeps "Wrap code" turned off when the <pre> lacks the code-wrap class', async () => {
+    const plan = await planNotionImport(
+      memorySource({
+        [`Mã ${HEX(1)}.html`]: page(
+          ID(1),
+          'Mã',
+          `<pre id="${ID(2)}" class="code code-wrap" data-notion-code-syntax="Shell"><code>ls</code></pre>` +
+            `<pre id="${ID(3)}" class="code"><code>pwd</code></pre>`,
+        ),
+      }),
+      { runId: RUN, storeAsset: () => null },
+    );
+    expect(plan.roots[0]!.children.map((b) => b.props)).toEqual([
+      { language: 'Shell' },
+      { wrap: false },
+    ]);
+    expectValid(plan.roots);
+  });
+
   it('nests pages by folder when the export has folders', async () => {
     const plan = await planNotionImport(
       memorySource({

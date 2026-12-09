@@ -57,10 +57,87 @@
   cursor: pointer;
 }
 
-/* "Copy" over the hovered code block (CodeCopyButton). */
-.codeCopy {
+/* The language and "Copy" over the hovered code block (CodeBlockControls). */
+.codeControls {
   position: absolute;
   z-index: 2;
   border-radius: var(--radius);
   background: var(--code-bg);
+}
+
+.codeControls[data-testid='code-actions'] {
+  display: flex;
+  gap: 2px;
+}
+
+.codeWrapOn {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.codeLanguage {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.codeLanguage:hover {
+  background: var(--bg-hover);
+  color: var(--text-2);
+}
+
+.codeLanguageSearch {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+}
+
+.codeLanguageSearch:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.codeLanguageList {
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  margin-top: 6px;
+  overflow-y: auto;
+}
+
+.codeLanguageOption {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.codeLanguageOption[aria-selected='true'] {
+  background: var(--bg-hover);
+}
+
+.codeLanguageEmpty {
+  padding: 5px 8px;
+  color: var(--text-3);
 }

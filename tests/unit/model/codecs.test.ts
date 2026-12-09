@@ -343,11 +343,26 @@ describe('divider and code block codecs (P11.2, P11.3)', () => {
     expect(fenced).toBe('````\na ``` b\n````');
   });
 
+  it('stores "Wrap code" only when it is turned off (on is the default)', () => {
+    const block = {
+      id: uuid(1),
+      type: 'codeBlock',
+      props: { language: 'shellscript', wrap: false },
+      content: [{ type: 'text', text: 'ls -la', styles: {} }],
+      children: [],
+    };
+    const { encoded, decoded } = roundTrip(block, 'codeBlock');
+    expect(encoded.props).toEqual({ language: 'shellscript', wrap: false });
+    expect(decoded.props).toEqual({ language: 'shellscript', wrap: false });
+    const definition = blockTypes.get('codeBlock')!;
+    expect(definition.props.safeParse({ wrap: true }).success).toBe(false);
+  });
+
   it('stores an empty plain-text code block as nothing', () => {
     const block = {
       id: uuid(1),
       type: 'codeBlock',
-      props: { language: 'text' },
+      props: { language: 'text', wrap: true },
       content: [],
       children: [],
     };
@@ -363,15 +378,27 @@ describe('divider and code block codecs (P11.2, P11.3)', () => {
 });
 
 describe('code languages (P11.3)', () => {
-  it('opens a language under the id the editor knows, keeping unknown names', () => {
-    const decode = (language: string) =>
-      blockTypes.get('codeBlock')!.editor!.decode({ props: { language }, content: [] }).props;
+  it('opens a language under the id the editor knows, and an unknown one as plain text', () => {
+    const decode = (language: string) => ({
+      language: (
+        blockTypes.get('codeBlock')!.editor!.decode({ props: { language }, content: [] }).props as {
+          language: string;
+        }
+      ).language,
+    });
     expect(decode('TypeScript')).toEqual({ language: 'typescript' });
     expect(decode('Plain Text')).toEqual({ language: 'text' });
     expect(decode('C++')).toEqual({ language: 'cpp' });
     expect(decode('C#')).toEqual({ language: 'csharp' });
     expect(decode('Shell')).toEqual({ language: 'shellscript' });
     expect(decode('ts')).toEqual({ language: 'typescript' });
-    expect(decode('Docker')).toEqual({ language: 'Docker' });
+    // Notion's names beyond the first list, as its export writes them.
+    expect(decode('Docker')).toEqual({ language: 'docker' });
+    expect(decode('powershell')).toEqual({ language: 'powershell' });
+    expect(decode('nasm')).toEqual({ language: 'asm' });
+    expect(decode('makefile')).toEqual({ language: 'make' });
+    expect(decode('lisp')).toEqual({ language: 'common-lisp' });
+    // The editor throws on a language its picker lacks: an unknown name opens as plain text.
+    expect(decode('Agda')).toEqual({ language: 'text' });
   });
 });

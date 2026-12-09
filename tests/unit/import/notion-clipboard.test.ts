@@ -180,6 +180,7 @@ describe('Notion clipboard block types', () => {
           id: id(2),
           type: 'code',
           properties: { title: [['const a = 1;\nconst b = 2;']], language: [['TypeScript']] },
+          format: { code_wrap: false },
         },
       },
       [id(3)]: {
@@ -205,7 +206,7 @@ describe('Notion clipboard block types', () => {
     expect(divider).toMatchObject({ type: 'divider', props: {}, content: null });
     expect(code).toMatchObject({
       type: 'codeBlock',
-      props: { language: 'TypeScript' },
+      props: { language: 'TypeScript', wrap: false },
       content: [{ type: 'text', text: 'const a = 1;\nconst b = 2;', styles: {} }],
     });
     expect(quote).toMatchObject({

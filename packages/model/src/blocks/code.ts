@@ -1,5 +1,5 @@
-// A code block (PLAN.md P11.3), BlockNote's own: plain text (no styles, no links) and the
-// language it was written in, kept from Notion and Markdown as given.
+// A code block (PLAN.md P11.3), BlockNote's own: plain text (no styles, no links), the language
+// it was written in (kept from Notion and Markdown as given), and whether long lines wrap.
 import { z } from 'zod';
 import { richTextToPlain, type Inline } from '../inline';
 import type { BlockTypeDefinition } from '../registry';
@@ -9,6 +9,11 @@ import { encodeInline } from './inline-codec';
 export interface CodeBlockProps {
   /** As the source named it (`typescript`, `Plain Text`); absent for none. */
   language?: string;
+  /**
+   * `false`: long lines scroll instead of folding onto the next line. Absent: they fold, Notion's
+   * default (a real export marked all 3,985 code blocks `code-wrap`, none set by hand).
+   */
+  wrap?: false;
 }
 
 const MAX_CODE_LENGTH = 1_000_000;
@@ -40,10 +45,10 @@ export const codeBlock: BlockTypeDefinition<CodeBlockProps, Inline[]> = {
   type: 'codeBlock',
   version: 1,
   props: z
-    .object({ language: z.string().min(1).max(100).optional() })
+    .object({ language: z.string().min(1).max(100).optional(), wrap: z.literal(false).optional() })
     .strict() as z.ZodType<CodeBlockProps>,
   content: contentSchema,
-  contentProps: ['language'],
+  contentProps: ['language', 'wrap'],
   text: ({ content }) => richTextToPlain(content ?? []),
   links: () => [],
   markdown: ({ props, content }) => {
@@ -59,17 +64,22 @@ export const codeBlock: BlockTypeDefinition<CodeBlockProps, Inline[]> = {
       const language = block.props.language;
       return {
         // Plain text is the editor's default and stored as no language.
-        props:
-          typeof language === 'string' && language !== '' && language !== 'text'
+        props: {
+          ...(typeof language === 'string' && language !== '' && language !== 'text'
             ? { language }
-            : {},
+            : {}),
+          ...(block.props.wrap === false ? { wrap: false as const } : {}),
+        },
         // The editor may split the text into several runs; code keeps only the characters.
         content: codeContent(richTextToPlain(encodeInline(block.content))),
       };
     },
     decode: ({ props, content }) => ({
       // The editor knows languages by id ("typescript"); the stored name stays as given.
-      props: { language: props.language === undefined ? 'text' : codeLanguageId(props.language) },
+      props: {
+        language: props.language === undefined ? 'text' : codeLanguageId(props.language),
+        wrap: props.wrap !== false,
+      },
       content: codeContent(richTextToPlain(content ?? [])),
     }),
   },

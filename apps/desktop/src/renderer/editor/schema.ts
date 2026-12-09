@@ -8,7 +8,6 @@ import {
   defaultBlockSpecs,
   defaultInlineContentSpecs,
 } from '@blocknote/core';
-import { codeBlockOptions } from '@blocknote/code-block';
 import { databaseBlockSpec } from '../blocks/database/DatabaseBlock';
 import { fallbackBlockSpec } from '../blocks/fallback/FallbackBlock';
 import {
@@ -20,6 +19,23 @@ import {
 import { webMentionSpec } from '../blocks/media/WebMention';
 import { mentionSpec } from '../blocks/mention/Mention';
 import { pageBlockSpec } from '../blocks/page/PageBlock';
+import { supportedLanguages } from './code-highlighting';
+
+/**
+ * BlockNote's code block with one more prop, `wrap` (Notion's "Wrap code", on by default: long
+ * lines fold). BlockNote builds the node's attributes from the config when the schema is created,
+ * so the prop saves, undoes and copies like the language; turned off, it shows as
+ * `data-wrap="false"` on the block content.
+ */
+function withWrapProp<T extends ReturnType<typeof createCodeBlockSpec>>(spec: T) {
+  return {
+    ...spec,
+    config: {
+      ...spec.config,
+      propSchema: { ...spec.config.propSchema, wrap: { default: true as boolean } },
+    },
+  };
+}
 
 export const schema = BlockNoteSchema.create({
   blockSpecs: {
@@ -30,13 +46,12 @@ export const schema = BlockNoteSchema.create({
     checkListItem: defaultBlockSpecs.checkListItem,
     toggleListItem: defaultBlockSpecs.toggleListItem,
     quote: defaultBlockSpecs.quote,
-    divider: defaultBlockSpecs.divider,
-    // Languages and highlighting from BlockNote's code-block package (Shiki, bundled: offline).
-    codeBlock: createCodeBlockSpec({
-      ...codeBlockOptions,
-      defaultLanguage: 'text',
-      indentLineWithTab: true,
-    }),
+    // Without BlockNote's `---` shortcut, which replaced the whole line: see divider-caret.ts.
+    divider: { ...defaultBlockSpecs.divider, extensions: [] },
+    // MyNote's languages; highlighting is the `codeHighlighter` extension (code-highlighting.ts).
+    codeBlock: withWrapProp(
+      createCodeBlockSpec({ supportedLanguages, defaultLanguage: 'text', indentLineWithTab: true }),
+    ),
     table: defaultBlockSpecs.table,
     page: pageBlockSpec(),
     database: databaseBlockSpec(),

@@ -23,7 +23,14 @@ export { database } from './database';
 export { divider } from './divider';
 export type { DividerProps } from './divider';
 export { codeBlock, codeContent } from './code';
-export { CODE_LANGUAGES, codeLanguageId } from './code-languages';
+export {
+  CODE_LANGUAGES,
+  codeLanguageId,
+  codeLanguageName,
+  isCodeLanguageId,
+  matchCodeLanguages,
+  type CodeLanguage,
+} from './code-languages';
 export type { CodeBlockProps } from './code';
 export { fallback } from './fallback';
 export { assetUrl, bookmark, embed, file, image, referencedAssets } from './media';

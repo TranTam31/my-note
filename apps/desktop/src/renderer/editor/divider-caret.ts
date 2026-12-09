@@ -1,7 +1,10 @@
-// After `---` (or the slash menu) turns a line into a divider, BlockNote leaves the selection on
-// the divider, so what is typed next goes nowhere. As in Notion, the caret moves to a new empty
-// line below it. The line is added to the transaction that made the divider: one undo step.
+// Dividers as Notion makes them. Typing `---` at the start of a line makes a divider: an empty
+// line becomes one, and a line with text keeps its text and gets the divider above it (BlockNote's
+// own shortcut turned the whole line into the divider and lost the text, so the schema drops it).
+// After the slash menu makes a divider, BlockNote leaves the selection on it, so what is typed
+// next goes nowhere: the caret moves to a new empty line below, in the same undo step.
 import { createExtension } from '@blocknote/core';
+import { closeHistory } from 'prosemirror-history';
 import type { Node as PmNode } from 'prosemirror-model';
 import {
   NodeSelection,
@@ -56,9 +59,59 @@ export function caretAfterDivider(old: EditorState, state: EditorState): Transac
   return tr.setSelection(TextSelection.create(tr.doc, after + 2));
 }
 
+/** Block content types where `---` stays text: code keeps every character typed. */
+const LITERAL = new Set(['codeBlock']);
+
+/**
+ * The conversion once `---` has just been typed at the start of a line (caret right after it),
+ * or null. An empty line becomes the divider, with the caret on a new line below it; a line with
+ * text after the caret keeps it, with the divider inserted above.
+ */
+export function dividerShortcut(state: EditorState): Transaction | null {
+  const { selection } = state;
+  if (!selection.empty) return null;
+  const $from = selection.$from;
+  const content = $from.parent;
+  if (!content.inlineContent || LITERAL.has(content.type.name)) return null;
+  if ($from.parentOffset !== 3 || content.textBetween(0, 3) !== '---') return null;
+  const containerDepth = $from.depth - 1;
+  if (containerDepth < 1 || $from.node(containerDepth).type.name !== 'blockContainer') return null;
+  const { schema } = state;
+  const tr = state.tr;
+  if (content.content.size === 3) {
+    // Nothing else on the line: it becomes the divider, and typing goes on below.
+    tr.replaceWith($from.before(), $from.after(), schema.nodes.divider!.create());
+    const after = tr.mapping.map($from.after(containerDepth));
+    tr.insert(after, schema.nodes.blockContainer!.create(null, schema.nodes.paragraph!.create()));
+    return tr.setSelection(TextSelection.create(tr.doc, after + 2));
+  }
+  // Text after the caret: the divider goes above, and the caret stays at the start of the text.
+  tr.delete($from.pos - 3, $from.pos);
+  tr.insert(
+    $from.before(containerDepth),
+    schema.nodes.blockContainer!.create(null, schema.nodes.divider!.create()),
+  );
+  return tr;
+}
+
 export const dividerCaretExtension = createExtension({
   key: 'mynoteDividerCaret',
   prosemirrorPlugins: [
+    new Plugin({
+      key: new PluginKey('mynoteDividerShortcut'),
+      props: {
+        handleTextInput: (view, from, to, text) => {
+          if (text !== '-' || from !== to) return false;
+          const typed = view.state.tr.insertText(text, from, to);
+          const tr = dividerShortcut(view.state.apply(typed));
+          if (!tr) return false;
+          // The dash first, then the divider as its own undo step: Ctrl+Z gives back `---`.
+          view.dispatch(typed);
+          view.dispatch(closeHistory(dividerShortcut(view.state)!).scrollIntoView());
+          return true;
+        },
+      },
+    }),
     new Plugin({
       key: new PluginKey('mynoteDividerCaret'),
       appendTransaction: (transactions, old, state) => {

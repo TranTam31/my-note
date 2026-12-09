@@ -12,6 +12,7 @@ import { launchApp, type LaunchedApp } from './helpers/app';
 import {
   endUndoStep,
   focusEnd,
+  pasteFormats,
   shownBlocks,
   waitForSaved,
   waitForWorkspace,
@@ -84,18 +85,6 @@ async function blockMenu(page: Page, id: string): Promise<void> {
   const outer = page.locator(`.bn-block-outer[data-id="${id}"]`).first();
   await outer.hover({ position: { x: 40, y: 8 } });
   await page.locator('.bn-side-menu [draggable="true"]').click();
-}
-
-/** A paste event carrying these formats, as Notion or a spreadsheet would put them on the clipboard. */
-async function pasteFormats(page: Page, formats: Record<string, string>): Promise<void> {
-  await page.evaluate((data) => {
-    const transfer = new DataTransfer();
-    for (const [type, value] of Object.entries(data)) transfer.setData(type, value);
-    const target = document.activeElement ?? document.body;
-    target.dispatchEvent(
-      new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }),
-    );
-  }, formats);
 }
 
 const notionFixture = (name: string) =>

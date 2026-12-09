@@ -53,3 +53,15 @@ export async function focusEnd(page: Page): Promise<void> {
 export function endUndoStep(page: Page): Promise<void> {
   return page.waitForTimeout(600);
 }
+
+/** A paste event carrying these formats, as Notion or a spreadsheet would put them on the clipboard. */
+export async function pasteFormats(page: Page, formats: Record<string, string>): Promise<void> {
+  await page.evaluate((data) => {
+    const transfer = new DataTransfer();
+    for (const [type, value] of Object.entries(data)) transfer.setData(type, value);
+    const target = document.activeElement ?? document.body;
+    target.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }),
+    );
+  }, formats);
+}

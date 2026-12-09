@@ -51,21 +51,22 @@ test('dividers, code blocks and quotes are typed with Markdown shortcuts and kep
   await page.keyboard.type(' vẫn ở đây');
   await endUndoStep(page);
 
-  // ``` and a space make a code block; Tab inside it indents the line.
+  // ``` makes a code block at once, as in Notion; Tab inside it indents the line.
   await page.keyboard.press('Enter');
-  await page.keyboard.type('``` ');
+  await page.keyboard.type('```');
   await page.keyboard.type('if (a) {');
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
   await page.keyboard.type('chạy();');
   await endUndoStep(page);
-  // Leaving a code block takes three Enters at its end in BlockNote; a click below is simpler.
+  // ArrowDown at the end of the last block leaves the code block for a new line.
   await page.keyboard.press('ArrowDown');
 
   expect((await blocks(page)).slice(before.length)).toEqual([
     'divider',
     'paragraph Dưới đường kẻ vẫn ở đây',
     'codeBlock if (a) {\n  chạy();',
+    'paragraph',
   ]);
   await waitForSaved(page);
 
@@ -75,9 +76,41 @@ test('dividers, code blocks and quotes are typed with Markdown shortcuts and kep
     'divider',
     'paragraph Dưới đường kẻ vẫn ở đây',
     'codeBlock if (a) {\n  chạy();',
+    'paragraph',
   ]);
   await expect(page.locator('.bn-editor hr')).toHaveCount(1);
   await expect(page.locator('.bn-editor pre code')).toHaveCount(1);
+});
+
+test('`---` at the start of a line with text puts the divider above and keeps the text', async () => {
+  launched = await launchApp();
+  const { page } = launched;
+  await waitForWorkspace(page);
+  await focusEnd(page);
+  const before = await blocks(page);
+
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Dòng có sẵn');
+  await endUndoStep(page);
+  await page.keyboard.press('Home');
+  await page.keyboard.type('---');
+  // The caret stays at the start of the line's text.
+  await page.keyboard.type('Đầu ');
+  await endUndoStep(page);
+  expect((await blocks(page)).slice(before.length)).toEqual([
+    'divider',
+    'paragraph Đầu Dòng có sẵn',
+  ]);
+
+  // Undo takes back the words, then the divider, giving back what was typed.
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  expect((await blocks(page)).slice(before.length)).toEqual(['paragraph ---Dòng có sẵn']);
+  await page.keyboard.press('Control+y');
+  await waitForSaved(page);
+  await page.reload();
+  await waitForWorkspace(page);
+  expect((await blocks(page)).slice(before.length)).toEqual(['divider', 'paragraph Dòng có sẵn']);
 });
 
 test('a quote is typed with `> `, holds blocks under it, and one undo removes a divider', async () => {
@@ -151,11 +184,19 @@ test('a code block opens Notion language names, saves a new language and copies 
     const view = mainView(page);
     const select = view.locator('[data-content-type="codeBlock"] select');
     await expect(select).toHaveValue('typescript');
-    await select.selectOption('python');
+    // The language at the top left opens a list; a few letters find the language.
+    await view.locator('[data-content-type="codeBlock"] pre').hover();
+    await expect(page.getByTestId('code-language')).toHaveText('TypeScript');
+    await page.getByTestId('code-language').click();
+    await page.getByTestId('code-language-search').fill('pyt');
+    await expect(page.getByTestId('code-language-option').first()).toHaveText('Python');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('code-language-picker')).toHaveCount(0);
+    await expect(select).toHaveValue('python');
     await waitForSaved(page);
 
     await view.locator('[data-content-type="codeBlock"] pre').hover();
-    await page.getByTestId('code-copy').getByRole('button', { name: 'Copy' }).click();
+    await page.getByTestId('code-actions').getByRole('button', { name: 'Copy' }).click();
     await expect(page.getByText('Code copied.')).toBeVisible();
     await view.locator('[data-content-type="paragraph"] .bn-inline-content').last().click();
     await page.keyboard.press('Control+v');
@@ -169,6 +210,53 @@ test('a code block opens Notion language names, saves a new language and copies 
     await expect(mainView(page).locator('[data-content-type="codeBlock"] select')).toHaveValue(
       'python',
     );
+  } finally {
+    await launched.close();
+    launched = null;
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test('code in Notion languages beyond the first list, or in unknown ones, opens and is coloured', async () => {
+  let pageId = '';
+  const code = (sortKey: string, language: string, text: string) => ({
+    op: 'upsert' as const,
+    id: randomUUID(),
+    type: 'codeBlock',
+    parentId: pageId,
+    sortKey,
+    props: { language },
+    content: [{ type: 'text' as const, text, styles: {} }],
+  });
+  const profile = preparedProfile((ws) => {
+    pageId = addPage(ws, ws.rootId, 'Ngôn ngữ');
+    applyChanges(ws.db, {
+      batchId: randomUUID(),
+      rootId: pageId,
+      changes: [
+        code('a0', 'powershell', 'Get-ChildItem -Recurse | Sort-Object Length'),
+        code('a1', 'nasm', 'mov eax, 1'),
+        code('a2', 'Agda', 'data Nat : Set where'),
+      ],
+    });
+  });
+  launched = await launchApp({ userDataDir: profile });
+  const { page } = launched;
+  try {
+    await waitForWorkspace(page);
+    await page.getByTestId('sidebar-link').filter({ hasText: 'Ngôn ngữ' }).click();
+    await expectMainPage(page, 'Ngôn ngữ');
+    const view = mainView(page);
+    await expect(page.getByTestId('editor-failed')).toHaveCount(0);
+    const selects = view.locator('[data-content-type="codeBlock"] select');
+    await expect(selects).toHaveCount(3);
+    await expect(selects.nth(0)).toHaveValue('powershell');
+    await expect(selects.nth(1)).toHaveValue('asm');
+    await expect(selects.nth(2)).toHaveValue('text');
+    // The PowerShell grammar loads on demand and colours the code.
+    await expect(
+      view.locator('[data-content-type="codeBlock"]').first().locator('code span[style]').first(),
+    ).toBeVisible();
   } finally {
     await launched.close();
     launched = null;

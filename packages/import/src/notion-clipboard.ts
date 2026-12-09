@@ -374,11 +374,13 @@ function convertBlock(id: string, ctx: Context, depth: number): FragmentBlock[] 
     const language = richTextPlain(Array.isArray(properties.language) ? properties.language : [])
       .trim()
       .slice(0, 100);
+    // "Wrap code" is a format flag on the record; on unless it says false.
+    const noWrap = isObject(record.format) && record.format.code_wrap === false;
     return [
       {
         id,
         type: 'codeBlock',
-        props: language ? { language } : {},
+        props: { ...(language ? { language } : {}), ...(noWrap ? { wrap: false } : {}) },
         content: codeContent(plainTitle(record).slice(0, 1_000_000)),
         children: [],
       },

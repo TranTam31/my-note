@@ -34,6 +34,7 @@ import {
   type InsertContext,
   type PageMode,
 } from './fragment-insert';
+import { codeBlockHtml, normalizeCodeHtml, normalizeFenceLanguages } from './code-html';
 import { insertMediaBlocks } from './media-insert';
 import {
   isGrid,
@@ -221,6 +222,14 @@ export function handlePaste(event: ClipboardEvent, target: PasteTarget): boolean
     return true;
   }
 
+  // Inside a code block, a paste is text as it came (Notion does the same).
+  const raw = formats['text/plain'];
+  if (raw !== undefined && !target.tableCell && caretInCode(target)) {
+    const text = raw.replace(/\r\n?/g, '\n');
+    target.editor.transact((tr) => tr.insertText(text));
+    return true;
+  }
+
   if (target.tableCell) {
     const fromHtml = formats['text/html'] ? parseHtmlTable(formats['text/html']) : null;
     const grid =
@@ -283,6 +292,32 @@ export function handlePaste(event: ClipboardEvent, target: PasteTarget): boolean
     return false;
   }
 
+  if (!target.tableCell) {
+    // VS Code names the language; BlockNote's own handling does not escape the code.
+    const vscode = vscodeLanguage(formats['vscode-editor-data']);
+    // From a Markdown file, the text is Markdown to read, fences included.
+    if (vscode === 'markdown' && raw) {
+      target.editor.pasteMarkdown(normalizeFenceLanguages(raw) ?? raw);
+      return true;
+    }
+    if (vscode !== null && raw) {
+      target.editor.pasteHTML(codeBlockHtml(raw, vscode));
+      return true;
+    }
+    // Code from web pages, chat apps and Markdown previews: one code block each, language kept.
+    const codeHtml = normalizeCodeHtml(formats['text/html'] ?? '');
+    if (codeHtml !== null) {
+      target.editor.pasteHTML(codeHtml);
+      return true;
+    }
+    // Markdown text with fences: languages the editor knows, or BlockNote throws while reading.
+    const fenced = formats['text/html'] ? null : normalizeFenceLanguages(raw ?? '');
+    if (fenced !== null) {
+      target.editor.pasteMarkdown(fenced);
+      return true;
+    }
+  }
+
   // Screenshots and files: stored as assets, then inserted as image and file blocks (§10).
   const files = target.tableCell ? [] : filesToStore(event.clipboardData);
   if (files.length > 0) {
@@ -320,6 +355,26 @@ export function handlePaste(event: ClipboardEvent, target: PasteTarget): boolean
     }
   }
   return false;
+}
+
+/** The language VS Code put on the clipboard with copied code, or null. */
+function vscodeLanguage(data: string | undefined): string | null {
+  if (!data) return null;
+  try {
+    const mode = (JSON.parse(data) as { mode?: unknown }).mode;
+    return typeof mode === 'string' && mode !== '' ? mode : null;
+  } catch {
+    return null;
+  }
+}
+
+function caretInCode(target: PasteTarget): boolean {
+  try {
+    return target.editor.getTextCursorPosition().block.type === 'codeBlock';
+  } catch {
+    // No text caret (block selection): not inside a code block.
+    return false;
+  }
 }
 
 /** Cell range into the table at the caret, growing it as needed (T2–T5, §2.1). */

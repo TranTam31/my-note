@@ -785,12 +785,14 @@ class Converter {
       case 'pre': {
         const code = findFirst(element, (e) => e.tag === 'code');
         const language = (element.attrs['data-notion-code-syntax'] ?? '').trim().slice(0, 100);
+        // "Wrap code" is on unless the <pre> lacks Notion's `code-wrap` class.
+        const noWrap = !classes.includes('code-wrap');
         return [
           this.plainBlock(
             'codeBlock',
             element,
             key,
-            language ? { language } : {},
+            { ...(language ? { language } : {}), ...(noWrap ? { wrap: false } : {}) },
             codeContent(textOf(code ?? element).slice(0, 1_000_000)),
           ),
         ];

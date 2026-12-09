@@ -15,7 +15,6 @@
     "package:dir": "electron-vite build && electron-builder --win --dir --config electron-builder.yml"
   },
   "dependencies": {
-    "@blocknote/code-block": "0.57.0",
     "better-sqlite3-multiple-ciphers": "13.2.0"
   },
   "devDependencies": {
@@ -27,6 +26,10 @@
     "@mynote/import": "workspace:*",
     "@mynote/model": "workspace:*",
     "@mynote/store": "workspace:*",
+    "@shikijs/core": "4.6.1",
+    "@shikijs/engine-javascript": "4.6.1",
+    "@shikijs/langs-precompiled": "4.6.1",
+    "@shikijs/themes": "4.6.1",
     "@tanstack/react-table": "8.21.3",
     "@types/node": "24.19.4",
     "@types/react": "19.3.3",
@@ -35,6 +38,7 @@
     "electron": "45.6.1",
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
+    "prosemirror-history": "1.5.3",
     "prosemirror-model": "1.25.13",
     "prosemirror-state": "1.4.4",
     "react": "19.3.1",
