@@ -969,7 +969,8 @@ A ZIP with `manifest.json` (format, version, counts, SHA-256 of every file), `bl
 - **Unit**: codecs round-trip for every block type; ordering keys; dirty-set → batch builder; registry validation; Notion clipboard parser on sanitized fixtures; view query semantics.
 - **Integration** (temp workspace): apply-changes idempotency, validation failures, cycles, soft delete/undo/restore, trash and purge, links and backlinks, search rules with Vietnamese examples, migrations from every earlier schema version, backup/restore, archive round trip, import fixtures, crash safety (kill the worker after an acknowledgement; the write survives).
 - **E2E** (Playwright driving the built Electron app with a temporary profile): one spec per area (editing, selection, pages, tables, databases, media, search, import/backup). Test windows open off-screen, transparent and outside the taskbar so runs do not disturb the desktop; native dialogs are mocked.
-- **Manual Windows checklist**: real clipboard from Notion, Excel and Word; Telex/VNI; mouse drag and drop; deep links from outside the app; the packaged installer.
+- **Manual Windows checklist** ([RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md)): real clipboard from Notion, Excel and Word; Telex/VNI; mouse drag and drop; deep links from outside the app; the packaged installer; real sleep and screen lock; a visible-window pass in both themes; the real web.
+- **License notices**: the build lists the npm packages each bundle actually contains and writes `THIRD-PARTY-NOTICES.txt` (name, version, license and its text) with the native SQLite driver; the installer puts it next to Electron's and Chromium's notices.
 - Automated paste events are synthetic (`isTrusted: false`) and never count as evidence for native clipboard behavior.
 
 ### 12.2 Performance budgets (measured on the user's machine, recorded with hardware)
@@ -985,6 +986,8 @@ A ZIP with `manifest.json` (format, version, counts, SHA-256 of every file), `bl
 | Cold start to editable page | ≤ 2 s |
 
 Synthetic fixtures: 100 pages / 10,000 blocks, one 10,000-block page, one 1,000-record database.
+
+As measured (P10.2): the store rows by `pnpm bench`, the in-app rows by `pnpm bench:e2e`, both on the same laptop (PLAN.md P10 Evidence). Test windows are off-screen, where Windows gives no steady vsync, so the in-app measurements run without vsync; a visible window can be up to one frame (17 ms) slower, which the manual checklist covers. Opening a 2,000-block page misses its first-paint budget: loading and converting take about 100 ms, and BlockNote then renders every block before the first frame. Meeting it needs the progressive or virtualized rendering of §3.7, an open decision (§15).
 
 ---
 
@@ -1089,6 +1092,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 8. Whether semantic search is needed on top of keyword search, and which embedding model handles Vietnamese well (14.4).
 9. Trust model for user-defined blocks: which levels of 14.5 to offer, and how permissions are granted and revoked.
 10. License for MyNote itself (for example MIT, Apache-2.0 or MPL-2.0), decided before the repository is made public, together with how outside contributions are accepted.
+11. Long pages: render only the blocks near the view (virtualized or progressive rendering) so a 2,000-block page paints within 300 ms (§12.2), or relax that budget. BlockNote renders every block before the first frame; any approach must keep block IDs, block selection, undo and revealing a block from search or a link working (§3.7).
 
 ---
 
@@ -1145,6 +1149,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-12-08: Backup and restore as built: `VACUUM INTO` folder with `backup.json`, restore checks, a new workspace ID for a copy whose ID is already known here, and the workspace menu with recent workspaces (§11.3, §11.4).
 - 2026-12-08: Native archive: export everything, open as a new workspace after checking the whole archive, switch to it (worker restart, `settings.json`) (§11.3).
 - 2026-12-08: Markdown (files, ZIP, folder) and CSV imports; folders read without leaving them (real paths checked); CSV column dialog with date order and decimal separator (§11.2).
+- 2026-12-09: Release validation (P10): the manual Windows checklist, license notices generated from the bundles, in-app budgets measured (cold start, 2,000-block page, memory) without vsync in test windows; the 2,000-block first paint is over budget and depends on virtualized rendering (§12.1, §12.2).
 - 2026-12-09: Password lock as built: scrypt-wrapped data key in `mynote.keys.json`, HKDF-derived keys, encrypted and keyed-name asset files, crash-safe turn on and off, the password screen and Settings dialog, locking on idle (default 15 minutes, computer idle time), sleep and screen lock, sealed recovery files, encrypted backups; archives stay unencrypted, with a warning (§4.3, §11.3, §11.4).
 
 ---
