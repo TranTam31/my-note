@@ -13,3 +13,4 @@ export * from './markdown';
 export * from './csv';
 export * from './zip-writer';
 export * from './archive';
+export * from './notion-repair';

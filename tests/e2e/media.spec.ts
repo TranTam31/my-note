@@ -212,8 +212,10 @@ test('/image, /file, Save a copy… and Show in folder', async () => {
   await expect(image).toHaveCount(1);
   await expectLoaded(image.locator('img'));
 
-  // Captions are edited outside the editor and saved like any change.
-  await image.getByTestId('image-caption').click();
+  // Captions are added from the hover button and saved like any change (images.spec.ts).
+  // A 1×1 picture: the resize bar covers it, so the hover goes through.
+  await image.locator('img').hover({ force: true });
+  await image.getByTestId('image-add-caption').click();
   await page.getByTestId('caption-input').fill('Biểu đồ quý 3');
   await page.keyboard.press('Enter');
   await expect(image.getByTestId('image-caption')).toHaveText('Biểu đồ quý 3');

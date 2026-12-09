@@ -14,6 +14,7 @@ import {
   COLORS,
   databasePropsSchema,
   DEFAULT_CALLOUT_ICON,
+  imageWidth,
   MAX_EQUATION_LENGTH,
   isCalendarDate,
   parseWebUrl,
@@ -1056,6 +1057,9 @@ class Converter {
           name: posix.basename(entry!).slice(0, 1_000),
         };
         if (caption) props.caption = caption;
+        // Notion writes the width the image was resized to (or shown at) on the <img>.
+        const width = imageWidth(Number(/width:\s*([\d.]+)px/.exec(img?.attrs.style ?? '')?.[1]));
+        if (width !== undefined) props.width = width;
         return [block('image', props)];
       }
       this.report.add(

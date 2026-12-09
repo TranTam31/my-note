@@ -1,12 +1,21 @@
 // Import (ARCHITECTURE.md §11.2): a Notion export, Markdown files and folders, and CSV files chosen
 // in the file dialog arrive as pages at the end of the sidebar, open, and report what they changed.
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storeAssetBytes, writeImport } from '@mynote/store';
 import { expect, test } from '@playwright/test';
+import { buildZip } from '../helpers/zip-writer';
 import { launchApp, mockDialogs, type LaunchedApp } from './helpers/app';
 import { waitForWorkspace } from './helpers/editor';
-import { expectMainPage, mainView, sidebarRow, sidebarTitles } from './helpers/pages';
+import {
+  expectMainPage,
+  mainView,
+  preparedProfile,
+  sidebarRow,
+  sidebarTitles,
+} from './helpers/pages';
 
 const FIXTURE = join(import.meta.dirname, '../fixtures/notion-export/test-page.zip');
 const ROOT_TITLE = 'MyNote — bộ mẫu import Notion';
@@ -217,4 +226,110 @@ test('cancelling the CSV dialog imports nothing', async () => {
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('csv-import')).toHaveCount(0);
   expect(await sidebarTitles(page)).toEqual(before);
+});
+
+const NOTION = (n: number) => `4306b585-70bb-8000-8000-${String(n).padStart(12, '0')}`;
+/** A 1×1 PNG the browser can decode. */
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64',
+);
+
+test('Repair from a Notion export gives back equations stored as code and image widths', async () => {
+  // A page imported by an earlier version: equations as inline code, the image without a width.
+  const profile = preparedProfile((ws) => {
+    const asset = storeAssetBytes(ws, { bytes: new Uint8Array(PNG), source: 'import' }).id;
+    const ids = { page: randomUUID(), list: randomUUID(), image: randomUUID() };
+    writeImport(ws.db, {
+      runId: randomUUID(),
+      source: 'notion-html',
+      name: 'Export.zip',
+      parentId: ws.rootId,
+      roots: [
+        {
+          id: ids.page,
+          type: 'page',
+          props: { title: 'Vectơ' },
+          content: null,
+          children: [
+            {
+              id: ids.list,
+              type: 'bulletListItem',
+              props: {},
+              content: [
+                { type: 'text', text: '\\|\\mathbf{u}\\|', styles: { code: true } },
+                { type: 'text', text: ': Length of vector ', styles: {} },
+                { type: 'text', text: '\\mathbf{u}', styles: { code: true } },
+              ],
+              children: [],
+            },
+            {
+              id: ids.image,
+              type: 'image',
+              props: { assetId: asset, name: 'a.png' },
+              content: null,
+              children: [],
+            },
+          ],
+        },
+      ],
+      origins: [
+        { sourceSystem: 'notion', sourceId: NOTION(1), localId: ids.page },
+        { sourceSystem: 'notion', sourceId: NOTION(2), localId: ids.list },
+        { sourceSystem: 'notion', sourceId: NOTION(3), localId: ids.image },
+      ],
+      report: {},
+    });
+  });
+  folders.push(profile);
+  const exportZip = join(
+    scratchFolder({
+      'Export.zip': buildZip([
+        {
+          name: `Vectơ ${NOTION(1).replace(/-/g, '')}.html`,
+          data:
+            `<html><body><article id="${NOTION(1)}" class="page"><div class="page-body">` +
+            `<ul id="${NOTION(2)}" class="bulleted-list"><li>` +
+            `<span data-notion-inline-equation="\\|\\mathbf{u}\\|">u</span>: Length of vector ` +
+            `<span data-notion-inline-equation="\\mathbf{u}">u</span></li></ul>` +
+            `<figure id="${NOTION(3)}" class="image"><a href="a.png"><img style="width:320px" src="a.png"/></a></figure>` +
+            `</div></article></body></html>`,
+        },
+      ]),
+    }),
+    'Export.zip',
+  );
+
+  launched = await launchApp({ userDataDir: profile });
+  const { app, page } = launched;
+  await waitForWorkspace(page);
+  await sidebarRow(page, 'Vectơ').click();
+  await expectMainPage(page, 'Vectơ');
+  const view = mainView(page);
+  await expect(view.locator('.bn-inline-content code:not(pre code)')).toHaveCount(2);
+  await expect(view.getByTestId('equation-inline')).toHaveCount(0);
+
+  // The open page is patched in place.
+  await mockDialogs(app, { open: [exportZip] });
+  await chooseImport(page, 'Repair from a Notion export');
+  await expect(page.getByTestId('notice').filter({ hasText: 'Repaired' })).toContainText(
+    'Repaired 2 inline equations and 1 image width.',
+  );
+  await expect(view.getByTestId('equation-inline').locator('.katex')).toHaveCount(2);
+  await expect(view.locator('.bn-inline-content code:not(pre code)')).toHaveCount(0);
+  const imageWidth = () =>
+    view
+      .getByTestId('image-block')
+      .locator('img')
+      .evaluate((img) => Math.round(img.getBoundingClientRect().width));
+  await expect.poll(imageWidth).toBe(320);
+
+  // Kept after a reload; a second repair finds nothing to do.
+  await page.reload();
+  await waitForWorkspace(page);
+  await expect(view.getByTestId('equation-inline').locator('.katex')).toHaveCount(2);
+  await expect.poll(imageWidth).toBe(320);
+  await mockDialogs(app, { open: [exportZip] });
+  await chooseImport(page, 'Repair from a Notion export');
+  await expect(page.getByTestId('notice').filter({ hasText: 'Nothing to repair' })).toBeVisible();
 });

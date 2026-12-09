@@ -19,6 +19,7 @@ import {
   planNotionImport,
   previewCsv,
   readCsv,
+  readNotionExportFacts,
   zipExportSource,
   ZipError,
   type ImportPlan,
@@ -67,6 +68,7 @@ import {
   purgeBlocks,
   purgeExpired,
   queryDatabase,
+  repairFromNotionExport,
   resolveTargets,
   searchBlocks,
   restoreBlock,
@@ -89,6 +91,7 @@ import type {
   BridgeError,
   BridgeResult,
   ImportResult,
+  NotionRepairResult,
   Operations,
   WorkerMessage,
   WorkerOperationName,
@@ -231,6 +234,35 @@ async function importNotionExport(
       );
     }
     return writePlan(ws, runId, 'notion-html', input.name, plan);
+  } finally {
+    await source.close();
+  }
+}
+
+/**
+ * Repair from a Notion export (PLAN.md P11.10): the export an earlier import read, read again for
+ * the inline equations it stored as code and the image widths it dropped; one transaction.
+ */
+async function repairNotionExport(
+  ws: Workspace,
+  input: { path: string },
+): Promise<NotionRepairResult> {
+  let source;
+  try {
+    source = await openFileSource(input.path);
+  } catch (error) {
+    throw new StoreError('not-found', 'The file could not be read.', { cause: error });
+  }
+  try {
+    const facts = await readNotionExportFacts(zipExportSource(await openZip(source)));
+    if (facts.pages === 0) {
+      throw new ImportFileError(
+        'no-pages',
+        'The file has no Notion pages. Choose the ZIP that Notion’s Export (HTML) makes.',
+      );
+    }
+    const repaired = repairFromNotionExport(ws.db, facts.blocks);
+    return { pages: facts.pages, skipped: facts.skipped, ...repaired };
   } finally {
     await source.close();
   }
@@ -451,6 +483,7 @@ type FreeLockOp = 'lock.status' | 'lock.unlock' | 'lock.lock' | 'lock.newRecover
 const internalHandlers: { [K in Exclude<InternalOperationName, FreeLockOp>]: InternalHandler<K> } =
   {
     'import.notionExport': (ws, input) => importNotionExport(ws, input),
+    'import.notionRepairExport': (ws, input) => repairNotionExport(ws, input),
     'import.markdownFiles': (ws, input) => importMarkdown(ws, input),
     'import.csvPreview': (_ws, input) => csvPreview(input),
     'import.csvFile': (ws, input) => importCsvFile(ws, input),

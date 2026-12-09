@@ -4,7 +4,13 @@
 import { randomUUID } from 'node:crypto';
 import { basename, extname } from 'node:path';
 import { dialog, type BrowserWindow } from 'electron';
-import type { BridgeResult, CsvChoices, CsvChosen, ImportResult } from '../shared/bridge';
+import type {
+  BridgeResult,
+  CsvChoices,
+  CsvChosen,
+  ImportResult,
+  NotionRepairResult,
+} from '../shared/bridge';
 import type { WorkerHost } from './worker-host';
 
 async function showOpen(
@@ -40,6 +46,26 @@ export async function chooseNotionExport(
     { path, name: basename(path) },
     IMPORT_TIMEOUT_MS,
   );
+}
+
+/**
+ * Import → Repair from a Notion export: the same ZIP an earlier import read, chosen in the system
+ * dialog; null when cancelled (PLAN.md P11.10).
+ */
+export async function chooseNotionRepair(
+  worker: WorkerHost,
+  window: BrowserWindow | null,
+): Promise<BridgeResult<NotionRepairResult | null>> {
+  const [path] = await showOpen(window, {
+    title: 'Repair from a Notion export',
+    properties: ['openFile'],
+    filters: [
+      { name: 'Notion export (ZIP)', extensions: ['zip'] },
+      { name: 'All files', extensions: ['*'] },
+    ],
+  });
+  if (!path) return { ok: true, value: null };
+  return worker.requestInternal('import.notionRepairExport', { path }, IMPORT_TIMEOUT_MS);
 }
 
 /** Import → Markdown: `.md` files or one ZIP of them, or a folder; null when cancelled. */

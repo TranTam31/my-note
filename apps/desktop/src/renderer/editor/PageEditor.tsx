@@ -72,6 +72,7 @@ import { insertColumns, unwrapColumnsAround } from './columns';
 import { codeBlockInputExtension } from './code-block-input';
 import { codeHighlighter } from './code-highlighting';
 import { dividerCaretExtension } from './divider-caret';
+import { islandEventsExtension } from './island-events';
 import {
   equationInputExtension,
   inlineEquationFromSelection,
@@ -85,7 +86,7 @@ import {
   useMigrationPaste,
   type PasteTarget,
 } from './clipboard/paste';
-import { alreadyPlaced, planPatch } from './saving/patches';
+import { alreadyPlaced, planPatch, showsOtherData } from './saving/patches';
 import { SaveQueue } from './saving/save-queue';
 import { removeStatus, reportRetry, reportStatus } from './saving/save-status';
 import { BlockDrag } from './selection/block-drag';
@@ -245,10 +246,11 @@ export function PageEditor({
       schema,
       initialContent,
       extensions: [
+        islandEventsExtension,
         pageContainmentExtension,
         dividerCaretExtension,
         codeBlockInputExtension,
-        equationInputExtension,
+        equationInputExtension(),
         codeHighlighter,
       ],
       tables: { headers: true, cellBackgroundColor: true, cellTextColor: true },
@@ -405,6 +407,14 @@ export function PageEditor({
               continue;
             }
             const present = editor.getBlock(op.row.id) as unknown as EditorBlock | undefined;
+            // A block changed in place (a repair) shows its stored props and content.
+            if (present && !op.replace && showsOtherData(blockTypes, present, op.row)) {
+              const fresh = rowToEditorBlock(blockTypes, { row: op.row, children: [] });
+              editor.updateBlock(op.row.id, {
+                props: fresh.props,
+                ...(fresh.content === undefined ? {} : { content: fresh.content }),
+              } as never);
+            }
             if (present && !op.replace && alreadyPlaced(view(), pageId, op.row.id, op)) {
               tracker.adopt(op.row);
               continue;
@@ -414,7 +424,10 @@ export function PageEditor({
               tracker.forget(subtreeIds(present).filter((id) => id !== op.row.id));
               editor.replaceBlocks([op.row.id], [entry!.block as never]);
             } else {
-              const block = present ?? entry!.block;
+              // Read again: a refreshed block carries its new data with it.
+              const block = present
+                ? (editor.getBlock(op.row.id) as unknown as EditorBlock)
+                : entry!.block;
               if (present) editor.removeBlocks([op.row.id]);
               insertAt(editor, pageId, block, op.anchor);
               for (const row of entry?.rows ?? []) tracker.adopt(row);

@@ -1,13 +1,22 @@
 // Editor halves of the image, file, bookmark and embed blocks (ARCHITECTURE.md §7.4, §10). They show
 // stored data only: images and thumbnails come from the asset protocol, never from the web.
-import { assetUrl, formatBytes, type LinkPreview } from '@mynote/model';
+import {
+  assetUrl,
+  formatBytes,
+  IMAGE_MIN_WIDTH,
+  imageWidth,
+  type LinkPreview,
+} from '@mynote/model';
 import { createReactBlockSpec } from '@blocknote/react';
-import { useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
 import { request } from '../../services/bridge';
 import { notify } from '../../services/notices';
-import { anchorBelow, Popover, type Anchor } from '../../ui/popover/Popover';
-import { TextInput } from '../database/ValueEditor';
 import { useAssetInfo } from './assets';
 import styles from './media.module.css';
 import { Icon } from '../../ui/icon/Icon';
@@ -52,31 +61,108 @@ interface Updater {
   updateBlock(id: string, update: unknown): unknown;
 }
 
-function CaptionEditor({
+/**
+ * The caption line under an image, edited in place (PLAN.md P11.9). While editing it is an input
+ * island: the editor leaves its keys, presses and clipboard alone (`editor/island-events.ts`).
+ * Enter or a click elsewhere keeps the text, Escape gives back what was there.
+ */
+function CaptionLine({
   value,
-  at,
-  onCommit,
-  onClose,
+  editing,
+  onEdit,
+  onDone,
 }: {
   value: string;
-  at: Anchor;
-  onCommit(text: string): void;
-  onClose(): void;
+  editing: boolean;
+  onEdit(): void;
+  onDone(text: string | null): void;
 }) {
-  return createPortal(
-    <Popover at={at} onClose={onClose} testId="caption-editor" width={360}>
-      <TextInput
-        value={value}
-        autoFocus
-        placeholder="Write a caption"
-        testId="caption-input"
-        onCommit={(text) => {
-          onCommit(text.trim());
-          onClose();
+  const [draft, setDraft] = useState(value);
+  const cancelled = useRef(false);
+  const input = useRef<HTMLInputElement>(null);
+  // Focused when the line opens for editing (it is mounted afresh then), with its text selected.
+  useEffect(() => {
+    input.current?.focus();
+    input.current?.select();
+  }, []);
+  if (!editing) {
+    return (
+      <figcaption
+        className={styles.caption}
+        data-testid="image-caption"
+        onMouseDown={keepSelection}
+        onClick={onEdit}
+      >
+        {value}
+      </figcaption>
+    );
+  }
+  return (
+    <figcaption className={styles.caption} data-mynote-island="" data-testid="image-caption">
+      <input
+        className={styles.captionInput}
+        data-testid="caption-input"
+        aria-label="Caption"
+        placeholder="Write a caption…"
+        value={draft}
+        ref={input}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => onDone(cancelled.current ? null : draft.trim())}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            event.currentTarget.blur();
+          } else if (event.key === 'Escape') {
+            event.preventDefault();
+            cancelled.current = true;
+            event.currentTarget.blur();
+          }
         }}
       />
-    </Popover>,
-    document.body,
+    </figcaption>
+  );
+}
+
+/**
+ * The bar on an image's right edge that resizes it (PLAN.md P11.9). The width follows the mouse
+ * while dragging (drawn straight on the frame) and is stored once, on release: one undo step.
+ */
+function ResizeBar({ onResize }: { onResize(width: number): void }) {
+  return (
+    <div
+      className={styles.resizeBar}
+      data-mynote-island=""
+      data-no-box-select=""
+      data-testid="image-resize"
+      aria-hidden="true"
+      onMouseDown={(event) => {
+        // The bar sits in the image's frame, which sits in the column it may fill.
+        const box = event.currentTarget.parentElement;
+        const column = box?.parentElement;
+        if (event.button !== 0 || !box || !column) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const startX = event.clientX;
+        const startWidth = box.getBoundingClientRect().width;
+        const maxWidth = column.getBoundingClientRect().width;
+        let width = startWidth;
+        box.dataset.resizing = '';
+        const move = (e: MouseEvent) => {
+          e.preventDefault();
+          width = Math.min(maxWidth, Math.max(IMAGE_MIN_WIDTH, startWidth + e.clientX - startX));
+          box.style.width = `${width}px`;
+        };
+        const up = () => {
+          window.removeEventListener('mousemove', move, true);
+          window.removeEventListener('mouseup', up, true);
+          delete box.dataset.resizing;
+          if (Math.round(width) === Math.round(startWidth)) box.style.width = '';
+          else onResize(Math.round(width));
+        };
+        window.addEventListener('mousemove', move, true);
+        window.addEventListener('mouseup', up, true);
+      }}
+    />
   );
 }
 
@@ -84,12 +170,14 @@ function ImageView({
   block,
   editor,
 }: {
-  block: UpdatableBlock & { props: { assetId: string; name: string; caption: string } };
+  block: UpdatableBlock & {
+    props: { assetId: string; name: string; caption: string; width: number };
+  };
   editor: Updater;
 }) {
-  const { assetId, name, caption } = block.props;
+  const { assetId, name, caption, width } = block.props;
   const [failed, setFailed] = useState(false);
-  const [editing, setEditing] = useState<Anchor | null>(null);
+  const [editing, setEditing] = useState(false);
   return (
     <figure
       className={styles.image}
@@ -102,28 +190,51 @@ function ImageView({
           The image {name ? `“${name}” ` : ''}is missing from the workspace folder.
         </div>
       ) : (
-        <img
-          src={assetUrl(assetId)}
-          alt={caption || name}
-          draggable={false}
-          onError={() => setFailed(true)}
-        />
+        <div
+          className={styles.imageFrame}
+          data-sized={width > 0 ? '' : undefined}
+          style={width > 0 ? { width } : undefined}
+        >
+          <img
+            src={assetUrl(assetId)}
+            alt={caption || name}
+            draggable={false}
+            onError={() => setFailed(true)}
+          />
+          {!caption && !editing && (
+            <div className={styles.imageTools}>
+              <button
+                type="button"
+                className={styles.imageTool}
+                data-testid="image-add-caption"
+                title="Add a caption"
+                onMouseDown={keepSelection}
+                onClick={() => setEditing(true)}
+              >
+                <Icon name="text" size={14} />
+                Caption
+              </button>
+            </div>
+          )}
+          <ResizeBar
+            onResize={(next) =>
+              editor.updateBlock(block.id, { props: { width: imageWidth(next) ?? 0 } })
+            }
+          />
+        </div>
       )}
-      <figcaption
-        className={caption ? styles.caption : styles.captionEmpty}
-        data-testid="image-caption"
-        onMouseDown={keepSelection}
-        onClick={(event) => setEditing(anchorBelow(event.currentTarget))}
-      >
-        {caption || 'Add a caption'}
-      </figcaption>
-      {editing && (
-        <CaptionEditor
+      {(caption !== '' || editing) && (
+        <CaptionLine
+          // A fresh draft each time the line opens for editing.
+          key={editing ? 'editing' : 'shown'}
           value={caption}
-          at={editing}
-          onClose={() => setEditing(null)}
-          onCommit={(text) => {
-            if (text !== caption) editor.updateBlock(block.id, { props: { caption: text } });
+          editing={editing}
+          onEdit={() => setEditing(true)}
+          onDone={(text) => {
+            setEditing(false);
+            if (text !== null && text !== caption) {
+              editor.updateBlock(block.id, { props: { caption: text } });
+            }
           }}
         />
       )}
@@ -134,7 +245,13 @@ function ImageView({
 export const imageBlockSpec = createReactBlockSpec(
   {
     type: 'image',
-    propSchema: { assetId: { default: '' }, name: { default: '' }, caption: { default: '' } },
+    propSchema: {
+      assetId: { default: '' },
+      name: { default: '' },
+      caption: { default: '' },
+      // Pixels; 0 for "as wide as the column" (the stored block leaves it out then).
+      width: { default: 0 },
+    },
     content: 'none',
   },
   { render: ({ block, editor }) => <ImageView block={block} editor={editor} /> },

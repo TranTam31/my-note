@@ -173,6 +173,7 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'assets.describe': z.object({ ids: z.array(id).max(1_000) }).strict(),
   'assets.choose': z.object({ kind: z.enum(['image', 'file']) }).strict(),
   'import.notion': z.object({}).strict(),
+  'import.notionRepair': z.object({}).strict(),
   'import.markdown': z.object({ from: z.enum(['files', 'folder']) }).strict(),
   'import.csvChoose': z.object({}).strict(),
   'archive.export': z.object({}).strict(),

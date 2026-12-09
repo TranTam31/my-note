@@ -90,6 +90,18 @@ export interface ImportResult {
   change: TreeChange;
 }
 
+/** Import → Repair from a Notion export (PLAN.md P11.10): what the export changed. */
+export interface NotionRepairResult {
+  /** Pages read from the export, and pages left out (too large to read). */
+  pages: number;
+  skipped: number;
+  /** Code runs that became inline equations, images that got their width, blocks changed. */
+  equations: number;
+  images: number;
+  blocks: number;
+  change: TreeChange;
+}
+
 /** Column types offered when a CSV becomes a database (§11.2); `skip` leaves the column out. */
 export const CSV_COLUMN_TYPES = [
   'text',
@@ -364,6 +376,11 @@ export interface Operations {
   };
   /** Import → Notion export: a ZIP chosen in the system dialog, imported; null when cancelled. */
   'import.notion': { payload: Record<string, never>; result: ImportResult | null };
+  /**
+   * Import → Repair from a Notion export: a ZIP chosen in the system dialog, read again to fix
+   * what an earlier import of it lost (inline equations, image widths); null when cancelled.
+   */
+  'import.notionRepair': { payload: Record<string, never>; result: NotionRepairResult | null };
   /** Import → Markdown: files (or a ZIP of them) or a folder chosen in the system dialog. */
   'import.markdown': { payload: { from: 'files' | 'folder' }; result: ImportResult | null };
   /** Import → CSV, step 1: a file chosen in the system dialog and read for its columns. */
@@ -491,6 +508,7 @@ export const OPERATION_NAMES = [
   'assets.describe',
   'assets.choose',
   'import.notion',
+  'import.notionRepair',
   'import.markdown',
   'import.csvChoose',
   'import.csv',
@@ -556,6 +574,7 @@ export const MAIN_OPERATIONS = [
   'dev.saveClipboardSample',
   'assets.choose',
   'import.notion',
+  'import.notionRepair',
   'import.markdown',
   'import.csvChoose',
   'import.csv',
@@ -606,6 +625,8 @@ export interface InternalOperations {
   };
   /** Imports the Notion export at `path` (a ZIP) at the end of the workspace's top level. */
   'import.notionExport': { payload: { path: string; name: string }; result: ImportResult };
+  /** Reads the Notion export at `path` again and repairs the blocks imported from it. */
+  'import.notionRepairExport': { payload: { path: string }; result: NotionRepairResult };
   /** Imports Markdown: a folder, one ZIP, or files from one folder. */
   'import.markdownFiles': {
     payload: { paths: string[]; kind: 'files' | 'folder' | 'zip'; name: string };

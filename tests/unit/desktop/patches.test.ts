@@ -1,6 +1,10 @@
 import { blockTypes, documentViewFromBlocks, type BlockRow, type EditorBlock } from '@mynote/model';
 import { describe, expect, it } from 'vitest';
-import { alreadyPlaced, planPatch } from '../../../apps/desktop/src/renderer/editor/saving/patches';
+import {
+  alreadyPlaced,
+  planPatch,
+  showsOtherData,
+} from '../../../apps/desktop/src/renderer/editor/saving/patches';
 
 const ROOT = 'root';
 const props = { textColor: 'default', backgroundColor: 'default', textAlignment: 'left' };
@@ -107,5 +111,37 @@ describe('store patches for open editors (§8.5)', () => {
       present: true,
       replace: true,
     });
+  });
+});
+
+describe('showsOtherData (P11.10)', () => {
+  const row = (content: unknown): BlockRow => ({
+    id: 'p',
+    type: 'paragraph',
+    parentId: ROOT,
+    sortKey: 'a0',
+    content,
+    props: {},
+  });
+  const shown: EditorBlock = {
+    ...para('p'),
+    content: [{ type: 'text', text: 'x^2', styles: { code: true } }],
+  };
+
+  it('is true when a block changed in place, such as code that became an equation', () => {
+    expect(showsOtherData(blockTypes, shown, row([{ type: 'equation', expression: 'x^2' }]))).toBe(
+      true,
+    );
+  });
+
+  it('is false when the editor already shows what is stored, and for page blocks', () => {
+    expect(
+      showsOtherData(
+        blockTypes,
+        shown,
+        row([{ type: 'text', text: 'x^2', styles: { code: true } }]),
+      ),
+    ).toBe(false);
+    expect(showsOtherData(blockTypes, pageBlock('q'), pageRow('q', ROOT, 'a0'))).toBe(false);
   });
 });

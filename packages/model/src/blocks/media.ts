@@ -42,10 +42,30 @@ export interface AssetBlockProps {
   /** The file name it had when stored (shown on file blocks, offered by Save a copy…). */
   name?: string;
   caption?: string;
+  /**
+   * Images only: the width the image was resized to, in CSS pixels (PLAN.md P11.9). Unset, it is
+   * as wide as its column allows; a column narrower than this shrinks it without changing it.
+   */
+  width?: number;
+}
+
+/** Limits of a resized image's width, in pixels. */
+export const IMAGE_MIN_WIDTH = 40;
+export const IMAGE_MAX_WIDTH = 4_000;
+
+/** A width as stored: whole pixels within the limits, or undefined for none. */
+export function imageWidth(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return undefined;
+  return Math.min(IMAGE_MAX_WIDTH, Math.max(IMAGE_MIN_WIDTH, Math.round(value)));
 }
 
 const assetPropsSchema = z
-  .object({ assetId: idSchema, name: name.optional(), caption: caption.optional() })
+  .object({
+    assetId: idSchema,
+    name: name.optional(),
+    caption: caption.optional(),
+    width: z.number().int().min(IMAGE_MIN_WIDTH).max(IMAGE_MAX_WIDTH).optional(),
+  })
   .strict() as z.ZodType<AssetBlockProps>;
 
 const ASSET_KEYS = ['assetId', 'name', 'caption'] as const;
@@ -57,7 +77,13 @@ function assetBlock(
   return {
     type,
     version: 1,
-    props: assetPropsSchema,
+    props:
+      type === 'image'
+        ? assetPropsSchema
+        : (assetPropsSchema.refine(
+            (props) => props.width === undefined,
+            'Only images have a width.',
+          ) as z.ZodType<AssetBlockProps>),
     content: null,
     contentProps: ['assetId', 'name', 'caption'],
     text: ({ props }) => [props.name, props.caption].filter(Boolean).join(' '),
@@ -67,11 +93,19 @@ function assetBlock(
     loadChildrenWithParent: true,
     editor: {
       editorType: type,
-      encode: (block) => ({
-        props: stringProps(block, ASSET_KEYS) as unknown as AssetBlockProps,
-        content: null,
+      encode: (block) => {
+        const props = stringProps(block, ASSET_KEYS) as unknown as AssetBlockProps;
+        const width = type === 'image' ? imageWidth(block.props.width) : undefined;
+        if (width !== undefined) props.width = width;
+        return { props, content: null };
+      },
+      decode: ({ props }) => ({
+        props: {
+          ...editorProps(props, ASSET_KEYS),
+          ...(type === 'image' ? { width: props.width ?? 0 } : {}),
+        },
+        content: undefined,
       }),
-      decode: ({ props }) => ({ props: editorProps(props, ASSET_KEYS), content: undefined }),
     },
   };
 }

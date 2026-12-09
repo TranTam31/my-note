@@ -4,31 +4,108 @@
   user-select: none;
 }
 
-.image img {
+/* The image and its hover controls (PLAN.md P11.9). Unsized, the frame is as wide as the image
+   shown at its own size (up to the column); resized, as wide as stored, never wider than the
+   column, with the height following. */
+.imageFrame {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.imageFrame img {
   display: block;
   max-width: 100%;
   max-height: 80vh;
   border-radius: 4px;
 }
 
-.caption,
-.captionEmpty {
+.imageFrame[data-sized] img,
+.imageFrame[data-resizing] img {
+  width: 100%;
+  max-height: none;
+}
+
+/* Top right of the image; on an image narrower than the toolbar it starts at the image's left edge
+   and runs on to the right, never over the block's handle on the left. */
+.imageTools {
+  position: absolute;
+  top: 6px;
+  left: max(6px, calc(100% - 92px));
+  display: flex;
+  justify-content: flex-end;
+  width: max-content;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.imageTool {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: rgb(15 15 15 / 72%);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.imageTool:hover {
+  background: rgb(15 15 15 / 88%);
+}
+
+/* A short pill on the right edge, Notion's resize grip; the hit area is wider than it looks. */
+.resizeBar {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  width: 6px;
+  height: min(48px, 40%);
+  border: 1px solid rgb(255 255 255 / 90%);
+  border-radius: 20px;
+  background: rgb(15 15 15 / 60%);
+  cursor: col-resize;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 120ms;
+}
+
+.resizeBar::before {
+  position: absolute;
+  inset: -8px -8px;
+  content: '';
+}
+
+.imageFrame:hover .imageTools,
+.imageFrame:hover .resizeBar,
+.imageFrame[data-resizing] .resizeBar,
+.imageTools:focus-within {
+  opacity: 1;
+}
+
+.caption {
   margin-top: 4px;
+  color: var(--text-2);
   font-size: 14px;
   cursor: text;
 }
 
-.caption {
-  color: var(--text-2);
+.captionInput {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
 }
 
-.captionEmpty {
+.captionInput::placeholder {
   color: var(--text-3);
-  opacity: 0;
-}
-
-.image:hover .captionEmpty {
-  opacity: 1;
 }
 
 .missing {

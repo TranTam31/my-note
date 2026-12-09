@@ -5,6 +5,9 @@ import {
   encodeEditorBlock,
   encodeInline,
   formatBytes,
+  IMAGE_MAX_WIDTH,
+  IMAGE_MIN_WIDTH,
+  imageWidth,
   isImageType,
   parseWebUrl,
   referencedAssets,
@@ -120,9 +123,40 @@ describe('media blocks (§6.3, §7.4)', () => {
       expect(block.type).toBe(type);
       expect(encoded).toMatchObject({ type, props, content: null, placementOnly: false });
       const bare = roundTrip(makeRow(type, { assetId: uuid(9) }));
-      expect(bare.block.props).toEqual({ assetId: uuid(9), name: '', caption: '' });
+      expect(bare.block.props).toEqual({
+        assetId: uuid(9),
+        name: '',
+        caption: '',
+        ...(type === 'image' ? { width: 0 } : {}),
+      });
       expect(bare.encoded.props).toEqual({ assetId: uuid(9) });
     }
+  });
+
+  it('keep the width of a resized image in whole pixels within limits (P11.9)', () => {
+    const sized = roundTrip(makeRow('image', { assetId: uuid(9), width: 320 }));
+    expect(sized.block.props).toMatchObject({ width: 320 });
+    expect(sized.encoded.props).toEqual({ assetId: uuid(9), width: 320 });
+    // The editor's width is rounded and kept within the limits; 0 is "as wide as the column".
+    const encode = (width: number) =>
+      encodeEditorBlock(
+        blockTypes,
+        { ...sized.block, props: { ...sized.block.props, width } },
+        null,
+      ).props;
+    expect(encode(250.6)).toEqual({ assetId: uuid(9), width: 251 });
+    expect(encode(3)).toEqual({ assetId: uuid(9), width: IMAGE_MIN_WIDTH });
+    expect(encode(99_999)).toEqual({ assetId: uuid(9), width: IMAGE_MAX_WIDTH });
+    expect(encode(0)).toEqual({ assetId: uuid(9) });
+    expect(imageWidth(Number.NaN)).toBeUndefined();
+    expect(imageWidth('300')).toBeUndefined();
+    // Stored widths are checked; files have none.
+    const valid = (type: string, props: unknown) =>
+      blockTypes.get(type)!.props.safeParse(props).success;
+    expect(valid('image', { assetId: uuid(1), width: 300 })).toBe(true);
+    expect(valid('image', { assetId: uuid(1), width: 30.5 })).toBe(false);
+    expect(valid('image', { assetId: uuid(1), width: 10 })).toBe(false);
+    expect(valid('file', { assetId: uuid(1), width: 300 })).toBe(false);
   });
 
   it('round-trip bookmark and embed previews', () => {

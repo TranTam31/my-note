@@ -1,7 +1,12 @@
 // Import report (ARCHITECTURE.md §11.2): what an import brought in and everything it changed or
 // left out. An import ends with a notice; its Details button opens this dialog.
 import { useSyncExternalStore } from 'react';
-import type { ImportReport as Report, ImportResult } from '../../../shared/bridge';
+import type {
+  ImportReport as Report,
+  ImportResult,
+  NotionRepairResult,
+} from '../../../shared/bridge';
+import { applyChangeEverywhere, flushEditors } from '../../editor/saving/open-editors';
 import { call, errorMessage } from '../../services/bridge';
 import { nav } from '../../services/navigation';
 import { dismiss, notify } from '../../services/notices';
@@ -79,6 +84,53 @@ export async function runImport(
 /** Import → Notion export: asks for the ZIP, imports it, opens its first page and reports. */
 export function importNotionExport(): Promise<ImportResult | null> {
   return runImport('Importing the Notion export…', () => call('import.notion', {}));
+}
+
+/** "40 inline equations and 2,100 image widths", or null for nothing. */
+export function repairSummary(
+  result: Pick<NotionRepairResult, 'equations' | 'images'>,
+): string | null {
+  const count = (n: number, word: string) =>
+    `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
+  const parts: string[] = [];
+  if (result.equations > 0) parts.push(count(result.equations, 'inline equation'));
+  if (result.images > 0) parts.push(count(result.images, 'image width'));
+  return parts.length > 0 ? parts.join(' and ') : null;
+}
+
+/**
+ * Import → Repair from a Notion export (PLAN.md P11.10): reads the export an earlier import read
+ * and fixes what that import lost, in place. Open pages are saved first and patched after.
+ */
+export async function repairFromNotionExport(): Promise<NotionRepairResult | null> {
+  if (busy) return null;
+  busy = true;
+  let progress: number | null = null;
+  try {
+    await flushEditors();
+    const pending = call('import.notionRepair', {});
+    progress = notify({ message: 'Reading the Notion export…' }, 30 * 60 * 1000);
+    const result = await pending;
+    if (!result) return null;
+    await applyChangeEverywhere(result.change);
+    bumpRevision();
+    const summary = repairSummary(result);
+    notify(
+      {
+        message: summary
+          ? `Repaired ${summary}.`
+          : 'Nothing to repair: the blocks imported from this export are already up to date.',
+      },
+      15_000,
+    );
+    return result;
+  } catch (error) {
+    notify({ message: `Repair failed: ${errorMessage(error)}`, tone: 'error' }, 12_000);
+    return null;
+  } finally {
+    if (progress !== null) dismiss(progress);
+    busy = false;
+  }
 }
 
 /** Import → Markdown files or folder. */

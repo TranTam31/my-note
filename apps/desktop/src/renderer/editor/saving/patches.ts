@@ -1,6 +1,13 @@
 // Store patches for an open editor (ARCHITECTURE.md §8.5): what to remove, insert or move so the
 // editor shows a worker operation's result. Pure, so it is unit-tested without BlockNote.
-import { compareSiblings, type BlockRow, type DocumentView, type Registry } from '@mynote/model';
+import {
+  compareSiblings,
+  encodeEditorBlock,
+  type BlockRow,
+  type DocumentView,
+  type EditorBlock,
+  type Registry,
+} from '@mynote/model';
 import type { TreeChange } from '../../../shared/bridge';
 
 export type PatchOp =
@@ -87,4 +94,34 @@ export function alreadyPlaced(
   if ('before' in anchor) return siblings[at + 1] === anchor.before;
   if ('after' in anchor) return siblings[at - 1] === anchor.after;
   return siblings.length === 1;
+}
+
+/** JSON with sorted object keys, so equal values compare equal. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value ?? null, (_key, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : v,
+  );
+}
+
+/**
+ * Whether a block the editor shows holds other props or content than its stored row, so the
+ * patch must refresh it (a repair from a Notion export changes blocks in place, P11.10). Page and
+ * database blocks are placement only: their data is not the editor's.
+ */
+export function showsOtherData(registry: Registry, block: EditorBlock, row: BlockRow): boolean {
+  let encoded;
+  try {
+    encoded = encodeEditorBlock(registry, block, row.content);
+  } catch {
+    return false;
+  }
+  if (encoded.placementOnly || encoded.type !== row.type) return false;
+  return (
+    canonical(encoded.props) !== canonical(row.props ?? {}) ||
+    canonical(encoded.content) !== canonical(row.content)
+  );
 }

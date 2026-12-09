@@ -73,7 +73,8 @@ export const equationBlockSpec = createReactBlockSpec(
   {
     // `code`: ProseMirror keeps the source's line breaks when it reads typed text back from the
     // page (without it, a Shift+Enter line turned into a space at the next key).
-    meta: { hasPreview: true, code: true },
+    // `highlight`: the source is coloured as TeX by the code blocks' highlighter (PLAN.md P11.10).
+    meta: { hasPreview: true, code: true, highlight: () => 'latex' },
     render: (props) => <BlockEquation {...props} />,
     // Other apps get the source between `$$`, as Notion and Markdown write it.
     toExternalHTML: ({ contentRef }) => (
@@ -105,7 +106,7 @@ function InlineEquation(props: Parameters<typeof SourceInlineContentWithPreview>
 export const inlineEquationSpec = createReactInlineContentSpec(
   { type: 'inlineEquation', propSchema: {}, content: 'plain' },
   {
-    meta: { hasPreview: true },
+    meta: { hasPreview: true, highlight: () => 'latex' },
     render: ({ inlineContent, editor, node, getPos, contentRef }) => (
       <InlineEquation
         editor={editor}

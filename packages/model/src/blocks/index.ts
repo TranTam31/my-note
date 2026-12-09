@@ -46,7 +46,17 @@ export {
 } from './code-languages';
 export type { CodeBlockProps } from './code';
 export { fallback } from './fallback';
-export { assetUrl, bookmark, embed, file, image, referencedAssets } from './media';
+export {
+  assetUrl,
+  bookmark,
+  embed,
+  file,
+  image,
+  IMAGE_MAX_WIDTH,
+  IMAGE_MIN_WIDTH,
+  imageWidth,
+  referencedAssets,
+} from './media';
 export type { AssetBlockProps, BookmarkProps, EmbedProps } from './media';
 export type { FallbackProps } from './fallback';
 export { table, encodeTable, decodeTable, matchSequence, tableGridSchema } from './table';

@@ -22,7 +22,11 @@ import {
   restoreBackup,
 } from '../../dialogs/import-report/archive';
 import { importCsv } from '../../dialogs/import-report/CsvImport';
-import { importMarkdown, importNotionExport } from '../../dialogs/import-report/ImportReport';
+import {
+  importMarkdown,
+  importNotionExport,
+  repairFromNotionExport,
+} from '../../dialogs/import-report/ImportReport';
 import styles from './Sidebar.module.css';
 import { openSettings } from '../../dialogs/settings/settings';
 import { ThemeSwitch } from './ThemeSwitch';
@@ -362,6 +366,11 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
                 label: 'Notion export (HTML, ZIP)',
                 icon: 'import',
                 run: () => void importNotionExport(),
+              },
+              {
+                label: 'Repair from a Notion export',
+                icon: 'restore',
+                run: () => void repairFromNotionExport(),
               },
               {
                 label: 'Markdown files (.md, ZIP)',

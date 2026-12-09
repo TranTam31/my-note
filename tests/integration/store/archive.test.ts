@@ -60,6 +60,10 @@ async function seeded(): Promise<{ ws: Workspace; trashedId: string }> {
     origins: plan.origins,
     report: plan.report,
   });
+  // A resized image (P11.9): the restore checks the width like any prop.
+  ws.sqlite
+    .prepare(`UPDATE blocks SET props = json_set(props, '$.width', 320) WHERE type = 'image'`)
+    .run();
   apply([paragraph(randomUUID(), pageId, 'Đoạn văn sẽ còn nguyên sau khi mở lại')]);
   const trashed = createPage(ws.db, { parentId: ws.rootId, title: 'Trang trong thùng rác' });
   trashBlock(ws.db, { id: trashed.page.id });
@@ -135,6 +139,11 @@ describe('archive round trip', () => {
         .all();
     expect(columnRows(ws)).toHaveLength(3);
     expect(columnRows(copy)).toEqual(columnRows(ws));
+    const widths = (w: Workspace) =>
+      w.sqlite
+        .prepare(`SELECT json_extract(props, '$.width') AS width FROM blocks WHERE type = 'image'`)
+        .all();
+    expect(widths(copy)).toEqual([{ width: 320 }]);
     // Every row of every table that holds data, byte for byte.
     expect(tableRows(copy, 'blocks', 'seq')).toEqual(tableRows(ws, 'blocks', 'seq'));
     expect(tableRows(copy, 'block_links', 'source_id, target_id')).toEqual(

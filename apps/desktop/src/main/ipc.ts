@@ -13,7 +13,13 @@ import { exportArchive, openArchive } from './archive';
 import { createBackup, restoreBackup, restoreEncryptedBackup } from './backup';
 import type { LockController } from './lock';
 import { validateRequest } from './bridge-validation';
-import { chooseCsv, chooseMarkdown, chooseNotionExport, importCsv } from './imports';
+import {
+  chooseCsv,
+  chooseMarkdown,
+  chooseNotionExport,
+  chooseNotionRepair,
+  importCsv,
+} from './imports';
 import type { ClipboardSampleStore } from './clipboard-samples';
 import type { DeepLinkRouter } from './deep-links';
 import { chooseAsset, openPlayer, openWebLink, saveAssetCopy, showAssetInFolder } from './media';
@@ -144,6 +150,8 @@ async function handleMain(
         );
       case 'import.notion':
         return await chooseNotionExport(options.host, options.window());
+      case 'import.notionRepair':
+        return await chooseNotionRepair(options.host, options.window());
       case 'import.markdown':
         return await chooseMarkdown(
           options.host,
