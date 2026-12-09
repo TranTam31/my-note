@@ -1,7 +1,15 @@
 // Notion's clipboard formats → a MyNote fragment (ARCHITECTURE.md §3.5, §11.1). The formats are
 // internal to Notion and unversioned, so everything is read defensively: limits first, unknown
 // shapes ignored, and the parser never throws. What cannot be kept exactly is reported as an issue.
-import { codeContent, newId, type FragmentBlock, type Inline, type TableGrid } from '@mynote/model';
+import {
+  calloutIcon,
+  codeContent,
+  DEFAULT_CALLOUT_ICON,
+  newId,
+  type FragmentBlock,
+  type Inline,
+  type TableGrid,
+} from '@mynote/model';
 
 export const NOTION_FORMATS = {
   blocks: 'text/_notion-blocks-v3-production',
@@ -237,6 +245,7 @@ const TEXT_TYPES: Record<string, { type: string; level?: 1 | 2 | 3 }> = {
   to_do: { type: 'checkListItem' },
   toggle: { type: 'toggleListItem' },
   quote: { type: 'quote' },
+  callout: { type: 'callout' },
 };
 
 const MEDIA_TYPES = new Set(['image', 'file', 'pdf', 'video', 'audio']);
@@ -352,6 +361,11 @@ function convertBlock(id: string, ctx: Context, depth: number): FragmentBlock[] 
     const toggleable = text.type === 'heading' && format.toggleable === true;
     const props: Json = { ...blockColor(record) };
     if (text.level) props.level = text.level;
+    if (text.type === 'callout') {
+      // An icon MyNote cannot show (an uploaded image) becomes the default.
+      const icon = calloutIcon(format.page_icon) ?? DEFAULT_CALLOUT_ICON;
+      if (icon !== DEFAULT_CALLOUT_ICON) props.icon = icon;
+    }
     if (text.type === 'checkListItem') {
       const properties = isObject(record.properties) ? record.properties : {};
       props.checked =

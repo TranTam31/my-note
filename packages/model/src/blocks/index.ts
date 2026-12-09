@@ -8,6 +8,7 @@ import { page, workspace } from './page';
 import { table } from './table';
 import {
   bulletListItem,
+  callout,
   checkListItem,
   heading,
   numberedListItem,
@@ -51,6 +52,7 @@ export const blockTypes = defineRegistry([
   checkListItem,
   toggleListItem,
   quote,
+  callout,
   divider,
   codeBlock,
   table,

@@ -29,6 +29,8 @@ export const TURN_INTO = [
   { key: 'numbered', label: 'Numbered list', type: 'numberedListItem', props: {} },
   { key: 'todo', label: 'To-do list', type: 'checkListItem', props: {} },
   { key: 'toggle', label: 'Toggle list', type: 'toggleListItem', props: {} },
+  { key: 'quote', label: 'Quote', type: 'quote', props: {} },
+  { key: 'callout', label: 'Callout', type: 'callout', props: {} },
   {
     key: 'toggleHeading1',
     label: 'Toggle heading 1',
@@ -150,6 +152,7 @@ export function indentBlocks(editor: MyNoteEditor, ids: readonly string[]): bool
       'checkListItem',
       'toggleListItem',
       'quote',
+      'callout',
     ].includes(target.type)
   ) {
     return false;

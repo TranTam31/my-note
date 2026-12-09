@@ -1,6 +1,6 @@
 import '@blocknote/core/style.css';
 import '@blocknote/mantine/style.css';
-import { isToggleOpen, type PartialBlock } from '@blocknote/core';
+import { insertOrUpdateBlockForSlashMenu, isToggleOpen, type PartialBlock } from '@blocknote/core';
 import { filterSuggestionItems, SideMenuExtension } from '@blocknote/core/extensions';
 import { BlockNoteView } from '@blocknote/mantine';
 import {
@@ -20,6 +20,7 @@ import {
 import {
   blockTypes,
   buildTree,
+  DEFAULT_CALLOUT_ICON,
   documentViewFromBlocks,
   fragmentFromEditorBlocks,
   newId,
@@ -924,7 +925,9 @@ export function PageEditor({
     ];
     return filterSuggestionItems(
       [
-        ...getDefaultReactSlashMenuItems(editor).map((item) => newBlockFromSlash(editor, item)),
+        ...withCallout(editor, getDefaultReactSlashMenuItems(editor)).map((item) =>
+          newBlockFromSlash(editor, item),
+        ),
         ...own,
       ],
       query,
@@ -1032,6 +1035,25 @@ export function PageEditor({
       )}
     </div>
   );
+}
+
+/** BlockNote's items with MyNote's callout right after the quote, in the same group. */
+function withCallout(
+  editor: MyNoteEditor,
+  items: DefaultReactSuggestionItem[],
+): DefaultReactSuggestionItem[] {
+  const index = items.findIndex((item) => (item as { key?: string }).key === 'quote');
+  const callout: DefaultReactSuggestionItem = {
+    title: 'Callout',
+    subtext: 'Make writing stand out, with an icon and blocks inside',
+    aliases: ['callout', 'note', 'tip', 'info', 'warning', 'aside'],
+    group: items[index]?.group ?? 'Basic blocks',
+    icon: <span aria-hidden="true">{DEFAULT_CALLOUT_ICON}</span>,
+    onItemClick: () => {
+      insertOrUpdateBlockForSlashMenu(editor, { type: 'callout' } as never);
+    },
+  };
+  return [...items.slice(0, index + 1), callout, ...items.slice(index + 1)];
 }
 
 /**

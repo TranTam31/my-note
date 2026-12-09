@@ -159,15 +159,17 @@ describe('Notion clipboard fixtures', () => {
     });
   });
 
-  it('keeps images and unsupported blocks as placeholders with issues', () => {
+  it('keeps images as placeholders with an issue and pastes callouts as callouts', () => {
     const { result, validated } = pasted('image-and-callout');
-    expect(result.issues.map((i) => i.code)).toEqual(['missing-asset', 'unsupported-type']);
+    expect(result.issues.map((i) => i.code)).toEqual(['missing-asset']);
     expect(result.assets).toEqual([{ sourceId: id(60), url: 'https://example.com/picture.png' }]);
-    expect(validated.blocks.map((b) => (b.props as { sourceType: string }).sourceType)).toEqual([
-      'image',
-      'callout',
-    ]);
-    expect((validated.blocks[1]!.props as { text: string }).text).toBe('Remember this');
+    expect(validated.blocks.map((b) => b.type)).toEqual(['fallback', 'callout']);
+    expect((validated.blocks[0]!.props as { sourceType: string }).sourceType).toBe('image');
+    // The fixture's icon is the default one, so nothing is stored for it.
+    expect(validated.blocks[1]).toMatchObject({
+      props: {},
+      content: [{ type: 'text', text: 'Remember this' }],
+    });
   });
 });
 
@@ -217,6 +219,48 @@ describe('Notion clipboard block types', () => {
       ],
     });
     expect(quote!.children.map((c) => c.type)).toEqual(['paragraph']);
+  });
+
+  it('pastes callouts with their icon, colour and blocks inside (P11.4)', () => {
+    const records = {
+      [id(1)]: {
+        value: {
+          id: id(1),
+          type: 'callout',
+          properties: { title: [['Cẩn thận', [['b']]]] },
+          format: { page_icon: '⚠️', block_color: 'yellow_background' },
+          content: [id(2)],
+        },
+      },
+      [id(2)]: { value: { id: id(2), type: 'text', properties: { title: [['bên trong']] } } },
+      // An uploaded image as the icon: MyNote shows the default one instead.
+      [id(3)]: {
+        value: {
+          id: id(3),
+          type: 'callout',
+          properties: { title: [['Ảnh']] },
+          format: { page_icon: 'https://example.com/icon.png', block_color: 'red' },
+        },
+      },
+    };
+    const result = parseNotionClipboard({
+      [NOTION_FORMATS.blocks]: JSON.stringify({
+        blocks: [1, 3].map((n) => ({ blockId: id(n), blockSubtree: { block: records } })),
+      }),
+    });
+    expect(result.issues).toEqual([]);
+    const prepared = preparePaste(result.blocks, { ...ORDINARY_PASTE, outside: () => null });
+    const validated = validateFragment(blockTypes, prepared.blocks)!;
+    expect(validated.dropped).toBe(0);
+    const [warning, image] = validated.blocks;
+    expect(warning).toMatchObject({
+      type: 'callout',
+      props: { icon: '⚠️', backgroundColor: 'yellow' },
+      content: [{ type: 'text', text: 'Cẩn thận', styles: { bold: true } }],
+    });
+    expect(warning!.children.map((c) => c.type)).toEqual(['paragraph']);
+    expect(image).toMatchObject({ type: 'callout', props: { textColor: 'red' } });
+    expect(image!.props).not.toHaveProperty('icon');
   });
 });
 

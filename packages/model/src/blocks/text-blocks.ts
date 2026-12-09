@@ -202,6 +202,71 @@ export const quote = textType<object>({
   indentChildren: false,
 });
 
+/** A new callout's icon, as in Notion. */
+export const DEFAULT_CALLOUT_ICON = '\u{1F4A1}';
+
+const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣/u;
+
+/**
+ * The icon a source names, if MyNote can show it: one emoji (sequences included, at most 32 code
+ * units), `''` for none, or null for anything else (Notion's image icons, words, addresses).
+ */
+export function calloutIcon(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const icon = raw.trim();
+  if (icon === '') return '';
+  if (icon.length > 32 || /[\s/:.<>a-z]/i.test(icon)) return null;
+  return EMOJI.test(icon) ? icon : null;
+}
+
+/**
+ * MyNote's callout (PLAN.md P11.4): text beside an emoji in a coloured box, holding blocks under
+ * it as Notion's does. `icon` is stored only when it is not the default; `''` means no icon.
+ */
+export const callout = textType<{ icon?: string }>({
+  type: 'callout',
+  editorType: 'callout',
+  extra: {
+    icon: z
+      .string()
+      .max(32)
+      .refine((value) => calloutIcon(value) === value, { message: 'Not an emoji.' })
+      .optional(),
+  },
+  contentProps: ['icon'],
+  encodeExtra: (props) => {
+    const icon = calloutIcon(props.icon) ?? DEFAULT_CALLOUT_ICON;
+    return icon === DEFAULT_CALLOUT_ICON ? {} : { icon };
+  },
+  decodeExtra: (props) => ({ icon: props.icon ?? DEFAULT_CALLOUT_ICON }),
+  markdownPrefix: (props) => {
+    const icon = props.icon ?? DEFAULT_CALLOUT_ICON;
+    return icon ? `> ${icon} ` : '> ';
+  },
+  indentChildren: false,
+});
+
+/** GitHub's Markdown alerts (`> [!NOTE]`) as callouts: an icon and a background each. */
+export const MARKDOWN_ALERTS: Readonly<
+  Record<string, { icon: string; backgroundColor: Exclude<Color, 'default'> }>
+> = {
+  note: { icon: 'ℹ️', backgroundColor: 'blue' },
+  tip: { icon: DEFAULT_CALLOUT_ICON, backgroundColor: 'green' },
+  important: { icon: '❗', backgroundColor: 'purple' },
+  warning: { icon: '⚠️', backgroundColor: 'yellow' },
+  caution: { icon: '\u{1F6D1}', backgroundColor: 'red' },
+};
+
+/** Callout props for a Markdown alert kind (`note`, `warning`, …); `{}` for an unknown kind. */
+export function alertCalloutProps(kind: string): { icon?: string; backgroundColor?: Color } {
+  const alert = MARKDOWN_ALERTS[kind.toLowerCase()];
+  if (!alert) return {};
+  return {
+    ...(alert.icon === DEFAULT_CALLOUT_ICON ? {} : { icon: alert.icon }),
+    backgroundColor: alert.backgroundColor,
+  };
+}
+
 export const toggleListItem = textType<{ open?: true }>({
   type: 'toggleListItem',
   editorType: 'toggleListItem',

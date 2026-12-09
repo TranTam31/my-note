@@ -402,3 +402,46 @@ describe('code languages (P11.3)', () => {
     expect(decode('Agda')).toEqual({ language: 'text' });
   });
 });
+
+describe('callouts (P11.4)', () => {
+  const callout = (props: Record<string, unknown>) => ({
+    id: uuid(1),
+    type: 'callout',
+    props: { ...text, icon: '💡', ...props },
+    content: [{ type: 'text', text: 'Nhớ nhé', styles: {} }],
+    children: [],
+  });
+
+  it('stores the icon only when it is not the light bulb, and "" for none', () => {
+    expect(roundTrip(callout({}), 'callout').encoded.props).toEqual({});
+    const warning = roundTrip(callout({ icon: '⚠️', backgroundColor: 'yellow' }), 'callout');
+    expect(warning.encoded.props).toEqual({ icon: '⚠️', backgroundColor: 'yellow' });
+    expect(warning.decoded.props).toEqual({ ...text, icon: '⚠️', backgroundColor: 'yellow' });
+    const none = roundTrip(callout({ icon: '' }), 'callout');
+    expect(none.encoded.props).toEqual({ icon: '' });
+    expect(none.decoded.props).toMatchObject({ icon: '' });
+    // Something that is not an emoji is never stored: the callout keeps the light bulb.
+    expect(roundTrip(callout({ icon: 'https://x/i.png' }), 'callout').encoded.props).toEqual({});
+  });
+
+  it('accepts emoji sequences and refuses words, addresses and long text', () => {
+    const props = blockTypes.get('callout')!.props;
+    for (const icon of ['🧑‍💻', '🇻🇳', '#️⃣', '❤️', '']) {
+      expect(props.safeParse({ icon }).success, icon).toBe(true);
+    }
+    for (const icon of ['abc', 'https://example.com/i.png', '💡 x', '💡'.repeat(20), '1']) {
+      expect(props.safeParse({ icon }).success, icon).toBe(false);
+    }
+  });
+
+  it('reads as its text, holds blocks and writes Markdown as a quote with its icon', () => {
+    const definition = blockTypes.get('callout')!;
+    const content = [{ type: 'text', text: 'Nhớ nhé', styles: {} }];
+    expect(definition.canContain).toBe('blocks');
+    expect(definition.text({ props: {}, content })).toBe('Nhớ nhé');
+    expect(definition.markdown({ props: {}, content }, '- bên trong')).toBe(
+      '> 💡 Nhớ nhé\n\n- bên trong',
+    );
+    expect(definition.markdown({ props: { icon: '' }, content }, '')).toBe('> Nhớ nhé');
+  });
+});

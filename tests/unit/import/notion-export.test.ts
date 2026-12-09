@@ -116,7 +116,7 @@ describe('Notion export: the test page fixture', () => {
       'toggleListItem',
       'toggleHeading',
       'quote',
-      'fallback:callout',
+      'callout',
       'divider',
       'codeBlock',
       'fallback:equation',
@@ -142,10 +142,9 @@ describe('Notion export: the test page fixture', () => {
     expect(children[16]!.props).toEqual({ language: 'tsx' });
     expect(text(children[16]!.content)).toContain('Xin chào');
     expect(text(children[13]!.content)).toBe('Trích dẫn: “Học, học nữa, học mãi.”');
-    expect(children[14]!.props).toMatchObject({
-      text: 'Ghi chú nổi bật với biểu tượng bóng đèn.',
-      source: { icon: '💡' },
-    });
+    // The light bulb is the default icon, so only the colour is stored.
+    expect(text(children[14]!.content)).toBe('Ghi chú nổi bật với biểu tượng bóng đèn.');
+    expect(children[14]!.props).toEqual({ backgroundColor: 'yellow' });
   });
 
   it('keeps inline styles, colours, links and equations', async () => {
@@ -230,7 +229,7 @@ describe('Notion export: the test page fixture', () => {
       'numberedListItem',
       'numberedListItem',
       'numberedListItem',
-      'fallback',
+      'callout',
     ]);
     expect(schema.views).toHaveLength(1);
     expect(schema.views[0]!.columns).toHaveLength(schema.properties.length);
@@ -305,6 +304,37 @@ describe('Notion export: shapes beyond the fixtures', () => {
       { language: 'Shell' },
       { wrap: false },
     ]);
+    expectValid(plan.roots);
+  });
+
+  it('makes callouts with their icon, colour, styled text and blocks inside', async () => {
+    const plan = await planNotionImport(
+      memorySource({
+        [`Ghi chú ${HEX(1)}.html`]: page(
+          ID(1),
+          'Ghi chú',
+          `<aside id="${ID(2)}" class="callout" data-notion-callout-icon="⚠️" data-notion-callout-background="red_background">` +
+            `<div class="icon">⚠️</div><div><p id="${ID(3)}"><strong>Cẩn thận</strong> khi xoá</p>` +
+            `<ul id="${ID(4)}" class="bulleted-list"><li>sao lưu trước</li></ul></div></aside>` +
+            // An image icon and a heading first: no text of its own, the heading stays inside.
+            `<aside id="${ID(5)}" class="callout" data-notion-callout-icon="https://example.com/i.png">` +
+            `<div class="icon"></div><div><h3 id="${ID(6)}">Tiêu đề</h3></div></aside>`,
+        ),
+      }),
+      { runId: RUN, storeAsset: () => null },
+    );
+    const [warning, image] = plan.roots[0]!.children;
+    expect(warning).toMatchObject({
+      type: 'callout',
+      props: { icon: '⚠️', backgroundColor: 'red' },
+      content: [
+        { type: 'text', text: 'Cẩn thận', styles: { bold: true } },
+        { type: 'text', text: ' khi xoá', styles: {} },
+      ],
+    });
+    expect(warning!.children.map((b) => b.type)).toEqual(['bulletListItem']);
+    expect(image).toMatchObject({ type: 'callout', props: {}, content: [] });
+    expect(image!.children.map((b) => b.type)).toEqual(['heading']);
     expectValid(plan.roots);
   });
 

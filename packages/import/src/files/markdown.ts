@@ -6,6 +6,7 @@
 import { posix } from 'node:path';
 import { Lexer, type Token, type Tokens } from 'marked';
 import {
+  alertCalloutProps,
   codeContent,
   parseWebUrl,
   youTubeVideoId,
@@ -576,7 +577,7 @@ class MarkdownConverter {
     return out;
   }
 
-  /** A quote's first paragraph is its text, the rest its children; `> [!NOTE]` alerts become callouts. */
+  /** A quote's first paragraph is its text, the rest its children; `> [!NOTE]` alerts are callouts. */
   private async convertQuote(
     quote: Tokens.Blockquote,
     ctx: PageContext,
@@ -593,12 +594,13 @@ class MarkdownConverter {
     }
     const alert = /^\[!(note|tip|important|warning|caution)\][ \t]*\n?/i.exec(text);
     if (alert) {
+      const kind = alert[1]!.toLowerCase();
       return [
-        this.fallback(
-          ctx,
+        this.textBlock(
           'callout',
-          text.slice(alert[0].length),
-          { kind: alert[1]!.toLowerCase() },
+          ctx,
+          dropLeadingText(content, alert[0].length),
+          alertCalloutProps(kind),
           blocks,
         ),
       ];
@@ -811,4 +813,23 @@ export async function planMarkdownImport(
   options: MarkdownImportOptions,
 ): Promise<ImportPlan> {
   return new MarkdownConverter(source, options).plan();
+}
+
+/** Inline content without its first `count` characters (an alert's `[!NOTE]` marker). */
+function dropLeadingText(content: Inline[], count: number): Inline[] {
+  const out: Inline[] = [];
+  let left = count;
+  for (const item of content) {
+    if (left > 0 && item.type === 'text') {
+      if (item.text.length <= left) {
+        left -= item.text.length;
+        continue;
+      }
+      out.push({ ...item, text: item.text.slice(left) });
+      left = 0;
+      continue;
+    }
+    out.push(item);
+  }
+  return out;
 }

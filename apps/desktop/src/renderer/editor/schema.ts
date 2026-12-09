@@ -8,6 +8,7 @@ import {
   defaultBlockSpecs,
   defaultInlineContentSpecs,
 } from '@blocknote/core';
+import { calloutBlockSpec } from '../blocks/callout/CalloutBlock';
 import { databaseBlockSpec } from '../blocks/database/DatabaseBlock';
 import { fallbackBlockSpec } from '../blocks/fallback/FallbackBlock';
 import {
@@ -46,6 +47,7 @@ export const schema = BlockNoteSchema.create({
     checkListItem: defaultBlockSpecs.checkListItem,
     toggleListItem: defaultBlockSpecs.toggleListItem,
     quote: defaultBlockSpecs.quote,
+    callout: calloutBlockSpec(),
     // Without BlockNote's `---` shortcut, which replaced the whole line: see divider-caret.ts.
     divider: { ...defaultBlockSpecs.divider, extensions: [] },
     // MyNote's languages; highlighting is the `codeHighlighter` extension (code-highlighting.ts).

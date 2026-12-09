@@ -7,10 +7,12 @@
 // Nothing here writes: the plan goes to the store's `writeImport` in one transaction.
 import { posix } from 'node:path';
 import {
+  calloutIcon,
   checkValueForWrite,
   codeContent,
   COLORS,
   databasePropsSchema,
+  DEFAULT_CALLOUT_ICON,
   isCalendarDate,
   parseWebUrl,
   youTubeVideoId,
@@ -758,27 +760,21 @@ class Converter {
       case 'aside': {
         if (!classes.includes('callout')) break;
         const parts = childElements(element);
-        const content = parts[parts.length - 1];
-        const blocks = content ? await this.convertChildren(content, ctx, key) : [];
+        const body = parts[parts.length - 1];
+        const blocks = body ? await this.convertChildren(body, ctx, key) : [];
+        // The first paragraph is the callout's own text; the rest are blocks inside it.
         const first = blocks[0];
-        let text = '';
+        let content: Inline[] = [];
         if (first?.type === 'paragraph' && first.children.length === 0) {
-          text = plainText(first.content as Inline[]);
+          content = first.content as Inline[];
           blocks.shift();
         }
-        return [
-          this.fallback(
-            element,
-            key,
-            'callout',
-            text,
-            {
-              icon: element.attrs['data-notion-callout-icon'] ?? '',
-              color: element.attrs['data-notion-callout-background'] ?? '',
-            },
-            blocks,
-          ),
-        ];
+        const icon = calloutIcon(element.attrs['data-notion-callout-icon'] ?? '');
+        const props = {
+          ...notionColor(element.attrs['data-notion-callout-background'] ?? ''),
+          ...(icon === null || icon === DEFAULT_CALLOUT_ICON ? {} : { icon }),
+        };
+        return [this.textBlock('callout', element, content, key, props, blocks)];
       }
       case 'hr':
         return [this.plainBlock('divider', element, key, {}, null)];
@@ -1185,18 +1181,6 @@ interface PageContext {
   depth: number;
   /** Subpages placed by their block in this page's body. */
   placed: Set<string>;
-}
-
-function plainText(content: readonly Inline[]): string {
-  return content
-    .map((item) =>
-      item.type === 'text'
-        ? item.text
-        : item.type === 'link'
-          ? item.content.map((c) => c.text).join('')
-          : '',
-    )
-    .join('');
 }
 
 /** Nodes without the whitespace-only strings at either end. */

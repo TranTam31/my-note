@@ -1,0 +1,99 @@
+/* The callout box (PLAN.md P11.4): an icon, then the text and the blocks inside it. With no
+   colour it is the quiet surface code blocks use, as Notion's default callout is. */
+.callout {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0;
+  padding: 12px 16px 12px 12px;
+  border-radius: var(--radius);
+  background: var(--code-bg);
+}
+
+.callout[data-callout-color='gray'] {
+  background: var(--c-gray-bg);
+}
+.callout[data-callout-color='brown'] {
+  background: var(--c-brown-bg);
+}
+.callout[data-callout-color='red'] {
+  background: var(--c-red-bg);
+}
+.callout[data-callout-color='orange'] {
+  background: var(--c-orange-bg);
+}
+.callout[data-callout-color='yellow'] {
+  background: var(--c-yellow-bg);
+}
+.callout[data-callout-color='green'] {
+  background: var(--c-green-bg);
+}
+.callout[data-callout-color='blue'] {
+  background: var(--c-blue-bg);
+}
+.callout[data-callout-color='purple'] {
+  background: var(--c-purple-bg);
+}
+.callout[data-callout-color='pink'] {
+  background: var(--c-pink-bg);
+}
+
+.icon,
+.addIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  /* Lines the icon up with the first line of text (BlockNote pads block content by 3px). */
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-3);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.icon:hover:not(:disabled),
+.addIcon:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.icon:disabled,
+.addIcon:disabled {
+  cursor: default;
+}
+
+/* Without an icon, the button shows only while the pointer is over the callout. */
+.addIcon {
+  opacity: 0;
+}
+
+.callout:hover > .addIcon,
+.addIcon:focus-visible {
+  opacity: 1;
+}
+
+.slot {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The box carries the colour. BlockNote paints a coloured block's container (text and children)
+   and its text line as well; inside a callout both stay clear so the box's rounded colour shows. */
+:global(.bn-block[data-background-color]):has(> :global(.bn-frame-node-view) > * > .callout),
+.slot :global(.bn-block-content[data-content-type='callout'][data-background-color]) {
+  background-color: transparent;
+}
+
+/* Blocks inside line up with the callout's text, without BlockNote's nesting indent and guide
+   line. BlockNote wraps the slot's content in one element (React node view). */
+.callout > .slot > * > :global(.bn-block-group) {
+  margin-left: 0;
+}
+
+.callout > .slot > * > :global(.bn-block-group) > :global(.bn-block-outer[data-node-type])::before {
+  display: none;
+}

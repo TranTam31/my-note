@@ -128,7 +128,7 @@ describe('Markdown: blocks', () => {
       'numberedListItem',
       'numberedListItem',
       'quote',
-      'fallback',
+      'callout',
       'codeBlock',
       'divider',
       'table',
@@ -159,11 +159,9 @@ describe('Markdown: blocks', () => {
     expect(five!.props).toEqual({});
     expect(text(quote!.content)).toBe('Trích dẫn ngắn');
     expect(quote!.children.map((c) => c.type)).toEqual(['bulletListItem']);
-    expect(note!.props).toMatchObject({
-      sourceType: 'callout',
-      text: 'Lưu ý quan trọng',
-      source: { kind: 'note' },
-    });
+    // A GitHub alert: the marker goes, its kind picks the icon and the colour.
+    expect(text(note!.content)).toBe('Lưu ý quan trọng');
+    expect(note!.props).toEqual({ icon: 'ℹ️', backgroundColor: 'blue' });
     expect(code!.props).toEqual({ language: 'ts' });
     expect(code!.content).toEqual([{ type: 'text', text: 'const a = 1;', styles: {} }]);
     expect(divider!.props).toEqual({});
