@@ -26,7 +26,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 | P7 | Search | Full-text search with Vietnamese rules | In progress: all tasks done locally; CI not yet run |
 | P8 | Import, export, backup | Notion/Markdown/CSV import, native archive, backup and restore | In progress: P8.1–P8.5 done locally |
 | P9 | Password lock | Optional encryption on disk, password screen, change password, recovery key, automatic lock | In progress: P9.1–P9.4 done locally; CI not yet run |
-| P10 | Release validation | All acceptance scenarios, manual Windows checks, budgets, installer | In progress: P10.3 and P10.5 done; automated parts of P10.1, P10.2 and P10.4 done; the manual checklist, the 2,000-block first paint and a clipboard-blocked E2E rerun open |
+| P10 | Release validation | All acceptance scenarios, manual Windows checks, budgets, installer | In progress: P10.3 and P10.5 done; automated parts of P10.1, P10.2 and P10.4 done; the manual checklist, the 2,000-block first paint, a clipboard-blocked E2E rerun and P10.6 (low disk space) open |
 | P11 | Notion parity | Every block the user's Notion workspace uses shows and edits in MyNote, column layouts included | Not started |
 | P12 | Journal | Days with real dates, topics, timeline and topic views, Notion journal conversion | Not started |
 | P13 | AI access (research first) | Read tools, read-only MCP server, then in-app chat | Not started |
@@ -648,6 +648,12 @@ Goal: a packaged app ready for daily use on a copy of real data.
 - [x] **P10.3** Offline operation, failed saves, interrupted import, backup restore and reopening after forced termination: no acknowledged save lost.
 - [ ] **P10.4** Windows installer: protocol registration, license notices (BlockNote MPL-2.0 and others) generated from the dependency tree, reopening the packaged app. The license check passes on the final dependency tree.
 - [x] **P10.5** README: install, workspace location, backup and restore, import limits, how to read the data without the app.
+- [ ] **P10.6 Low disk space.** Today a full disk loses no stored data (saves retry and roll back, imports are one transaction, a backup without `backup.json` is refused), but the person is not told why, and on a full disk the recovery file (same drive) can fail too, leaving unsaved edits only in memory. Add:
+  - **Name the cause.** `SQLITE_FULL` and `ENOSPC` from the worker, asset writes, recovery files, imports, backups and archives map to one `disk-full` error; the save status, import and backup dialogs say "The disk is full" and how much room is needed, instead of a generic failure.
+  - **Check before big writes.** Imports, backups, restores and exports estimate the room they need (source size, database and assets size) and refuse to start with a clear message when the target drive has less, plus a margin.
+  - **Low-space warning.** When the workspace drive falls under a threshold (for example 1 GB, checked at open and every few minutes), a notice says so before saves start failing.
+  - **Keep unsaved edits safe.** If saving and the recovery file both fail for lack of space, closing the window warns that the edits are not stored yet and offers to keep the window open or save the recovery file elsewhere; nothing typed is dropped silently.
+  - **Tests.** A test-only switch (ignored when packaged, like `MYNOTE_E2E_FAIL_SAVES`) makes writes fail with `SQLITE_FULL` / `ENOSPC`: saves show the disk-full status and resume after it clears, an import or backup refused for space leaves everything as found, and closing with unsaved edits warns.
 
 ### Done when
 
