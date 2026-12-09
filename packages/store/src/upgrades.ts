@@ -1,12 +1,25 @@
 // One-time upgrades of stored blocks when MyNote learns a type it used to keep as a read-only
 // fallback box (§7.4, PLAN P11.9). The box kept its source record for this: nothing is imported
 // again. Runs at open, once per workspace and upgrade version, in one transaction.
-import { blockTypes, codeContent, foldForSearch, keysBetween, type Registry } from '@mynote/model';
+import {
+  alertCalloutProps,
+  blockTypes,
+  calloutIcon,
+  codeContent,
+  COLORS,
+  DEFAULT_CALLOUT_ICON,
+  foldForSearch,
+  keysBetween,
+  type Registry,
+} from '@mynote/model';
 import type { SqliteConnection } from './workspace';
 
 const UPGRADE_KEY = 'fallback_upgrade_version';
-/** Raise when another source type becomes convertible (P11: callout, equation, columns). */
-export const FALLBACK_UPGRADE_VERSION = 1;
+/**
+ * Raise when another source type becomes convertible (P11: equation, columns next). 1: divider,
+ * code, quote. 2: callout.
+ */
+export const FALLBACK_UPGRADE_VERSION = 2;
 
 /** Source systems whose boxes these rules understand (Notion export and paste, Markdown). */
 const SOURCES = new Set(['notion', 'markdown']);
@@ -40,6 +53,34 @@ function sourceLanguage(source: unknown): string {
     .slice(0, 100);
 }
 
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+}
+
+/** `gray_background` → a background colour, `red` → a text colour, as Notion names them. */
+function notionColorProps(name: unknown): Record<string, string> {
+  if (typeof name !== 'string') return {};
+  const background = name.endsWith('_background');
+  const base = background ? name.slice(0, -'_background'.length) : name;
+  if (base === 'default' || !(COLORS as readonly string[]).includes(base)) return {};
+  return background ? { backgroundColor: base } : { textColor: base };
+}
+
+/**
+ * A callout box's icon and colour: `icon`/`color` (Notion export), the record's `format` (Notion
+ * paste) or `kind` (a Markdown alert). An icon MyNote cannot show (an image) becomes the default.
+ */
+function calloutProps(source: unknown): Record<string, unknown> {
+  const data = record(source);
+  if (typeof data.kind === 'string') return alertCalloutProps(data.kind);
+  const format = record(data.format);
+  const icon = calloutIcon(data.icon ?? format.page_icon) ?? DEFAULT_CALLOUT_ICON;
+  return {
+    ...notionColorProps(data.color ?? format.block_color),
+    ...(icon === DEFAULT_CALLOUT_ICON ? {} : { icon }),
+  };
+}
+
 /** What a box becomes, or null when its type is not convertible yet. */
 export function convertFallback(props: Record<string, unknown>): Converted | null {
   if (!SOURCES.has(String(props.sourceSystem))) return null;
@@ -56,9 +97,10 @@ export function convertFallback(props: Record<string, unknown>): Converted | nul
       };
     }
     case 'quote':
+    case 'callout':
       return {
-        type: 'quote',
-        props: {},
+        type: props.sourceType,
+        props: props.sourceType === 'callout' ? calloutProps(props.source) : {},
         content: text === '' ? [] : [{ type: 'text', text, styles: {} }],
       };
     default:

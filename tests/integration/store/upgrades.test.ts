@@ -33,7 +33,7 @@ describe('fallback upgrade (P11.9)', () => {
   it('turns Notion and Markdown boxes for divider, code and quote into those types', () => {
     const { ws, pageId, apply } = openTestWorkspace();
     const [k1, k2, k3, k4, k5, k6] = keysBetween(null, null, 6);
-    const ids = { divider: id(), code: id(), pasted: id(), quote: id(), md: id(), callout: id() };
+    const ids = { divider: id(), code: id(), pasted: id(), quote: id(), md: id(), equation: id() };
     apply([
       box(ids.divider, pageId, k1!, { sourceSystem: 'notion', sourceType: 'divider', text: '' }),
       box(ids.code, pageId, k2!, {
@@ -55,10 +55,10 @@ describe('fallback upgrade (P11.9)', () => {
         text: 'echo hi',
         source: { language: '' },
       }),
-      box(ids.callout, pageId, k6!, {
+      box(ids.equation, pageId, k6!, {
         sourceSystem: 'notion',
-        sourceType: 'callout',
-        text: 'Later',
+        sourceType: 'equation',
+        text: 'E = mc^2',
       }),
     ]);
     forgetUpgrade(ws);
@@ -91,11 +91,69 @@ describe('fallback upgrade (P11.9)', () => {
       content: [{ type: 'text', text: 'Đi xa', styles: {} }],
     });
     // Not convertible yet: stays a box.
-    expect(row(ids.callout).type).toBe('fallback');
+    expect(row(ids.equation).type).toBe('fallback');
     // Search text follows the new type.
     expect(searchBlocks(ws.sqlite, 'chao').map((hit) => hit.id)).toContain(ids.code);
     // Done once: a second run changes nothing.
     expect(upgradeFallbackBlocks(ws.sqlite)).toBe(0);
+  });
+
+  it('turns callout boxes into callouts with their icon and colour, keeping their blocks', () => {
+    const { ws, pageId, apply } = openTestWorkspace();
+    const [k1, k2, k3, k4] = keysBetween(null, null, 4);
+    const ids = { exported: id(), pasted: id(), alert: id(), image: id(), child: id() };
+    apply([
+      box(ids.exported, pageId, k1!, {
+        sourceSystem: 'notion',
+        sourceType: 'callout',
+        text: 'Ghi chú',
+        source: { id: 'n1', icon: '💡', color: 'gray_background' },
+      }),
+      paragraph(ids.child, ids.exported, 'bên trong'),
+      box(ids.pasted, pageId, k2!, {
+        sourceSystem: 'notion',
+        sourceType: 'callout',
+        text: 'Cẩn thận',
+        source: { id: 'n2', format: { page_icon: '⚠️', block_color: 'red' } },
+      }),
+      box(ids.alert, pageId, k3!, {
+        sourceSystem: 'markdown',
+        sourceType: 'callout',
+        text: 'Đừng quên',
+        source: { kind: 'warning' },
+      }),
+      box(ids.image, pageId, k4!, {
+        sourceSystem: 'notion',
+        sourceType: 'callout',
+        text: '',
+        source: { id: 'n3', icon: 'https://example.com/i.png' },
+      }),
+    ]);
+    // A workspace that ran the first upgrade (divider, code, quote) before callouts existed.
+    ws.sqlite.prepare("UPDATE meta SET value = '1' WHERE key = 'fallback_upgrade_version'").run();
+
+    expect(upgradeFallbackBlocks(ws.sqlite)).toBe(4);
+
+    const stored = (blockId: string) => {
+      const r = getRow(ws, blockId)!;
+      return { type: r.type, props: JSON.parse(r.props) as unknown };
+    };
+    expect(stored(ids.exported)).toEqual({ type: 'callout', props: { backgroundColor: 'gray' } });
+    expect(JSON.parse(getRow(ws, ids.exported)!.content!)).toEqual([
+      { type: 'text', text: 'Ghi chú', styles: {} },
+    ]);
+    expect(getRow(ws, ids.child)!.parent_id).toBe(ids.exported);
+    expect(stored(ids.pasted)).toEqual({
+      type: 'callout',
+      props: { icon: '⚠️', textColor: 'red' },
+    });
+    expect(stored(ids.alert)).toEqual({
+      type: 'callout',
+      props: { icon: '⚠️', backgroundColor: 'yellow' },
+    });
+    expect(stored(ids.image)).toEqual({ type: 'callout', props: {} });
+    expect(searchBlocks(ws.sqlite, 'can than').map((hit) => hit.id)).toContain(ids.pasted);
+    expect(checkWorkspace(ws.db, ws.sqlite)).toEqual([]);
   });
 
   it('moves the children of a converted code box out, right after it', () => {
