@@ -25,7 +25,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 | P6 | Media | Local images and files, link previews, bookmarks, embeds | In progress: all tasks done locally; previews against the real web and Play in a visible window are manual checks; CI not yet run |
 | P7 | Search | Full-text search with Vietnamese rules | In progress: all tasks done locally; CI not yet run |
 | P8 | Import, export, backup | Notion/Markdown/CSV import, native archive, backup and restore | In progress: P8.1–P8.5 done locally |
-| P9 | Password lock | Optional encryption on disk, password screen, change password, recovery key, automatic lock | Not started |
+| P9 | Password lock | Optional encryption on disk, password screen, change password, recovery key, automatic lock | In progress: P9.1–P9.4 done locally; CI not yet run |
 | P10 | Release validation | All acceptance scenarios, manual Windows checks, budgets, installer | Not started |
 | P11 | Journal | Days with real dates, topics, timeline and topic views, Notion journal conversion | Not started |
 | P12 | AI access (research first) | Read tools, read-only MCP server, then in-app chat | Not started |
@@ -194,7 +194,7 @@ Other decisions taken in P2 (recorded in ARCHITECTURE.md, changelog 2026-12-07):
 Open:
 - Opening the 10,000-block page takes about 2.7 s from launch to every block rendered, all of it BlockNote rendering. No P2 budget covers it; the 2,000-block first paint (≤ 300 ms) and cold start (≤ 2 s) budgets are checked in P10, together with the virtualized-rendering question in §3.7.
 - Shift+Tab on a top-level block moves the focus out of the editor (the browser's default). Keyboard rules belong to P4.
-- Recovery files are plain JSON; with the password lock (P9) they must be encrypted.
+- Recovery files are plain JSON; with the password lock (P9) they must be encrypted. Done in P9: sealed while an encrypted workspace is unlocked.
 - Benchmarks of the store ran under Node 22, not inside Electron (same SQLite binary). CI has not run (P1.11).
 
 ---
@@ -469,7 +469,7 @@ Open:
   - Resizing images.
   - Removing assets no block refers to, planned with the trash purge (§6.9).
   - Notion media in a paste stays a placeholder with `missing-asset`: the clipboard has only its address (§3.5). Attachments arrive with the P8 import.
-- **Encrypted assets** come with the password lock (P9.4).
+- **Encrypted assets** come with the password lock (P9.4). Done.
 - **CI** has not run (P1.11).
 
 ---
@@ -610,10 +610,10 @@ Goal: on a shared computer, nobody can read the notes without the password, whet
 
 ### Tasks
 
-- [ ] **P9.1 Keys.** Data key; scrypt or Argon2id wrapping key with stored salt and parameters; wrapped data key; recovery key wrapping the same data key. Unit tests for wrap, unwrap, wrong password, changed parameters.
-- [ ] **P9.2 Turn on, change, turn off.** Encrypt the database (`rekey`) and assets with progress and verification before anything is removed; change password by re-wrapping; turn off with password and warning; recovery key shown once and confirmed.
-- [ ] **P9.3 Password screen and locking.** Password screen at start with the list of known workspaces; automatic lock after idle time, on sleep and session lock, and Ctrl+L; locking flushes saves, closes the database, drops the key and clears renderer state; unlocking restores tabs; growing delay after wrong passwords.
-- [ ] **P9.4 Encrypted assets and backups.** Asset files encrypted with AES-256-GCM and keyed-hash names; the asset protocol decrypts while serving; backups and exports of a locked workspace stay encrypted.
+- [x] **P9.1 Keys.** Data key; scrypt or Argon2id wrapping key with stored salt and parameters; wrapped data key; recovery key wrapping the same data key. Unit tests for wrap, unwrap, wrong password, changed parameters.
+- [x] **P9.2 Turn on, change, turn off.** Encrypt the database (`rekey`) and assets with progress and verification before anything is removed; change password by re-wrapping; turn off with password and warning; recovery key shown once and confirmed.
+- [x] **P9.3 Password screen and locking.** Password screen at start with the list of known workspaces; automatic lock after idle time, on sleep and session lock, and Ctrl+L; locking flushes saves, closes the database, drops the key and clears renderer state; unlocking restores tabs; growing delay after wrong passwords.
+- [x] **P9.4 Encrypted assets and backups.** Asset files encrypted with AES-256-GCM and keyed-hash names; the asset protocol decrypts while serving; backups of a locked workspace stay encrypted. Exports (MyNote archives) are deliberately not encrypted; Export everything warns first (see Evidence).
 
 ### Done when
 
@@ -624,7 +624,15 @@ Goal: on a shared computer, nobody can read the notes without the password, whet
 
 ### Evidence
 
-_(not started)_
+- **P9** (2026-12-09): design in ARCHITECTURE.md §4.3 "As built (P9)".
+  - Keys (`packages/store/src/keys.ts`): scrypt from Node's `crypto` (no dependency; Argon2id would need a native module), N = 2^17, r = 8, p = 1; AES-256-GCM wrapping; HKDF-derived database, asset and recovery-file keys; the recovery key alphabet without look-alikes. Encrypted asset files and their keyed names in the same module.
+  - Turning on and off, change password, new recovery key, settling an interrupted change and sweeping stale files: `packages/store/src/password-lock.ts`. The worker starts locked when the folder's database is encrypted and answers only the lock operations until unlocked; the main process (`src/main/lock.ts`) keeps the wrong-password delay, locks on idle, sleep and screen lock, and passes progress to the window.
+  - Renderer: the password screen (`shell/lock/LockScreen.tsx`) with the workspace picker, the recovery key and a new password; Settings (`dialogs/settings/`) with Appearance (theme) and Password lock (turn on in three steps with progress, idle time, lock on sleep, Lock now, change password, new recovery key, turn off with a warning); Settings in the sidebar foot and the workspace menu (with Lock now), Ctrl+, and Ctrl+L. An encrypted backup made with another key asks for its password when restored (`BackupPassword.tsx`).
+  - Exports: an archive exists to be read elsewhere, so it is not encrypted. With the lock on, Export everything warns that the file will be readable without the password and points to Back up now, which stays encrypted. This narrows the task's "backups and exports stay encrypted" to backups.
+  - Idle time is the computer's idle time (`powerMonitor.getSystemIdleTime`), so typing in another app keeps MyNote unlocked; the Settings text says "When the computer has not been used for this long". Test builds can set `MYNOTE_E2E_IDLE_LOCK_MS`, which measures input in the window instead.
+  - Done-when checks: with the lock on, a plain SQLite connection gets "file is not a database", and no file in the workspace or a backup contains a known note text (UTF-8, UTF-16) or a file's content (integration and E2E); changing the password leaves the database file byte-identical, the old password is refused and the recovery key opens it (integration and E2E); locking right after typing keeps every character, and a heap snapshot of the window after locking holds no note text (E2E); turning off gives back the same rows in `blocks`, `assets`, `block_links` and `meta` and plain files (integration).
+  - Tests: 9 unit tests on keys (Unicode forms, wrong password, changed N, r, salt or bytes, the two wrappings apart, nothing secret in the key file, damaged and newer key files, scrypt bounds, recovery key format, asset encryption against another key, hash or byte); 6 unit tests on the delay, the bridge schemas, typing a recovery key and the strength hint; 10 integration tests (turn on, wrong password and recovery key, new files and deduplication, a damaged encrypted file, change password, new recovery key, turn off, three interrupted changes, an encrypted backup restored with the password and refused without or with the wrong keys); 4 E2E tests (turn on, Ctrl+L while typing, heap snapshot, unlock; the password screen at start, the growing wait, the recovery key and a new password across restarts; an image pasted while locked shows after unlocking, backup and restore keep the key file; idle and screen lock, turning off).
+  - Not done: Windows Hello (optional, §4.3). Real sleep and Windows+L are simulated through `powerMonitor` events in tests; check them by hand in P10.
 
 ---
 

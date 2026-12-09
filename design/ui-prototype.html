@@ -519,6 +519,113 @@ body.resizing-peek, body.resizing-peek * { cursor: col-resize !important; user-s
 .flash { animation: flash 1600ms var(--ease); }
 @keyframes flash { 0%, 30% { background: rgba(255, 212, 0, 0.28); } 100% { background: transparent; } }
 
+/* ---------- Lock screen (P9) ---------- */
+.lock { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: var(--bg-sidebar); animation: fadeIn 220ms var(--ease); }
+.lock[hidden] { display: none; }
+.lock.leaving { animation: lockOut 320ms var(--ease) forwards; }
+.lock.leaving .lock-card { animation: cardOut 320ms var(--ease) forwards; }
+@keyframes lockOut { to { opacity: 0; } }
+@keyframes cardOut { to { opacity: 0; transform: scale(1.03); } }
+.lock-card { width: min(340px, calc(100vw - 32px)); display: flex; flex-direction: column; align-items: center; text-align: center; animation: dialogIn 360ms var(--ease-out); }
+.lock-mark { width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #2f80d1, #7b5cc9); box-shadow: 0 6px 18px rgba(47, 128, 209, 0.28); margin-bottom: 28px; }
+.lock-card h1 { font: 600 22px/1.25 var(--font-display); margin: 0 0 6px; letter-spacing: -0.01em; }
+.lock-sub { color: var(--text-2); margin: 0 0 18px; }
+.lock-ws { display: flex; align-items: center; gap: 9px; width: 100%; height: 40px; padding: 0 10px 0 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-elevated); margin-bottom: 10px; text-align: left; transition: border-color 120ms; }
+.lock-ws .ws-name { flex: 1; min-width: 0; }
+.lock-ws:hover { border-color: var(--border-strong); }
+.lock-ws .ws-name { font-weight: 500; }
+.lock-ws .lock-badge { color: var(--text-3); }
+.lock-form { width: 100%; display: flex; flex-direction: column; gap: 10px; }
+.lock-form .btn-primary { height: 36px; justify-content: center; font-size: 14px; }
+.lock-form .btn-primary:disabled { opacity: 0.55; cursor: default; filter: none; transform: none; }
+.lock-msg { min-height: 20px; font-size: 12.5px; color: var(--text-3); text-align: left; }
+.lock-msg.err { color: var(--danger); }
+.lock-link { color: var(--accent); font-size: 13px; margin-top: 16px; padding: 2px 4px; border-radius: 4px; }
+.lock-link:hover { text-decoration: underline; }
+.shake { animation: shake 360ms var(--ease); }
+@keyframes shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+
+/* Fields shared by the lock screen and Settings */
+.field { position: relative; display: flex; align-items: center; }
+.field input { width: 100%; height: 36px; padding: 0 38px 0 11px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-elevated); outline: none; transition: border-color 120ms, box-shadow 120ms; }
+.field input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.field input.mono { font-family: var(--mono); letter-spacing: 0.04em; text-transform: uppercase; }
+.field.invalid input { border-color: var(--danger); box-shadow: 0 0 0 3px var(--c-red-bg); }
+.field .reveal { position: absolute; right: 5px; width: 28px; height: 28px; }
+.field-label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text-2); margin: 0 0 5px; text-align: left; }
+
+/* ---------- Settings dialog (P9) ---------- */
+.scrim.settings-scrim { padding-top: 8vh; }
+.dialog.settings { width: min(780px, calc(100vw - 32px)); height: min(560px, calc(100vh - 16vh)); display: grid; grid-template-columns: 200px 1fr; }
+.set-nav { background: var(--bg-sidebar); border-right: 1px solid var(--border); padding: 14px 8px; display: flex; flex-direction: column; gap: 1px; }
+.set-nav h2 { font-size: 12px; font-weight: 600; color: var(--text-3); margin: 2px 8px 8px; }
+.set-nav button { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 8px; border-radius: var(--radius); color: var(--text-2); font-weight: 500; text-align: left; }
+.set-nav button:hover { background: var(--bg-hover); color: var(--text); }
+.set-nav button[aria-current="page"] { background: var(--bg-active); color: var(--text); }
+.set-main { position: relative; overflow-y: auto; min-width: 0; }
+.set-close { position: absolute; top: 12px; right: 12px; z-index: 1; }
+.set-pane { padding: 22px 32px 32px; animation: paneIn 220ms var(--ease-out); }
+@keyframes paneIn { from { opacity: 0; transform: translateY(4px); } }
+.set-pane h3 { font: 600 18px/1.3 var(--font-display); margin: 0 0 4px; }
+.set-intro { color: var(--text-2); margin: 0 0 18px; max-width: 520px; }
+.set-group { border-top: 1px solid var(--border); }
+.set-row { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.set-row .sr-text { flex: 1; min-width: 0; }
+.set-row .sr-title { font-weight: 500; }
+.set-row .sr-desc { color: var(--text-3); font-size: 12.5px; margin-top: 1px; }
+.set-row select { height: 30px; padding: 0 8px; border-radius: var(--radius); border: 1px solid var(--border-strong); background: var(--bg-elevated); color: var(--text); font: inherit; }
+.set-row .btn-ghost { flex: none; }
+.btn-ghost.danger { color: var(--danger); border-color: var(--c-red-bg); }
+.btn-ghost.danger:hover { background: var(--c-red-bg); }
+.status-card { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; border-radius: 10px; background: var(--bg-subtle); border: 1px solid var(--border); margin-bottom: 18px; }
+.status-card .sc-icon { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; flex: none; }
+.status-card.on .sc-icon { background: var(--c-green-bg); color: var(--c-green-tx); }
+.status-card.off .sc-icon { background: var(--c-gray-bg); color: var(--c-gray-tx); }
+.status-card .sc-title { font-weight: 600; }
+.status-card .sc-desc { color: var(--text-2); font-size: 13px; margin-top: 2px; }
+.status-card .btn-primary { margin-left: auto; align-self: center; flex: none; }
+.callout-warn { display: flex; gap: 10px; padding: 10px 12px; border-radius: 8px; background: var(--c-amber-bg); color: var(--c-amber-tx); font-size: 13px; margin: 0 0 16px; }
+.callout-warn svg { margin-top: 2px; }
+.callout-warn.danger { background: var(--c-red-bg); color: var(--c-red-tx); }
+.set-note { color: var(--text-3); font-size: 12.5px; margin-top: 14px; display: flex; gap: 6px; align-items: center; }
+.toggle { position: relative; width: 34px; height: 20px; border-radius: 10px; background: var(--border-strong); flex: none; transition: background 160ms var(--ease); }
+.toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.25); transition: transform 200ms var(--ease-out); }
+.toggle[aria-checked="true"] { background: var(--accent); }
+.toggle[aria-checked="true"]::after { transform: translateX(14px); }
+.steps { display: flex; gap: 6px; align-items: center; color: var(--text-3); font-size: 12px; font-weight: 600; margin-bottom: 14px; }
+.steps span { display: inline-flex; align-items: center; gap: 6px; }
+.steps i { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 11px; background: var(--bg-active); color: var(--text-2); }
+.steps .cur { color: var(--text); }
+.steps .cur i { background: var(--accent); color: var(--accent-text); }
+.steps .done i { background: var(--c-green-bg); color: var(--c-green-tx); }
+.steps .bar { width: 22px; height: 1px; background: var(--border-strong); }
+.flow { max-width: 440px; display: flex; flex-direction: column; gap: 12px; }
+.flow .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
+.flow .btn-primary { height: 30px; padding: 0 14px; }
+.flow .btn-primary:disabled { opacity: 0.5; cursor: default; filter: none; transform: none; }
+.flow .btn-primary.danger { background: var(--danger); }
+.meter { display: flex; gap: 4px; align-items: center; font-size: 12px; color: var(--text-3); }
+.meter b { height: 4px; flex: 1; border-radius: 2px; background: var(--bg-active); transition: background 200ms; }
+.meter[data-level="1"] b:nth-child(-n+1) { background: var(--danger); }
+.meter[data-level="2"] b:nth-child(-n+2) { background: #cb912f; }
+.meter[data-level="3"] b:nth-child(-n+3) { background: var(--success); }
+.meter span { width: 70px; text-align: right; }
+.reckey { font: 600 18px/1.4 var(--mono); letter-spacing: 0.06em; text-align: center; padding: 16px 12px; border-radius: 10px; border: 1px dashed var(--border-strong); background: var(--bg-subtle); user-select: all; word-spacing: 0.2em; }
+.reckey-actions { display: flex; gap: 8px; justify-content: center; }
+.reckey-actions .btn-ghost { display: inline-flex; align-items: center; gap: 6px; }
+.check-row { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; color: var(--text-2); cursor: pointer; text-align: left; }
+.check-row input { margin: 3px 0 0; accent-color: var(--accent); }
+.progress { height: 6px; border-radius: 3px; background: var(--bg-active); overflow: hidden; }
+.progress b { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width 260ms var(--ease); }
+.progress-text { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--text-2); }
+.set-theme { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 440px; }
+.set-theme button { border: 1px solid var(--border-strong); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; align-items: center; color: var(--text-2); font-weight: 500; }
+.set-theme button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); color: var(--text); }
+.set-theme .swatch { width: 100%; height: 52px; border-radius: 6px; border: 1px solid var(--border); }
+.set-theme .sw-light { background: linear-gradient(90deg, #f7f7f5 30%, #fff 30%); }
+.set-theme .sw-dark { background: linear-gradient(90deg, #202020 30%, #191919 30%); }
+.set-theme .sw-system { background: linear-gradient(90deg, #fbfbfa 50%, #191919 50%); }
+
 /* Design notes overlay (prototype only) */
 .design-note { position: fixed; right: 12px; bottom: 12px; z-index: 50; font-size: 12px; color: var(--text-3); background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; box-shadow: var(--shadow-pop); display: flex; gap: 8px; align-items: center; }
 .design-note b { color: var(--text-2); }
@@ -574,6 +681,13 @@ body.resizing-peek, body.resizing-peek * { cursor: col-resize !important; user-s
   <symbol id="i-db" viewBox="0 0 16 16"><ellipse cx="8" cy="4" rx="5" ry="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
   <symbol id="i-arrow-in" viewBox="0 0 16 16"><path d="M5 11l6-6M6 5h5v5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-enter" viewBox="0 0 16 16"><path d="M13 3.5v4a2 2 0 0 1-2 2H4M6.5 7L4 9.5 6.5 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.6v1.8M8 12.6v1.8M14.4 8h-1.8M3.4 8H1.6M12.5 3.5l-1.3 1.3M4.8 11.2l-1.3 1.3M12.5 12.5l-1.3-1.3M4.8 4.8L3.5 3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="8" r="4.4" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 16 16"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 16 16"><path d="M6.3 3.8A6.6 6.6 0 0 1 8 3.5C12 3.5 14.5 8 14.5 8a12 12 0 0 1-1.9 2.4M10.1 10.9A3 3 0 0 1 8 12.5C4 12.5 1.5 8 1.5 8a12.4 12.4 0 0 1 2.6-3.1M2.5 2.5l11 11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 16 16"><path d="M8 1.8a6.2 6.2 0 1 0 0 12.4c1 0 1.4-.6 1.4-1.3 0-1-.9-1.2-.9-2s.6-1.3 1.5-1.3h1.6a2.6 2.6 0 0 0 2.6-2.6C14.2 4.1 11.5 1.8 8 1.8z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="5" cy="7" r="0.9" fill="currentColor"/><circle cx="7.5" cy="4.6" r="0.9" fill="currentColor"/><circle cx="10.6" cy="5.4" r="0.9" fill="currentColor"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.2l6.2 11H1.8L8 2.2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 6.5v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.4" r="0.85" fill="currentColor"/></symbol>
+  <symbol id="i-download" viewBox="0 0 16 16"><path d="M8 2.5v8M5 7.5l3 3 3-3M3 13h10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-updown" viewBox="0 0 16 16"><path d="M5 6l3-3 3 3M5 10l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
@@ -599,6 +713,7 @@ body.resizing-peek, body.resizing-peek * { cursor: col-resize !important; user-s
         <button class="sb-item" data-action="import"><svg width="16" height="16"><use href="#i-import"/></svg>Import</button>
         <button class="sb-item" data-action="backup"><svg width="16" height="16"><use href="#i-shield"/></svg>Back up now</button>
         <button class="sb-item" data-action="trash" id="trash-btn"><svg width="16" height="16"><use href="#i-trash"/></svg>Trash<span class="trash-count" id="trash-count"></span></button>
+        <button class="sb-item" data-action="settings" title="Settings (Ctrl+,)"><svg width="16" height="16"><use href="#i-gear"/></svg>Settings<span class="kbd">Ctrl ,</span></button>
         <div class="sb-item" style="cursor:default">
           <span style="color:var(--text-3)">Theme</span>
           <div class="theme-switch" role="group" aria-label="Theme">
@@ -647,8 +762,11 @@ body.resizing-peek, body.resizing-peek * { cursor: col-resize !important; user-s
   </main>
 </div>
 
+<div class="lock" id="lock" hidden>
+  <div class="lock-card" id="lock-card" role="dialog" aria-label="MyNote is locked"></div>
+</div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
-<div class="design-note"><b>UI prototype</b> · sample data · editor is a placeholder · tabs: Alt+T / Alt+W / Alt+1…9 here (the app uses Ctrl)</div>
+<div class="design-note"><b>UI prototype</b> · sample data · editor is a placeholder · tabs: Alt+T / Alt+W / Alt+1…9 here (the app uses Ctrl) · password <b>mynote</b> · lock Alt+L · settings Ctrl+,</div>
 
 <script>
 /* ===================== Sample data (prototype only) ===================== */
@@ -1035,8 +1153,8 @@ function toast(text, actionLabel, action) {
   setTimeout(close, 4200);
 }
 let scrimEl = null;
-function closeDialog() {
-  if (!scrimEl) return;
+function closeDialog(force = false) {
+  if (!scrimEl || (scrimEl.dataset.busy && !force)) return;
   const s = scrimEl; scrimEl = null;
   s.classList.add('closing'); afterAnim(s, () => s.remove(), 200);
 }
@@ -1465,7 +1583,7 @@ document.addEventListener('click', e => {
     case 'trash': e.stopPropagation(); openTrash(t); break;
     case 'import': e.stopPropagation(); showMenu(t, [{ label: 'Import' }, { label: 'Notion export (HTML, ZIP)', icon: 'import', run: () => toast('Would open a file picker for a Notion export') }, { label: 'Markdown files', icon: 'text', run: () => toast('Would open a file picker for Markdown') }, { label: 'CSV as a database', icon: 'table', run: () => toast('Would ask for the title column and column types') }, '-', { label: 'Export workspace archive', icon: 'copy', run: () => toast('Would write a MyNote archive') }]); break;
     case 'backup': { const s = $('#save-status'); s.dataset.state = 'saving'; s.lastElementChild.textContent = 'Backing up…'; setTimeout(() => { s.dataset.state = 'saved'; s.lastElementChild.textContent = 'Saved'; toast('Backup written to Documents\\MyNote backups', 'Show', () => toast('Would open the folder')); }, 900); break; }
-    case 'ws-menu': e.stopPropagation(); showMenu(t, [{ label: 'Workspace' }, { label: 'Open another workspace folder…', icon: 'import', run: () => toast('Would open a folder picker') }, { label: 'Restore a backup…', icon: 'restore', run: () => toast('Would verify the backup and create a new workspace folder') }, { label: 'Check workspace', icon: 'shield', run: () => toast('Workspace check: no problems found') }]); break;
+    case 'ws-menu': e.stopPropagation(); showMenu(t, [{ label: 'Workspace' }, { label: 'Open another workspace folder…', icon: 'import', run: () => toast('Would open a folder picker') }, { label: 'Restore a backup…', icon: 'restore', run: () => toast('Would verify the backup and create a new workspace folder') }, { label: 'Check workspace', icon: 'shield', run: () => toast('Workspace check: no problems found') }, '-', { label: 'Settings', icon: 'gear', kbd: 'Ctrl ,', run: () => openSettings() }, ...(lockState.enabled ? [{ label: 'Lock now', icon: 'lock', kbd: 'Ctrl L', run: () => lockApp() }] : [])]); break;
     case 'page-menu': case 'peek-menu': e.stopPropagation(); showMenu(t, [{ label: 'Copy link', icon: 'link', run: () => toast('Link copied') }, { label: 'Duplicate', icon: 'copy', run: () => toast('Duplicated') }, { label: 'Move to…', icon: 'move', run: () => openSearch('move', state.current) }, { label: 'Export as Markdown', icon: 'import', run: () => toast('Would save a Markdown file') }, '-', { label: 'Move to trash', icon: 'trash', danger: true, run: () => trashPage(state.current) }], 'right'); break;
     case 'scroll-backlinks': $('#backlinks')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); break;
     case 'toggle-backlinks': t.closest('.backlinks').classList.toggle('open'); break;
@@ -1497,6 +1615,10 @@ document.addEventListener('input', e => {
   }
 });
 document.addEventListener('keydown', e => {
+  // While locked only the password screen takes keys (P9).
+  if (lockState.locked) return;
+  if ((e.ctrlKey || e.metaKey || e.altKey) && e.key.toLowerCase() === 'l' && lockState.enabled) { e.preventDefault(); lockApp(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); openSettings(); return; }
   if (e.target.matches?.('.page-title') && e.key === 'Enter') { e.preventDefault(); e.target.closest('.page').querySelector('.editor-text')?.focus(); }
   if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'p')) { e.preventDefault(); openSearch(); }
   if ((e.ctrlKey || e.metaKey) && e.key === '\\') { e.preventDefault(); $('[data-action="toggle-sidebar"]').click(); }
@@ -1521,6 +1643,337 @@ document.addEventListener('mouseup', e => { if (e.button === 3 || e.button === 4
 document.addEventListener('mousedown', e => { if (state.peek && !e.target.closest('#peek, [data-action], .menu, .scrim, .toast, .tabstrip')) closePeek(); });
 addEventListener('resize', positionInk);
 
+/* ===================== Password lock and Settings (P9) ===================== */
+/* The app starts on the password screen when the lock is on. Locking (Ctrl+L, idle, sleep) saves
+   pending edits, closes the workspace and clears what the window shows; unlocking brings the tabs
+   back. Settings is one dialog for every setting; Password lock is its first real section. */
+const lockState = {
+  enabled: true,
+  locked: false,
+  password: 'mynote',
+  recoveryKey: 'K7QM-2XD9-HP4R-W8TN-5VBC-J3LF',
+  idle: '15',
+  onSleep: true,
+  attempts: 0,
+  waitUntil: 0,
+};
+const knownWorkspaces = [
+  { id: 'main', name: 'My workspace', locked: true },
+  { id: 'copy', name: 'Bản khôi phục', locked: true },
+  { id: 'old', name: 'Old notes', locked: false },
+];
+let lockWs = 'main';
+let lockMode = 'password';           // password | recovery | reset
+let waitTimer = null;
+let settingsSection = 'lock';
+let lockFlow = null;                 // null | create1 | create2 | encrypting | change | newkey1 | newkey2 | off | decrypting
+let pendingKey = null;
+
+const KEY_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const newRecoveryKey = () => Array.from({ length: 6 }, () => Array.from({ length: 4 }, () => KEY_CHARS[Math.floor(Math.random() * KEY_CHARS.length)]).join('')).join('-');
+const normKey = v => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
+const fmtKey = v => normKey(v).slice(0, 24).replace(/(.{4})(?=.)/g, '$1-');
+const pwField = (id, placeholder, attrs = '') => `<div class="field"><input id="${id}" type="password" placeholder="${placeholder}" autocomplete="off" spellcheck="false" ${attrs}><button type="button" class="icon-btn reveal" data-s="reveal" data-for="${id}" aria-label="Show password" title="Show password">${icon('eye', 15)}</button></div>`;
+const meterHTML = id => `<div class="meter" id="${id}" data-level="0"><b></b><b></b><b></b><span></span></div>`;
+function strength(pw) {
+  if (!pw) return [0, ''];
+  if (pw.length < 8) return [1, 'Too short'];
+  const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter(r => r.test(pw)).length;
+  const score = 1 + (pw.length >= 12 ? 1 : 0) + (kinds >= 3 ? 1 : 0);
+  return [score, ['', 'Weak', 'Fair', 'Strong'][score]];
+}
+function setMeter(el, pw) { if (!el) return; const [lvl, label] = strength(pw); el.dataset.level = lvl; el.querySelector('span').textContent = label; }
+
+/* ----- Password screen ----- */
+function renderLock(focus = true) {
+  const ws = knownWorkspaces.find(w => w.id === lockWs);
+  const card = $('#lock-card');
+  const mark = `<div class="lock-mark">${icon('lock', 26)}</div>`;
+  const wsBtn = `<button type="button" class="lock-ws" data-s="lock-ws" aria-label="Choose a workspace" title="Choose a workspace"><span class="ws-avatar">${esc(ws.name[0])}</span><span class="ws-name">${esc(ws.name)}</span>${ws.locked ? `<span class="lock-badge">${icon('lock', 13)}</span>` : ''}<span class="lock-badge">${icon('chev-down', 14)}</span></button>`;
+  if (!ws.locked) {
+    card.innerHTML = `${mark}${wsBtn}
+      <form class="lock-form" id="lock-form"><button class="btn-primary" type="submit">Open</button></form>`;
+  } else if (lockMode === 'password') {
+    card.innerHTML = `${mark}${wsBtn}
+      <form class="lock-form" id="lock-form">${pwField('lock-pw', 'Password')}<div class="lock-msg" id="lock-msg"></div><button class="btn-primary" id="lock-go" type="submit">Unlock</button></form>
+      <button type="button" class="lock-link" data-s="lock-recovery">Forgot your password? Use your recovery key</button>`;
+  } else if (lockMode === 'recovery') {
+    card.innerHTML = `${mark}<h1>Use your recovery key</h1><p class="lock-sub">The 24-character key you saved when you turned the lock on.</p>${wsBtn}
+      <form class="lock-form" id="lock-form"><div class="field"><input id="lock-key" class="mono" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" maxlength="29" aria-label="Recovery key"></div>
+      <div class="lock-msg" id="lock-msg">Prototype key: ${lockState.recoveryKey}</div><button class="btn-primary" type="submit">Continue</button></form>
+      <button type="button" class="lock-link" data-s="lock-password">Back to password</button>`;
+  } else {
+    card.innerHTML = `${mark}<h1>Choose a new password</h1><p class="lock-sub">Your recovery key stays the same and keeps working.</p>
+      <form class="lock-form" id="lock-form">${pwField('reset-pw', 'New password')}${pwField('reset-pw2', 'Repeat the new password')}${meterHTML('reset-meter')}
+      <div class="lock-msg" id="lock-msg"></div><button class="btn-primary" type="submit">Save and unlock</button></form>`;
+  }
+  updateWait();
+  if (focus) setTimeout(() => card.querySelector('input, .btn-primary')?.focus(), 40);
+}
+function lockMessage(text, error = false) { const m = $('#lock-msg'); if (m) { m.textContent = text; m.classList.toggle('err', error); } }
+function shakeField(input) { const f = input.closest('.field'); f.classList.add('invalid'); const card = $('#lock-card'); card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake'); input.select(); }
+/* A growing wait after the third wrong password: 2 s, 4 s, 8 s … up to a minute. */
+function updateWait() {
+  clearInterval(waitTimer);
+  const go = $('#lock-go'); if (!go) return;
+  const tick = () => {
+    const left = Math.ceil((lockState.waitUntil - Date.now()) / 1000);
+    if (left > 0) { go.disabled = true; go.textContent = `Try again in ${left} s`; }
+    else { clearInterval(waitTimer); go.disabled = false; go.textContent = 'Unlock'; }
+  };
+  tick(); if (lockState.waitUntil > Date.now()) waitTimer = setInterval(tick, 250);
+}
+function lockApp(atStart = false) {
+  closeMenu(); closeDialog(true); if (state.peek) closePeek();
+  if (!atStart) flushSaves();
+  lockState.locked = true; lockMode = 'password'; lockFlow = null;
+  $('#app').inert = true;
+  // Nothing of the notes stays in the window while locked.
+  $('#page').innerHTML = ''; $('#tree').innerHTML = ''; $('#crumbs').innerHTML = '';
+  const lock = $('#lock'); lock.classList.remove('leaving'); lock.hidden = false;
+  renderLock();
+}
+function unlockApp(message) {
+  const ws = knownWorkspaces.find(w => w.id === lockWs);
+  lockState.locked = false; lockState.attempts = 0; lockState.waitUntil = 0;
+  $('#app').inert = false;
+  document.querySelector('.ws-name').textContent = ws.name;
+  document.querySelector('.ws-avatar').textContent = ws.name[0];
+  renderTree(); renderTabs(); showView(activeTab(), { animate: true });
+  const lock = $('#lock'); lock.classList.add('leaving');
+  afterAnim(lock, () => { lock.hidden = true; lock.classList.remove('leaving'); }, 360);
+  if (message) setTimeout(() => toast(message), 300);
+}
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'lock-form') return;
+  e.preventDefault();
+  const ws = knownWorkspaces.find(w => w.id === lockWs);
+  if (!ws.locked) return unlockApp(`Opened ${ws.name}`);
+  if (lockMode === 'password') {
+    const input = $('#lock-pw');
+    if (Date.now() < lockState.waitUntil || !input.value) return;
+    if (input.value === lockState.password) return unlockApp();
+    lockState.attempts++;
+    shakeField(input);
+    if (lockState.attempts >= 3) {
+      lockState.waitUntil = Date.now() + Math.min(60, 2 ** (lockState.attempts - 2)) * 1000;
+      lockMessage(`That password is not right. ${lockState.attempts} wrong tries in a row.`, true);
+      updateWait();
+    } else lockMessage('That password is not right.', true);
+  } else if (lockMode === 'recovery') {
+    const input = $('#lock-key');
+    if (normKey(input.value) === normKey(lockState.recoveryKey)) { lockMode = 'reset'; renderLock(); }
+    else { shakeField(input); lockMessage('That recovery key does not open this workspace.', true); }
+  } else {
+    const a = $('#reset-pw'), b = $('#reset-pw2');
+    if (a.value.length < 8) { shakeField(a); return lockMessage('Use at least 8 characters.', true); }
+    if (a.value !== b.value) { shakeField(b); return lockMessage('The two passwords are not the same.', true); }
+    lockState.password = a.value;
+    unlockApp('Password changed. Use the new password from now on.');
+  }
+});
+
+/* ----- Settings dialog ----- */
+const SETTINGS_SECTIONS = [
+  { id: 'appearance', label: 'Appearance', icon: 'palette' },
+  { id: 'lock', label: 'Password lock', icon: 'lock' },
+];
+function openSettings(section = settingsSection) {
+  const s = openDialog(`<nav class="set-nav" aria-label="Settings sections"><h2>Settings</h2>${SETTINGS_SECTIONS.map(x => `<button data-s="section" data-section="${x.id}">${icon(x.icon, 15)}${x.label}</button>`).join('')}</nav>
+    <div class="set-main"><button class="icon-btn set-close" data-s="close" aria-label="Close settings" title="Close (Esc)">${icon('x', 15)}</button><div id="set-pane"></div></div>`);
+  s.classList.add('settings-scrim');
+  s.firstElementChild.classList.add('settings');
+  s.firstElementChild.setAttribute('aria-label', 'Settings');
+  showSection(section);
+}
+function showSection(id) {
+  settingsSection = id;
+  document.querySelectorAll('.set-nav [data-section]').forEach(b => { if (b.dataset.section === id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  renderPane();
+}
+function renderPane() {
+  const pane = $('#set-pane'); if (!pane) return;
+  pane.innerHTML = `<div class="set-pane">${settingsSection === 'appearance' ? appearanceHTML() : lockPaneHTML()}</div>`;
+  if (scrimEl) scrimEl.dataset.busy = lockFlow === 'encrypting' || lockFlow === 'decrypting' ? '1' : '';
+  $('.set-close')?.toggleAttribute('hidden', !!scrimEl?.dataset.busy);
+  setTimeout(() => pane.querySelector('.flow input')?.focus(), 40);
+  if (lockFlow === 'encrypting' || lockFlow === 'decrypting') runProgress();
+}
+function appearanceHTML() {
+  const opt = (v, label) => `<button data-s="theme" data-value="${v}" aria-pressed="${themePref === v}"><span class="swatch sw-${v}"></span>${label}</button>`;
+  return `<h3>Appearance</h3><p class="set-intro">How MyNote looks on this computer.</p>
+    <div class="set-group"><div class="set-row" style="display:block"><div class="sr-title" style="margin-bottom:10px">Theme</div>
+    <div class="set-theme">${opt('light', 'Light')}${opt('dark', 'Dark')}${opt('system', 'Match Windows')}</div></div></div>`;
+}
+const stepsHTML = (cur, labels) => `<div class="steps">${labels.map((l, i) => `${i ? '<span class="bar"></span>' : ''}<span class="${i + 1 < cur ? 'done' : i + 1 === cur ? 'cur' : ''}"><i>${i + 1 < cur ? '✓' : i + 1}</i>${l}</span>`).join('')}</div>`;
+const CREATE_STEPS = ['Password', 'Recovery key', 'Encrypt'];
+function keyStepHTML(final) {
+  return `<p class="set-intro" style="margin:0">If you forget your password, this key is the only way to open your notes. It is shown only now.</p>
+    <div class="reckey" id="reckey">${pendingKey}</div>
+    <div class="reckey-actions"><button type="button" class="btn-ghost" data-s="copy-key">${icon('copy', 14)} Copy</button><button type="button" class="btn-ghost" data-s="save-key">${icon('download', 14)} Save as a text file</button></div>
+    <label class="check-row"><input type="checkbox" id="key-saved"> I have saved the key somewhere safe, not only on this computer.</label>
+    <div><label class="field-label" for="key-check">Type the last group of the key to confirm</label><div class="field"><input id="key-check" class="mono" maxlength="4" placeholder="XXXX" autocomplete="off" spellcheck="false" style="width:120px"></div></div>
+    <div class="actions"><button type="button" class="btn-ghost" data-s="${final === 'create' ? 'back-create' : 'cancel'}">${final === 'create' ? 'Back' : 'Cancel'}</button><button class="btn-primary" type="submit" disabled>${final === 'create' ? 'Turn on password lock' : 'Use this key'}</button></div>`;
+}
+function lockPaneHTML() {
+  const head = `<h3>Password lock</h3><p class="set-intro">Keeps your notes unreadable without your password: in MyNote, in the database file and in backups.</p>`;
+  switch (lockFlow) {
+    case 'create1': return head + stepsHTML(1, CREATE_STEPS) + `<form class="flow" data-flow="create1">
+      <div class="callout-warn">${icon('warn', 15)}<span>If you forget the password and lose the recovery key, nobody can open these notes again, not even with help.</span></div>
+      <div><label class="field-label" for="new-pw">New password</label>${pwField('new-pw', 'At least 8 characters')}</div>${meterHTML('new-meter')}
+      <div><label class="field-label" for="new-pw2">Repeat the password</label>${pwField('new-pw2', '')}</div>
+      <div class="lock-msg" id="flow-msg"></div>
+      <div class="actions"><button type="button" class="btn-ghost" data-s="cancel">Cancel</button><button class="btn-primary" type="submit" disabled>Continue</button></div></form>`;
+    case 'create2': return head + stepsHTML(2, CREATE_STEPS) + `<form class="flow" data-flow="create2">${keyStepHTML('create')}</form>`;
+    case 'encrypting': case 'decrypting': {
+      const on = lockFlow === 'encrypting';
+      return head + (on ? stepsHTML(3, CREATE_STEPS) : '') + `<div class="flow">
+        <div class="sr-title" style="font-weight:600">${on ? 'Encrypting your workspace…' : 'Decrypting your workspace…'}</div>
+        <div class="progress"><b id="prog-bar"></b></div><div class="progress-text"><span id="prog-step">Starting…</span><span id="prog-pct">0%</span></div>
+        <p class="set-note" style="margin-top:4px">${icon('shield', 13)} Keep MyNote open. Nothing is removed until every file is ${on ? 'encrypted' : 'decrypted'} and checked.</p></div>`;
+    }
+    case 'change': return head + `<form class="flow" data-flow="change"><div class="sr-title" style="font-weight:600">Change password</div>
+      <div><label class="field-label" for="cur-pw">Current password</label>${pwField('cur-pw', '')}</div>
+      <div><label class="field-label" for="new-pw">New password</label>${pwField('new-pw', 'At least 8 characters')}</div>${meterHTML('new-meter')}
+      <div><label class="field-label" for="new-pw2">Repeat the new password</label>${pwField('new-pw2', '')}</div>
+      <div class="lock-msg" id="flow-msg">Takes effect at once. Your recovery key keeps working.</div>
+      <div class="actions"><button type="button" class="btn-ghost" data-s="cancel">Cancel</button><button class="btn-primary" type="submit" disabled>Change password</button></div></form>`;
+    case 'newkey1': return head + `<form class="flow" data-flow="newkey1"><div class="sr-title" style="font-weight:600">New recovery key</div>
+      <p class="set-intro" style="margin:0">The old key stops working as soon as you confirm the new one.</p>
+      <div><label class="field-label" for="cur-pw">Current password</label>${pwField('cur-pw', '')}</div><div class="lock-msg" id="flow-msg"></div>
+      <div class="actions"><button type="button" class="btn-ghost" data-s="cancel">Cancel</button><button class="btn-primary" type="submit" disabled>Make a new key</button></div></form>`;
+    case 'newkey2': return head + `<form class="flow" data-flow="newkey2"><div class="sr-title" style="font-weight:600">Your new recovery key</div>${keyStepHTML('newkey')}</form>`;
+    case 'off': return head + `<form class="flow" data-flow="off"><div class="sr-title" style="font-weight:600">Turn off password lock</div>
+      <div class="callout-warn danger">${icon('warn', 15)}<span>Your notes and stored files will be kept unencrypted. Anyone who can use this computer account can read them, and so can backups made from now on. Backups made while the lock was on stay encrypted.</span></div>
+      <div><label class="field-label" for="cur-pw">Password</label>${pwField('cur-pw', '')}</div><div class="lock-msg" id="flow-msg"></div>
+      <div class="actions"><button type="button" class="btn-ghost" data-s="cancel">Cancel</button><button class="btn-primary danger" type="submit" disabled>Turn off and decrypt</button></div></form>`;
+  }
+  if (!lockState.enabled) {
+    return head + `<div class="status-card off"><div class="sc-icon">${icon('lock', 17)}</div><div><div class="sc-title">Password lock is off</div><div class="sc-desc">Anyone who can use this Windows account can open MyNote and read the workspace folder.</div></div><button class="btn-primary" data-s="turn-on">Turn on…</button></div>
+      <div class="set-group">
+        <div class="set-row"><div class="sr-text"><div class="sr-title">What turning it on does</div><div class="sr-desc">Encrypts the database, its search index and every stored file with your password. MyNote asks for it when it starts, and locks after a while without use. Changing the password later is instant.</div></div></div>
+      </div>`;
+  }
+  const idle = [['1', '1 minute'], ['5', '5 minutes'], ['15', '15 minutes'], ['30', '30 minutes'], ['60', '1 hour'], ['never', 'Never']];
+  return head + `<div class="status-card on"><div class="sc-icon">${icon('shield', 17)}</div><div><div class="sc-title">Password lock is on</div><div class="sc-desc">${esc(knownWorkspaces[0].name)} is encrypted. MyNote asks for the password when it starts and after it locks.</div></div></div>
+    <div class="set-group">
+      <div class="set-row"><div class="sr-text"><div class="sr-title">Lock after inactivity</div><div class="sr-desc">When the computer has not been used for this long.</div></div><select data-s="idle" aria-label="Lock after inactivity">${idle.map(([v, l]) => `<option value="${v}"${lockState.idle === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="set-row"><div class="sr-text"><div class="sr-title">Lock when the computer sleeps or the screen locks</div><div class="sr-desc">Also when you press Windows+L.</div></div><button class="toggle" role="switch" aria-checked="${lockState.onSleep}" data-s="on-sleep" aria-label="Lock when the computer sleeps"></button></div>
+      <div class="set-row"><div class="sr-text"><div class="sr-title">Lock now</div><div class="sr-desc">Ctrl+L locks at any time. Nothing you typed is lost.</div></div><button class="btn-ghost" data-s="lock-now">Lock now</button></div>
+      <div class="set-row"><div class="sr-text"><div class="sr-title">Password</div><div class="sr-desc">Takes effect at once. Your recovery key keeps working.</div></div><button class="btn-ghost" data-s="change">Change password…</button></div>
+      <div class="set-row"><div class="sr-text"><div class="sr-title">Recovery key</div><div class="sr-desc">Make a new key if the old one may be lost. The old key stops working.</div></div><button class="btn-ghost" data-s="newkey">New recovery key…</button></div>
+      <div class="set-row"><div class="sr-text"><div class="sr-title">Turn off password lock</div><div class="sr-desc">Decrypts the workspace and keeps it as plain files again.</div></div><button class="btn-ghost danger" data-s="turn-off">Turn off…</button></div>
+    </div>
+    <p class="set-note">${icon('shield', 13)} Backups made while the lock is on stay encrypted and open with the same password or recovery key. Exports (MyNote archives) are not encrypted.</p>`;
+}
+function flowMessage(text, error = false) { const m = $('#flow-msg'); if (m) { m.textContent = text; m.classList.toggle('err', error); } }
+/* Enables a flow's main button only when what it needs is filled in. */
+function validateFlow(form) {
+  const v = id => form.querySelector('#' + id)?.value ?? '';
+  const submit = form.querySelector('[type="submit"]');
+  setMeter(form.querySelector('#new-meter'), v('new-pw'));
+  let ok = true;
+  switch (form.dataset.flow) {
+    case 'create1': ok = v('new-pw').length >= 8 && v('new-pw') === v('new-pw2'); break;
+    case 'change': ok = !!v('cur-pw') && v('new-pw').length >= 8 && v('new-pw') === v('new-pw2'); break;
+    case 'newkey1': case 'off': ok = !!v('cur-pw'); break;
+    case 'create2': case 'newkey2': ok = form.querySelector('#key-saved').checked && normKey(v('key-check')) === pendingKey.slice(-4); break;
+  }
+  if (form.dataset.flow === 'create1' || form.dataset.flow === 'change') {
+    const a = v('new-pw'), b = v('new-pw2');
+    if (a && a.length < 8) flowMessage('Use at least 8 characters.');
+    else if (b && a !== b) flowMessage('The two passwords are not the same yet.');
+    else if (form.dataset.flow === 'change') flowMessage('Takes effect at once. Your recovery key keeps working.');
+    else flowMessage('');
+  }
+  submit.disabled = !ok;
+}
+function runProgress() {
+  const on = lockFlow === 'encrypting';
+  const steps = on
+    ? ['Encrypting the database and search index', 'Encrypting stored files', 'Checking every file opens with the key', 'Removing the unencrypted copies']
+    : ['Decrypting the database and search index', 'Decrypting stored files', 'Checking every file', 'Removing the encrypted copies'];
+  let pct = 0;
+  const timer = setInterval(() => {
+    pct = Math.min(100, pct + 4 + Math.random() * 6);
+    const step = steps[Math.min(steps.length - 1, Math.floor(pct / 25))];
+    const bar = $('#prog-bar'); if (!bar) return clearInterval(timer);
+    bar.style.width = pct + '%';
+    $('#prog-pct').textContent = Math.round(pct) + '%';
+    $('#prog-step').textContent = step === steps[1] ? `${step} (${Math.round(Math.max(0, pct - 25) / 25 * 48)} of 48)` : step;
+    if (pct >= 100) {
+      clearInterval(timer);
+      setTimeout(() => {
+        lockState.enabled = on; lockFlow = null; pendingKey = on ? null : pendingKey;
+        knownWorkspaces[0].locked = on;
+        renderPane();
+        toast(on ? 'Password lock is on. MyNote will ask for the password next time it starts.' : 'Password lock is off. The workspace is stored unencrypted.');
+      }, 350);
+    }
+  }, 160);
+}
+document.addEventListener('submit', e => {
+  const form = e.target.closest('.flow'); if (!form) return;
+  e.preventDefault();
+  const v = id => form.querySelector('#' + id)?.value ?? '';
+  const wrongPassword = () => { const input = form.querySelector('#cur-pw'); input.closest('.field').classList.add('invalid'); input.select(); flowMessage('That password is not right.', true); };
+  switch (form.dataset.flow) {
+    case 'create1': lockState.password = v('new-pw'); pendingKey = newRecoveryKey(); lockFlow = 'create2'; break;
+    case 'create2': lockState.recoveryKey = pendingKey; lockFlow = 'encrypting'; break;
+    case 'change': if (v('cur-pw') !== lockState.password) return wrongPassword(); lockState.password = v('new-pw'); lockFlow = null; toast('Password changed. The old password no longer opens this workspace.'); break;
+    case 'newkey1': if (v('cur-pw') !== lockState.password) return wrongPassword(); pendingKey = newRecoveryKey(); lockFlow = 'newkey2'; break;
+    case 'newkey2': lockState.recoveryKey = pendingKey; pendingKey = null; lockFlow = null; toast('New recovery key in use. The old key no longer works.'); break;
+    case 'off': if (v('cur-pw') !== lockState.password) return wrongPassword(); lockFlow = 'decrypting'; break;
+  }
+  renderPane();
+});
+document.addEventListener('input', e => {
+  const form = e.target.closest?.('.flow');
+  if (form) { e.target.closest('.field')?.classList.remove('invalid'); if (e.target.id === 'key-check') e.target.value = normKey(e.target.value).slice(0, 4); validateFlow(form); }
+  if (e.target.closest?.('#lock-form')) {
+    e.target.closest('.field')?.classList.remove('invalid');
+    if (e.target.id === 'lock-key') e.target.value = fmtKey(e.target.value);
+    if (e.target.id === 'reset-pw') setMeter($('#reset-meter'), e.target.value);
+  }
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'key-saved') validateFlow(e.target.closest('.flow'));
+  if (e.target.dataset?.s === 'idle') { lockState.idle = e.target.value; toast(e.target.value === 'never' ? 'MyNote will not lock by itself' : `MyNote locks after ${e.target.selectedOptions[0].text} without use`); }
+});
+/* Caps Lock warning on password fields. */
+document.addEventListener('keyup', e => {
+  if (e.target.type !== 'password' || !e.getModifierState) return;
+  const caps = e.getModifierState('CapsLock');
+  if (e.target.id === 'lock-pw' && !$('#lock-msg').classList.contains('err')) lockMessage(caps ? 'Caps Lock is on.' : '');
+});
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-action="settings"], [data-s]'); if (!t) return;
+  if (t.dataset.action === 'settings') return openSettings();
+  switch (t.dataset.s) {
+    case 'reveal': { const input = $('#' + t.dataset.for); const show = input.type === 'password'; input.type = show ? 'text' : 'password'; t.innerHTML = icon(show ? 'eye-off' : 'eye', 15); t.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); input.focus(); break; }
+    case 'lock-ws': {
+      e.stopPropagation();
+      const m = showMenu(t, [{ label: 'Workspaces on this computer' }, ...knownWorkspaces.map(w => ({ label: w.name + (w.locked ? '' : ' (no password)'), icon: w.locked ? 'lock' : 'db', run: () => { lockWs = w.id; lockMode = 'password'; renderLock(); } }))]);
+      m.style.zIndex = 80; break;
+    }
+    case 'lock-recovery': lockMode = 'recovery'; renderLock(); break;
+    case 'lock-password': lockMode = 'password'; renderLock(); break;
+    case 'close': closeDialog(); break;
+    case 'section': lockFlow = null; showSection(t.dataset.section); break;
+    case 'theme': themePref = t.dataset.value; try { localStorage.setItem('mynote-proto-theme', themePref); } catch {} applyTheme(); renderPane(); break;
+    case 'turn-on': lockFlow = 'create1'; renderPane(); break;
+    case 'back-create': lockFlow = 'create1'; renderPane(); break;
+    case 'cancel': lockFlow = null; pendingKey = null; renderPane(); break;
+    case 'change': lockFlow = 'change'; renderPane(); break;
+    case 'newkey': lockFlow = 'newkey1'; renderPane(); break;
+    case 'turn-off': lockFlow = 'off'; renderPane(); break;
+    case 'lock-now': lockApp(); break;
+    case 'on-sleep': lockState.onSleep = !lockState.onSleep; t.setAttribute('aria-checked', lockState.onSleep); break;
+    case 'copy-key': navigator.clipboard?.writeText(pendingKey).catch(() => {}); toast('Recovery key copied. Paste it somewhere safe, then clear the clipboard.'); break;
+    case 'save-key': toast('Would ask where to save “MyNote recovery key.txt”'); break;
+  }
+});
+
 /* ===================== Theme ===================== */
 const mq = matchMedia('(prefers-color-scheme: dark)');
 let themePref = 'system';
@@ -1538,6 +1991,8 @@ applyTheme();
 if (innerWidth < 760) $('#app').dataset.sidebar = 'closed';
 loadTabs();
 showView(activeTab(), { animate: false });
+// The lock is on in this prototype, so it starts on the password screen.
+if (lockState.enabled) lockApp(true);
 </script>
 </body>
 </html>

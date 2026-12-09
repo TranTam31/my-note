@@ -292,7 +292,7 @@ A lock screen alone protects nothing: anyone who can reach the computer can copy
 **Off by default; when turned on:**
 - The database is encrypted with **SQLite3 Multiple Ciphers** (through `better-sqlite3-multiple-ciphers`, section 5.1). The full-text index lives inside the same encrypted file, so search keeps working.
 - Asset files are encrypted with the same data key (authenticated encryption, AES-256-GCM); the asset protocol decrypts while serving. File names become a keyed hash of the content, so identical files are still stored once without exposing their plain hash.
-- Backups and exports made while locked are encrypted too.
+- Backups made while locked are encrypted too. Archives are not (they exist to be read elsewhere); exporting one with the lock on warns first.
 - The app starts on a **password screen**. Without the right password nothing can be read, by the app or by anyone else.
 
 **Keys.** A random **data key** encrypts the data. The password never encrypts data directly: it is stretched with a slow key-derivation function (scrypt or Argon2id) into a **wrapping key** that encrypts the data key. The workspace stores only the salt, the KDF parameters and the wrapped data key; never the password.
@@ -302,7 +302,7 @@ A lock screen alone protects nothing: anyone who can reach the computer can copy
 - **Recovery key**: shown once when the lock is turned on (to print or store elsewhere), and the user must confirm it was kept. It wraps the same data key. Without the password and the recovery key the data is lost; the app says so plainly.
 
 **Locking.**
-- Automatic lock after a chosen idle time (default 10 minutes), when the computer sleeps or the session is locked, and with **Lock now** (Ctrl+L).
+- Automatic lock after a chosen idle time (default 15 minutes), when the computer sleeps or the session is locked, and with **Lock now** (Ctrl+L).
 - Locking flushes the save queues, closes the database, and drops the data key from memory in the worker and the main process; editors and caches in the renderer are cleared, and the window shows the password screen. Unlocking reopens the tabs as they were (section 9.2).
 - Repeated wrong passwords add a growing delay.
 - Optional later: unlock with Windows Hello, by keeping the data key wrapped by the operating system (DPAPI) next to the password-wrapped copy.
@@ -312,6 +312,19 @@ A lock screen alone protects nothing: anyone who can reach the computer can copy
 **Effect on other parts.**
 - Other processes cannot read a locked workspace (4.1): the read-only MCP server (14.4) must ask the running, unlocked app, or is unavailable while locked.
 - Encryption is per workspace and transparent to the block store: no table or query changes.
+
+**As built (P9).**
+- **Key file.** `mynote.keys.json` beside the database: format, version, a key ID (HKDF of the data key, so a backup and a workspace can be matched without revealing the key), and two wrappings of the 32-byte data key, one by the password and one by the recovery key. Each wrapping is scrypt (N = 2^17, r = 8, p = 1, 16-byte salt; the parameters are stored and bounded when read) then AES-256-GCM with a purpose string as additional data. Passwords are compared in Unicode NFC. A password must have at least 8 characters.
+- **Derived keys.** HKDF-SHA256 from the data key, one per purpose: the database key (SQLite3 Multiple Ciphers, ChaCha20), the asset cipher key, the asset name key, and the recovery-file key. The data key itself is wiped once the derived keys exist.
+- **Recovery key.** 24 characters from 32 without look-alikes (no I, O, 0, 1), 120 bits, shown in six groups of four. Typed in any case, with or without dashes. Turning the lock on shows it once, with Copy and Save as a text file, and goes on only after the person ticks that it is kept and types its last group.
+- **Asset files.** `MNE1`, a 12-byte nonce, the AES-256-GCM ciphertext and its tag, with the plain SHA-256 as additional data. The file is named by HMAC-SHA256 of the plain hash, so identical files are still stored once. Every read decrypts and checks the hash; the asset protocol serves the decrypted bytes from memory with `Cache-Control: no-store`. **Show in folder** is refused while encrypted (Save a copy… writes the plain file).
+- **Turning on** runs in the worker: every file gets an encrypted copy (checked), the key file is written as `mynote.keys.json.pending`, the database is encrypted in place with `rekey` (WAL checkpointed before and after), a second connection must open it with the key and pass `quick_check`, then the key file takes its name and the plain copies are removed. A failure before the database changed undoes everything. **Turning off** is the same in reverse after the password: plain copies, `rekey` to none, check, then the key file and the encrypted copies are removed. At every open, `settlePasswordLock` finishes or undoes an interrupted change (a plain database never keeps a key file; an encrypted one adopts a pending key file), and `sweepAssetFiles` removes stale copies of files.
+- **Change password** and **new recovery key** wrap the same data key again and replace the key file atomically; nothing is re-encrypted. The recovery key can also set a new password, from the password screen.
+- **Locking.** The main process locks after the chosen idle time (1, 5, 15, 30 or 60 minutes, default 15, or never; measured as the computer's idle time), on `suspend` and `lock-screen` (a setting, on by default), and on **Lock now** (Ctrl+L, the workspace menu, Settings). It saves the window's edits, has the worker checkpoint and close the database and drop its keys, forgets the recovery-file key, clears the web cache and reloads the window. The renderer starts by asking `lock.status`: a locked workspace shows only the password screen, with the workspace picker; nothing else is loaded until it unlocks, and then the tabs come back from `ui-state.json`.
+- **Wrong passwords.** Two are free; from the third, each try waits 2 s, doubling up to 60 s. The main process enforces it (the renderer only shows the countdown); it covers the recovery key too and is kept in memory. scrypt is the defence against guessing from a copied folder.
+- **Recovery files** (§8.4) are sealed with AES-256-GCM under the recovery-file key while an encrypted workspace is unlocked; turning the lock on seals existing ones, turning it off opens them.
+- **Backups** (§11.4) of an encrypted workspace stay encrypted: the `VACUUM INTO` copy keeps the key, the files keep their encryption and names, and the key file is listed in `backup.json` (`encrypted: true`). A restore with the same data key needs nothing and gives the new workspace the current key file (today's password opens it); another backup asks for its password or recovery key. Every file must decrypt before the restore is accepted.
+- **Archives** (§11.3) are for reading the notes elsewhere, so they are not encrypted; with the lock on, Export everything first warns that the file will be readable without the password and points to Back up now.
 
 ---
 
@@ -1132,6 +1145,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-12-08: Backup and restore as built: `VACUUM INTO` folder with `backup.json`, restore checks, a new workspace ID for a copy whose ID is already known here, and the workspace menu with recent workspaces (§11.3, §11.4).
 - 2026-12-08: Native archive: export everything, open as a new workspace after checking the whole archive, switch to it (worker restart, `settings.json`) (§11.3).
 - 2026-12-08: Markdown (files, ZIP, folder) and CSV imports; folders read without leaving them (real paths checked); CSV column dialog with date order and decimal separator (§11.2).
+- 2026-12-09: Password lock as built: scrypt-wrapped data key in `mynote.keys.json`, HKDF-derived keys, encrypted and keyed-name asset files, crash-safe turn on and off, the password screen and Settings dialog, locking on idle (default 15 minutes, computer idle time), sleep and screen lock, sealed recovery files, encrypted backups; archives stay unencrypted, with a warning (§4.3, §11.3, §11.4).
 
 ---
 
