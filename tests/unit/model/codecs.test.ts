@@ -24,11 +24,12 @@ const richContent = [
       italic: true,
       underline: true,
       strike: true,
-      code: true,
       textColor: 'red',
       backgroundColor: 'yellow',
     },
   },
+  // Inline code takes no other style in the editor.
+  { type: 'text', text: 'code', styles: { code: true } },
   {
     type: 'link',
     href: 'https://example.com/a?b=c',
@@ -132,6 +133,35 @@ describe('text block codecs', () => {
     expect(
       blockTypes.get('checkListItem')!.markdown({ props: { checked: true }, content: [] }, ''),
     ).toBe('- [x] ');
+  });
+
+  it('drops styles the editor cannot combine with inline code', () => {
+    // Notion and Markdown allow bold or coloured code, and links around code; the editor's
+    // code mark excludes every other mark, and such text made the page fail to open.
+    const row: BlockRow = {
+      id: uuid(1),
+      type: 'paragraph',
+      parentId: uuid(0),
+      sortKey: 'a0',
+      props: {},
+      content: [
+        { type: 'text', text: 'npm i', styles: { bold: true, code: true, textColor: 'red' } },
+        {
+          type: 'link',
+          href: 'https://x.test',
+          content: [{ type: 'text', text: 'docs', styles: { code: true, italic: true } }],
+        },
+      ],
+    };
+    const decoded = rowToEditorBlock(blockTypes, { row, children: [] });
+    expect(decoded.content).toEqual([
+      { type: 'text', text: 'npm i', styles: { code: true } },
+      {
+        type: 'link',
+        href: 'https://x.test',
+        content: [{ type: 'text', text: 'docs', styles: { italic: true } }],
+      },
+    ]);
   });
 
   it('refuses editor types MyNote does not store', () => {

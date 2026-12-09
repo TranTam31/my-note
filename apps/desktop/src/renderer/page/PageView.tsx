@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Backlink, RecoveryEntry } from '../../shared/bridge';
 import { RecordProperties } from '../blocks/database/RecordProperties';
 import { PageEditor, type Reveal } from '../editor/PageEditor';
+import { EditorBoundary } from './EditorBoundary';
 import { call, errorMessage } from '../services/bridge';
 import { GoneView } from './GoneView';
 import { IconPicker } from './IconPicker';
@@ -187,16 +188,17 @@ export function PageView(props: PageViewProps) {
             <div className={styles.properties}>
               <RecordProperties pageId={pageId} />
             </div>
-            <PageEditor
-              key={`${pageId}:${load.generation}`}
-              pageId={pageId}
-              rows={load.rows}
-              role={role}
-              reveal={reveal}
-              recovery={props.recoveries.find((r) => r.pageId === pageId) ?? null}
-              onRecoveryHandled={() => props.onRecoveryHandled(pageId)}
-              onReady={onReady}
-            />
+            <EditorBoundary key={`${pageId}:${load.generation}`}>
+              <PageEditor
+                pageId={pageId}
+                rows={load.rows}
+                role={role}
+                reveal={reveal}
+                recovery={props.recoveries.find((r) => r.pageId === pageId) ?? null}
+                onRecoveryHandled={() => props.onRecoveryHandled(pageId)}
+                onReady={onReady}
+              />
+            </EditorBoundary>
             <Backlinks pageId={pageId} />
           </>
         )}

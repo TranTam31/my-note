@@ -70,8 +70,15 @@ export function encodeInline(content: unknown): Inline[] {
   });
 }
 
-function decodeText(item: TextInline): EditorStyledText {
-  return { type: 'text', text: item.text, styles: { ...item.styles } };
+/**
+ * The editor's inline code mark excludes every other mark (links included), and text carrying
+ * both makes the whole page fail to open. Notion and Markdown allow bold or linked code, so
+ * stored text may have it: code wins over other styles, and a link wins over code.
+ */
+function decodeText(item: TextInline, inLink = false): EditorStyledText {
+  const { code, ...rest } = item.styles;
+  if (!code) return { type: 'text', text: item.text, styles: { ...rest } };
+  return { type: 'text', text: item.text, styles: inLink ? rest : { code } };
 }
 
 /** Stored rich text → editor inline content. */
@@ -81,7 +88,11 @@ export function decodeInline(content: readonly Inline[]): unknown[] {
       case 'text':
         return decodeText(item);
       case 'link':
-        return { type: 'link', href: item.href, content: item.content.map(decodeText) };
+        return {
+          type: 'link',
+          href: item.href,
+          content: item.content.map((part) => decodeText(part, true)),
+        };
       case 'mention':
         return { type: 'mention', props: { targetId: item.targetId } };
       case 'webMention':
