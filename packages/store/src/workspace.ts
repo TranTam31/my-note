@@ -11,6 +11,7 @@ import { StoreError } from './errors';
 import type { WorkspaceKeys } from './keys';
 import { refreshSearchText } from './search';
 import { acquireWriterLock, type WriterLock } from './lock';
+import { upgradeFallbackBlocks } from './upgrades';
 import * as schema from './schema';
 
 export const DATABASE_FILE = 'mynote.sqlite';
@@ -102,6 +103,8 @@ export function openWorkspace(options: OpenWorkspaceOptions): Workspace {
     if (!readonly) cleanAssetStaging(options.dir);
     // Search text written by an older version is brought up to date, once (§6.2).
     if (!readonly) refreshSearchText(db, sqlite);
+    // Boxes of types MyNote has since learned to edit become those types, once (§7.4).
+    if (!readonly) upgradeFallbackBlocks(sqlite);
     const workspaceId = readOrCreateWorkspaceId(db, readonly);
     const rootId = readonly
       ? readRootId(db)
