@@ -1,6 +1,6 @@
 // Callouts as Notion has them (PLAN.md P11.4): an icon and a coloured box holding blocks, made
 // from the slash menu or Turn into, pasted from Notion, and upgraded from the read-only boxes an
-// earlier version stored (P11.9).
+// earlier version stored (P11.10).
 import { randomUUID } from 'node:crypto';
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';

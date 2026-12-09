@@ -1,5 +1,5 @@
 // One-time upgrades of stored blocks when MyNote learns a type it used to keep as a read-only
-// fallback box (§7.4, PLAN P11.9). The box kept its source record for this: nothing is imported
+// fallback box (§7.4, PLAN P11.10). The box kept its source record for this: nothing is imported
 // again. Runs at open, once per workspace and upgrade version, in one transaction.
 import {
   alertCalloutProps,

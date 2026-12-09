@@ -128,17 +128,28 @@ These come from a hands-on audit of Notion on November 14, 2026 (Windows, Chrome
 | S3 | Ctrl+D on selected blocks | Duplicates them with new IDs, in order. One undo removes all copies. |
 | S4 | Arrow keys while blocks are selected | Move the block selection (into a toggle's next sibling, onto a whole table). |
 
-MyNote's block selection is a run of sibling blocks kept outside ProseMirror. Escape selects the block at the caret, or the blocks a text selection spans. The editor's container then takes the focus, so keys and clipboard events go to the selection rather than to the text. In that mode:
+MyNote's block selection is a set of blocks kept outside ProseMirror, in document order. It may skip blocks and hold blocks under different parents (in different columns too), but never a block together with a block inside it: the outer one carries its children, and a column is never selected (its blocks stand for it). Escape selects the block at the caret, or the blocks a text selection spans. The editor's container then takes the focus, so keys and clipboard events go to the selection rather than to the text.
+
+With the mouse, as in Notion (from Notion's shortcut list and the user's own use):
+
+- Selected blocks are drawn as a tint over each one, inset from its top and bottom so selected neighbours stay apart, in a layer of its own above the editor (not styles on BlockNote's DOM).
+- A click on a block's handle (⋮⋮) selects that block and opens its menu; closing the menu leaves it selected. On a block already selected, the selection stays and the menu acts on all of it.
+- A press where there is no text (the margins beside the text column, below the last block, the gap beside a short block or between columns) and a drag draw a box; every block whose own line (its content without its children) the box touches is selected while the mouse moves, the outermost when a block and its parent are both touched. The view scrolls near its top and bottom edges. A press and release without moving clears the selection, and inside the editor puts the caret there. Presses on text, controls, a database view or the column resizer keep their own meaning.
+- With Shift held from the press, the blocks the box touches flip against the selection the drag started from (selected ones leave, the others join), recomputed as the box changes.
+- Shift+click on a block extends from the selection's anchor to it (siblings give the run between; blocks at different levels give every visible block between, outer blocks carrying their children); Alt+Shift+click adds or removes one block, also while editing.
+
+In block mode:
 
 - Up and Down move through visible blocks. A selected toggle holds its children, so Down goes past them.
 - Shift+Up and Shift+Down extend among siblings; past the first sibling, the parent becomes the selection.
 - Ctrl+A selects every top-level block.
-- Delete or Backspace removes the selection; Ctrl+D duplicates it after itself.
-- Tab, Shift+Tab and Ctrl+Shift+Up/Down move it.
+- Delete or Backspace removes the selection, also while a handle menu is open (the menu closes); nothing stays selected afterwards and the editor takes the focus back, so Ctrl+Z undoes it at once. Ctrl+D duplicates each run of neighbouring blocks after itself.
+- Tab, Shift+Tab and Ctrl+Shift+Up/Down move each run of neighbouring blocks on its own; Ctrl+Shift+Left/Right moves blocks between columns.
+- Ctrl+/ opens the handle menu of the first selected block. Every item of a handle menu opened on a selected block (Turn into, Colors, Duplicate, Delete, Move to) acts on the whole selection; Turn into skips blocks without text of their own, and Move to sends every block to the end of the chosen page in one worker call (`blocks.moveMany`).
 - Ctrl+C, Ctrl+X and Ctrl+V use the in-app clipboard (§3.5); Ctrl+Z and Ctrl+Y undo and redo.
 - Enter returns to editing at the end of the head block; typed characters are ignored.
 
-Each command is one editor transaction, so one undo step. Keys pressed while an input method is composing are never taken. Dragging the handle of a selected block drags the whole selection, and dragging near the top or bottom of the view scrolls it.
+Each command is one editor transaction, so one undo step. Keys pressed while an input method is composing are never taken, nor keys while a block menu is open. Blocks are dragged by their handle with mouse events (`selection/block-drag.ts`), not the browser's drag and drop: on Windows a native drag runs in the system's drag loop and the page gets no wheel events, so the wheel could not scroll while dragging. Dragging the handle of a selected block drags the whole selection, gathered above or below the block under the pointer (by which half of its own line the pointer is in) or in a column beside it, in document order, in one undo step. A faded copy follows the pointer and a line shows where the blocks will land; near the top or bottom of the view, and with the wheel, the view scrolls; Escape cancels.
 
 ### 3.3 Toggles, tables, mentions
 
@@ -1176,6 +1187,8 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-12-09: Callout as a stored type (MyNote's own block, drawn with BlockNote's frame): an emoji icon, a colour, blocks inside; from Notion exports, Notion paste and GitHub alerts, and stored callout boxes upgraded at open (upgrade version 2); the page icon picker moves to `ui/` for both (§7.4, §11).
 - 2026-12-09: Block and inline equations (KaTeX, offline) on BlockNote's source-with-preview support: from the Notion export, Notion paste and Markdown `$$`/`$`; `$$…$$` typed and Ctrl+Shift+E make inline ones; stored equation boxes upgraded at open (upgrade version 3); Escape in an equation's popup no longer selects the block (§6.3, §7.4, §11).
 - 2026-12-09: Column layouts on BlockNote's layout blocks: `columnList` and `column` stored types with width shares, pages allowed in columns, from the Notion export and Notion paste instead of flattening; made from the slash menu or by dragging a block beside another, resized from the gap, moved with Ctrl+Shift+←/→, unwrapped from a block's handle menu (§6.5, §7.4, §11). Pages imported before keep their flattened blocks (the export no longer has their columns in the workspace); importing them again brings the columns.
+- 2026-12-09: Block selection with the mouse, as in Notion: the handle selects its block, a box dragged from empty space selects what it touches (Shift flips it), Shift+click and Alt+Shift+click extend and toggle, Ctrl+/ opens the block menu. The selection becomes a set that may skip blocks; every block action applies to all of it in one undo step, Move to through a new `blocks.moveMany` operation (§3.2).
+- 2026-12-10: Blocks are dragged with mouse events instead of BlockNote's native drag and drop, so the wheel scrolls during a drag (Windows sends no wheel events during a native drag); MyNote draws the drop line and the preview (§3.2).
 
 ---
 
