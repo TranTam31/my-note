@@ -73,7 +73,10 @@ export function PageView(props: PageViewProps) {
     void (async () => {
       let next: Load;
       try {
+        const asked = performance.now();
         const tree = await call('blocks.loadTree', { rootId: pageId });
+        // A User Timing measure, so performance checks can see the load's share (§12.2).
+        performance.measure('mynote:load-page', { start: asked, end: performance.now() });
         const props = tree.root.props as { title: string; icon?: string };
         next = {
           state: 'ready',

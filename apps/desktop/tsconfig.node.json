@@ -11,6 +11,7 @@
     "src/worker",
     "src/shared",
     "electron.vite.config.ts",
+    "third-party-notices.ts",
     "vite.web.config.ts"
   ],
   "references": [{ "path": "../../packages/store" }, { "path": "../../packages/model" }]

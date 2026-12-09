@@ -196,16 +196,20 @@ export function PageEditor({
   onReady,
 }: PageEditorProps) {
   const [initialReveal] = useState(reveal);
-  const initialContent = useMemo(() => {
-    // Apply the saved open state before BlockNote renders the toggles; a revealed block's
-    // ancestors open.
-    writeToggleState(rows);
-    for (const id of initialReveal?.path ?? []) {
-      window.localStorage.setItem(toggleStateKey(id), 'true');
-    }
-    const blocks = buildTree(pageId, rows).map((node) => rowToEditorBlock(blockTypes, node));
-    return blocks.length > 0 ? (blocks as EditorBlocks) : undefined;
-  }, [pageId, rows, initialReveal]);
+  const initialContent = useMemo(
+    () =>
+      timed('mynote:initial-content', () => {
+        // Apply the saved open state before BlockNote renders the toggles; a revealed block's
+        // ancestors open.
+        writeToggleState(rows);
+        for (const id of initialReveal?.path ?? []) {
+          window.localStorage.setItem(toggleStateKey(id), 'true');
+        }
+        const blocks = buildTree(pageId, rows).map((node) => rowToEditorBlock(blockTypes, node));
+        return blocks.length > 0 ? (blocks as EditorBlocks) : undefined;
+      }),
+    [pageId, rows, initialReveal],
+  );
 
   // Pastes need the save pipeline (pages go through the worker), which lives in the effect below.
   const pasteRef = useRef<((event: ClipboardEvent, anchor?: InsertAnchor) => boolean) | null>(null);

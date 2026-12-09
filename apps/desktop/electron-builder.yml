@@ -20,6 +20,11 @@ asarUnpack:
 extraResources:
   - from: ../../packages/store/migrations
     to: migrations
+# Licenses of the packages inside the bundles and of the driver (third-party-notices.ts), next to
+# the LICENSE.electron.txt and LICENSES.chromium.html that electron-builder adds.
+extraFiles:
+  - from: out/THIRD-PARTY-NOTICES.txt
+    to: THIRD-PARTY-NOTICES.txt
 
 # The driver ships Node-API prebuilds that load in Electron as they are; nothing is rebuilt.
 npmRebuild: false

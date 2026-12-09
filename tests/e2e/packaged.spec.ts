@@ -2,10 +2,11 @@
 // from inside app.asar, and migrations come from the resources folder.
 // Run with `pnpm test:e2e:packaged` after `pnpm --filter @mynote/desktop package:dir`.
 // Packaged builds ignore MYNOTE_HIDDEN_WINDOW, so this test shows a window briefly.
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { launchApp, packagedExecutable } from './helpers/app';
+import { focusEnd, shownBlocks, waitForSaved, waitForWorkspace } from './helpers/editor';
 
 test.skip(!existsSync(packagedExecutable), 'no packaged build (run package:dir first)');
 
@@ -65,5 +66,41 @@ test('the packaged app opens an encrypted-capable workspace through the worker',
     expect(width).toBe(1);
   } finally {
     await launched.close();
+  }
+});
+
+test('the packaged app carries the license notices of everything it ships (P10.4)', () => {
+  const folder = dirname(packagedExecutable);
+  const notices = readFileSync(join(folder, 'THIRD-PARTY-NOTICES.txt'), 'utf8');
+  // BlockNote (MPL-2.0) and the SQLite driver with what it compiles in, each with its license text.
+  expect(notices).toMatch(/@blocknote\/core \S+\nLicense: MPL-2\.0\n\nMozilla Public License/);
+  expect(notices).toMatch(/better-sqlite3-multiple-ciphers \S+\nLicense: MIT/);
+  expect(notices).toContain('SQLite3 Multiple Ciphers');
+  // MyNote's own packages are not third-party.
+  expect(notices).not.toContain('@mynote/');
+  // Electron's and Chromium's notices, added by electron-builder.
+  expect(existsSync(join(folder, 'LICENSE.electron.txt'))).toBe(true);
+  expect(existsSync(join(folder, 'LICENSES.chromium.html'))).toBe(true);
+});
+
+test('the packaged app reopens its workspace with what was typed (P10.4)', async () => {
+  const first = await launchApp({ packaged: true });
+  const profile = first.userDataDir;
+  try {
+    await waitForWorkspace(first.page);
+    await focusEnd(first.page);
+    await first.page.keyboard.type('Gõ trong bản đóng gói');
+    await waitForSaved(first.page);
+    await first.app.close();
+
+    const again = await launchApp({ packaged: true, userDataDir: profile });
+    try {
+      await waitForWorkspace(again.page);
+      expect((await shownBlocks(again.page)).map((b) => b.text)).toContain('Gõ trong bản đóng gói');
+    } finally {
+      await again.app.close();
+    }
+  } finally {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
   }
 });
