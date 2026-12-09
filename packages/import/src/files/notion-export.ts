@@ -8,6 +8,7 @@
 import { posix } from 'node:path';
 import {
   checkValueForWrite,
+  codeContent,
   COLORS,
   databasePropsSchema,
   isCalendarDate,
@@ -624,6 +625,19 @@ class Converter {
     return { id, type, props, content, children };
   }
 
+  /** A block without rich text (divider, code): its ID and the block count, as for text blocks. */
+  private plainBlock(
+    type: string,
+    element: HtmlElement,
+    key: string,
+    props: Record<string, unknown>,
+    content: Inline[] | null,
+  ): ImportBlock {
+    const { id } = this.nextId(normalizeNotionId(element.attrs.id), key);
+    this.blockCount++;
+    return { id, type, props, content, children: [] };
+  }
+
   private fallback(
     element: HtmlElement,
     key: string,
@@ -740,7 +754,7 @@ class Converter {
         ];
       }
       case 'blockquote':
-        return [this.fallback(element, key, 'quote', textOf(element).trim())];
+        return [this.textBlock('quote', element, inline(element), key)];
       case 'aside': {
         if (!classes.includes('callout')) break;
         const parts = childElements(element);
@@ -767,13 +781,18 @@ class Converter {
         ];
       }
       case 'hr':
-        return [this.fallback(element, key, 'divider', '')];
+        return [this.plainBlock('divider', element, key, {}, null)];
       case 'pre': {
         const code = findFirst(element, (e) => e.tag === 'code');
+        const language = (element.attrs['data-notion-code-syntax'] ?? '').trim().slice(0, 100);
         return [
-          this.fallback(element, key, 'code', textOf(code ?? element), {
-            language: element.attrs['data-notion-code-syntax'] ?? '',
-          }),
+          this.plainBlock(
+            'codeBlock',
+            element,
+            key,
+            language ? { language } : {},
+            codeContent(textOf(code ?? element).slice(0, 1_000_000)),
+          ),
         ];
       }
       case 'nav':

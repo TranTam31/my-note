@@ -53,3 +53,43 @@ body {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* Code blocks (PLAN.md P11.3): a quiet box in the app's colours, as in Notion, instead of
+   BlockNote's black one. The highlighter writes each token's light and dark colours; BlockNote
+   always uses the dark ones. */
+:root .bn-block-content[data-content-type='codeBlock'] {
+  border-radius: var(--radius);
+  background-color: var(--code-bg);
+  color: var(--text);
+}
+
+:root .bn-block-content[data-content-type='codeBlock'] > pre {
+  --bn-suggestion-surface: var(--code-bg);
+  padding: 34px 22px 18px;
+  font-family: var(--mono);
+  font-size: 0.875em;
+  line-height: 1.55;
+}
+
+:root .bn-block-content[data-content-type='codeBlock'] > div > select {
+  top: 10px;
+  left: 16px;
+  color: var(--text-3);
+  opacity: 1;
+}
+
+:root .bn-block-content[data-content-type='codeBlock'] > div > select > option {
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+:root .bn-root .shiki {
+  color: var(--bn-suggestion-token-color, var(--shiki-light));
+}
+
+/* The same switch as the colour tokens (tokens.css). */
+@media (prefers-color-scheme: dark) {
+  :root .bn-root .shiki {
+    color: var(--bn-suggestion-token-color, var(--shiki-dark));
+  }
+}

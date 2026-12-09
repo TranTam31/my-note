@@ -56,3 +56,11 @@
   font: inherit;
   cursor: pointer;
 }
+
+/* "Copy" over the hovered code block (CodeCopyButton). */
+.codeCopy {
+  position: absolute;
+  z-index: 2;
+  border-radius: var(--radius);
+  background: var(--code-bg);
+}

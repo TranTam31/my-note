@@ -190,6 +190,18 @@ export const checkListItem = textType<{ checked: boolean }>({
   indentChildren: true,
 });
 
+/** BlockNote's quote (PLAN.md P11.4); like Notion's, it may hold blocks under it. */
+export const quote = textType<object>({
+  type: 'quote',
+  editorType: 'quote',
+  extra: {},
+  contentProps: [],
+  encodeExtra: () => ({}),
+  decodeExtra: () => ({}),
+  markdownPrefix: () => '> ',
+  indentChildren: false,
+});
+
 export const toggleListItem = textType<{ open?: true }>({
   type: 'toggleListItem',
   editorType: 'toggleListItem',

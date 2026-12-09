@@ -447,6 +447,9 @@ export interface Operations {
   'theme.set': { payload: { theme: ThemeChoice }; result: null };
   /** Copy link to block (§9.1): the main process writes the `mynote://` link to the clipboard. */
   'clipboard.copyBlockLink': { payload: { blockId: string }; result: { link: string } };
+  /** Plain text to the clipboard (a code block's Copy): written by the main process, which works
+   * whether or not the window has the focus. */
+  'clipboard.writeText': { payload: { text: string }; result: null };
   /** The renderer can take deep links now; queued ones are delivered. */
   'deepLinks.ready': { payload: Record<string, never>; result: null };
   /**
@@ -527,6 +530,7 @@ export const OPERATION_NAMES = [
   'theme.get',
   'theme.set',
   'clipboard.copyBlockLink',
+  'clipboard.writeText',
   'deepLinks.ready',
   'dev.saveClipboardSample',
 ] as const satisfies readonly OperationName[];
@@ -544,6 +548,7 @@ export const MAIN_OPERATIONS = [
   'theme.get',
   'theme.set',
   'clipboard.copyBlockLink',
+  'clipboard.writeText',
   'deepLinks.ready',
   'dev.saveClipboardSample',
   'assets.choose',

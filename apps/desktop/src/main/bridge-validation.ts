@@ -233,6 +233,7 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'theme.get': empty,
   'theme.set': z.object({ theme: z.enum(THEME_CHOICES) }).strict(),
   'clipboard.copyBlockLink': z.object({ blockId: id }).strict(),
+  'clipboard.writeText': z.object({ text: z.string().max(1_000_000) }).strict(),
   'deepLinks.ready': empty,
   'dev.saveClipboardSample': z
     .object({

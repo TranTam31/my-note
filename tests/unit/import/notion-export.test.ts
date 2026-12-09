@@ -115,10 +115,10 @@ describe('Notion export: the test page fixture', () => {
       'checkListItem',
       'toggleListItem',
       'toggleHeading',
-      'fallback:quote',
+      'quote',
       'fallback:callout',
-      'fallback:divider',
-      'fallback:code',
+      'divider',
+      'codeBlock',
       'fallback:equation',
       'fallback:table_of_contents',
       'table',
@@ -139,10 +139,9 @@ describe('Notion export: the test page fixture', () => {
     expect(children[9]!.props).toEqual({ checked: true });
     expect(children[10]!.props).toEqual({ checked: false });
     expect(children[12]!.props).toEqual({ level: 3 });
-    expect(children[16]!.props).toMatchObject({
-      text: expect.stringContaining('Xin chào'),
-      source: { language: 'tsx' },
-    });
+    expect(children[16]!.props).toEqual({ language: 'tsx' });
+    expect(text(children[16]!.content)).toContain('Xin chào');
+    expect(text(children[13]!.content)).toBe('Trích dẫn: “Học, học nữa, học mãi.”');
     expect(children[14]!.props).toMatchObject({
       text: 'Ghi chú nổi bật với biểu tượng bóng đèn.',
       source: { icon: '💡' },

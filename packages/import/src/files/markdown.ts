@@ -5,7 +5,13 @@
 // only read here.
 import { posix } from 'node:path';
 import { Lexer, type Token, type Tokens } from 'marked';
-import { parseWebUrl, youTubeVideoId, type Inline, type TextStyles } from '@mynote/model';
+import {
+  codeContent,
+  parseWebUrl,
+  youTubeVideoId,
+  type Inline,
+  type TextStyles,
+} from '@mynote/model';
 import {
   deriveId,
   ReportBuilder,
@@ -393,12 +399,25 @@ class MarkdownConverter {
         return this.convertList(token as Tokens.List, ctx, depth, before);
       case 'code': {
         const t = token as Tokens.Code;
-        return [this.fallback(ctx, 'code', t.text, { language: (t.lang ?? '').slice(0, 100) })];
+        const language = (t.lang ?? '').trim().slice(0, 100);
+        this.blockCount++;
+        return [
+          {
+            id: this.nextId(ctx.path),
+            type: 'codeBlock',
+            props: language ? { language } : {},
+            content: codeContent(t.text.slice(0, 1_000_000)),
+            children: [],
+          },
+        ];
       }
       case 'blockquote':
         return this.convertQuote(token as Tokens.Blockquote, ctx, depth);
       case 'hr':
-        return [this.fallback(ctx, 'divider', '')];
+        this.blockCount++;
+        return [
+          { id: this.nextId(ctx.path), type: 'divider', props: {}, content: null, children: [] },
+        ];
       case 'table':
         return [this.convertTable(token as Tokens.Table, ctx)];
       case 'html': {
@@ -557,7 +576,7 @@ class MarkdownConverter {
     return out;
   }
 
-  /** Quotes are read-only boxes, as for a Notion paste; `> [!NOTE]` alerts become callouts. */
+  /** A quote's first paragraph is its text, the rest its children; `> [!NOTE]` alerts become callouts. */
   private async convertQuote(
     quote: Tokens.Blockquote,
     ctx: PageContext,
@@ -565,9 +584,11 @@ class MarkdownConverter {
   ): Promise<ImportBlock[]> {
     const blocks = await this.convertBlocks(quote.tokens, ctx, depth + 1);
     let text = '';
+    let content: Inline[] = [];
     const first = blocks[0];
     if (first?.type === 'paragraph' && first.children.length === 0) {
-      text = plainText(first.content as Inline[]);
+      content = first.content as Inline[];
+      text = plainText(content);
       blocks.shift();
     }
     const alert = /^\[!(note|tip|important|warning|caution)\][ \t]*\n?/i.exec(text);
@@ -582,7 +603,7 @@ class MarkdownConverter {
         ),
       ];
     }
-    return [this.fallback(ctx, 'quote', text, {}, blocks)];
+    return [this.textBlock('quote', ctx, content, {}, blocks)];
   }
 
   private convertTable(table: Tokens.Table, ctx: PageContext): ImportBlock {

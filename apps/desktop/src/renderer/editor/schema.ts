@@ -1,12 +1,14 @@
 // The editor's block types: only those MyNote can store (ARCHITECTURE.md §7.3, §7.4).
-// Video, audio, code and quote blocks arrive with their model halves. Image and file are MyNote's
+// Video and audio blocks arrive with their model halves. Image and file are MyNote's
 // own (stored assets, §6.9), not BlockNote's URL-based ones.
 import {
   BlockNoteSchema,
+  createCodeBlockSpec,
   createHeadingBlockSpec,
   defaultBlockSpecs,
   defaultInlineContentSpecs,
 } from '@blocknote/core';
+import { codeBlockOptions } from '@blocknote/code-block';
 import { databaseBlockSpec } from '../blocks/database/DatabaseBlock';
 import { fallbackBlockSpec } from '../blocks/fallback/FallbackBlock';
 import {
@@ -27,6 +29,14 @@ export const schema = BlockNoteSchema.create({
     numberedListItem: defaultBlockSpecs.numberedListItem,
     checkListItem: defaultBlockSpecs.checkListItem,
     toggleListItem: defaultBlockSpecs.toggleListItem,
+    quote: defaultBlockSpecs.quote,
+    divider: defaultBlockSpecs.divider,
+    // Languages and highlighting from BlockNote's code-block package (Shiki, bundled: offline).
+    codeBlock: createCodeBlockSpec({
+      ...codeBlockOptions,
+      defaultLanguage: 'text',
+      indentLineWithTab: true,
+    }),
     table: defaultBlockSpecs.table,
     page: pageBlockSpec(),
     database: databaseBlockSpec(),

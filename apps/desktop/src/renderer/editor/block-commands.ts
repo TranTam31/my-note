@@ -139,7 +139,7 @@ export function indentBlocks(editor: MyNoteEditor, ids: readonly string[]): bool
   const list = siblings(editor, ids[0]!);
   const index = list.findIndex((b) => b.id === ids[0]);
   const target = list[index - 1];
-  // Pages, tables and fallback boxes hold no children in the editor.
+  // Pages, tables, dividers, code and media hold no children; fallback boxes none in the editor.
   if (
     !target ||
     ![
@@ -149,6 +149,7 @@ export function indentBlocks(editor: MyNoteEditor, ids: readonly string[]): bool
       'numberedListItem',
       'checkListItem',
       'toggleListItem',
+      'quote',
     ].includes(target.type)
   ) {
     return false;

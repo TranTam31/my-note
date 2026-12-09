@@ -20,4 +20,14 @@ describe('bridge request validation', () => {
     expect(validateRequest('ping', 'text')).toMatchObject({ ok: false });
     expect(validateRequest('ping', undefined)).toMatchObject({ ok: false });
   });
+
+  it('caps clipboard text at 1,000,000 characters', () => {
+    expect(validateRequest('clipboard.writeText', { text: 'const a = 1;' })).toMatchObject({
+      ok: true,
+    });
+    expect(validateRequest('clipboard.writeText', { text: 'x'.repeat(1_000_001) })).toMatchObject({
+      ok: false,
+    });
+    expect(validateRequest('clipboard.writeText', { text: 1 })).toMatchObject({ ok: false });
+  });
 });

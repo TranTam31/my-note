@@ -83,6 +83,7 @@ describe('text block codecs', () => {
     ['checkListItem', 'checkListItem', { ...text, checked: true }],
     ['checkListItem', 'checkListItem', { ...text, checked: false }],
     ['toggleListItem', 'toggleListItem', { ...text }],
+    ['quote', 'quote', { ...text }],
   ];
   it.each(cases)('%s → %s round-trips with rich text', (editorType, storedType, props) => {
     const block = editorBlock(editorType, props);
@@ -300,5 +301,77 @@ describe('tree', () => {
     expect(blocks.map((b) => b.id)).toEqual([uuid(2), uuid(1)]);
     expect(blocks[1]!.children.map((b) => b.id)).toEqual([uuid(4), uuid(3)]);
     expect(blocks[1]!.children[0]!.children.map((b) => b.id)).toEqual([uuid(5)]);
+  });
+});
+
+describe('divider and code block codecs (P11.2, P11.3)', () => {
+  it('round-trips a divider, which holds nothing', () => {
+    const block = { id: uuid(1), type: 'divider', props: {}, content: undefined, children: [] };
+    const { encoded, decoded } = roundTrip(block, 'divider');
+    expect(encoded).toMatchObject({ props: {}, content: null });
+    expect(decoded).toEqual(block);
+    expect(blockTypes.get('divider')!.markdown({ props: {}, content: null }, '')).toBe('---');
+    expect(blockTypes.get('divider')!.canContain).toBe('none');
+  });
+
+  it('keeps code as one plain run with its language, and fences it in Markdown', () => {
+    const block = {
+      id: uuid(1),
+      type: 'codeBlock',
+      props: { language: 'typescript' },
+      // The editor may report several runs; styles never apply to code.
+      content: [
+        { type: 'text', text: 'const a = ', styles: {} },
+        { type: 'text', text: '`x`;\n\tb', styles: {} },
+      ],
+      children: [],
+    };
+    const { encoded, decoded } = roundTrip(block, 'codeBlock');
+    expect(encoded.props).toEqual({ language: 'typescript' });
+    expect(encoded.content).toEqual([{ type: 'text', text: 'const a = `x`;\n\tb', styles: {} }]);
+    expect(decoded.content).toEqual(encoded.content);
+    const definition = blockTypes.get('codeBlock')!;
+    expect(definition.text({ props: {}, content: encoded.content })).toBe('const a = `x`;\n\tb');
+    expect(definition.markdown({ props: encoded.props, content: encoded.content }, '')).toBe(
+      '```typescript\nconst a = `x`;\n\tb\n```',
+    );
+    // A fence longer than any run of backticks inside.
+    const fenced = definition.markdown(
+      { props: {}, content: [{ type: 'text', text: 'a ``` b', styles: {} }] },
+      '',
+    );
+    expect(fenced).toBe('````\na ``` b\n````');
+  });
+
+  it('stores an empty plain-text code block as nothing', () => {
+    const block = {
+      id: uuid(1),
+      type: 'codeBlock',
+      props: { language: 'text' },
+      content: [],
+      children: [],
+    };
+    const { encoded, decoded } = roundTrip(block, 'codeBlock');
+    expect(encoded).toMatchObject({ props: {}, content: [] });
+    expect(decoded).toEqual(block);
+    expect(
+      blockTypes
+        .get('codeBlock')!
+        .content!.safeParse([{ type: 'text', text: 'x', styles: { bold: true } }]).success,
+    ).toBe(false);
+  });
+});
+
+describe('code languages (P11.3)', () => {
+  it('opens a language under the id the editor knows, keeping unknown names', () => {
+    const decode = (language: string) =>
+      blockTypes.get('codeBlock')!.editor!.decode({ props: { language }, content: [] }).props;
+    expect(decode('TypeScript')).toEqual({ language: 'typescript' });
+    expect(decode('Plain Text')).toEqual({ language: 'text' });
+    expect(decode('C++')).toEqual({ language: 'cpp' });
+    expect(decode('C#')).toEqual({ language: 'csharp' });
+    expect(decode('Shell')).toEqual({ language: 'shellscript' });
+    expect(decode('ts')).toEqual({ language: 'typescript' });
+    expect(decode('Docker')).toEqual({ language: 'Docker' });
   });
 });

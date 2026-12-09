@@ -55,6 +55,9 @@ import {
   type EditorHandle,
   type EditorRole,
 } from './saving/open-editors';
+import { syntaxHighlighter } from '@blocknote/code-block';
+import { CodeCopyButton } from './CodeCopyButton';
+import { dividerCaretExtension } from './divider-caret';
 import { pageContainmentExtension } from './page-containment';
 import {
   captureNextPaste,
@@ -217,7 +220,7 @@ export function PageEditor({
     {
       schema,
       initialContent,
-      extensions: [pageContainmentExtension],
+      extensions: [pageContainmentExtension, dividerCaretExtension, syntaxHighlighter],
       tables: { headers: true, cellBackgroundColor: true, cellTextColor: true },
       pasteHandler: ({ event, defaultPasteHandler }) =>
         pasteRef.current?.(event) ? true : defaultPasteHandler(),
@@ -1017,6 +1020,7 @@ export function PageEditor({
         <SideMenuController sideMenu={sideMenu} />
         <TableHandlesController tableHandle={tableHandle} />
       </BlockNoteView>
+      <CodeCopyButton editor={editor} containerRef={containerRef} />
       {pastedLink && (
         <LinkMenu link={pastedLink} editor={editor} onClose={() => setPastedLink(null)} />
       )}

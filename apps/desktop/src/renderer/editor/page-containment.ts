@@ -1,10 +1,18 @@
 // Pages may sit at the top level of a page and inside toggles only (§6.5). A page block that ends
 // up anywhere else (dragged or indented into a list item, left inside a block turned into another
 // type, moved by Ctrl+Shift+↑/↓) moves out to just after that block. The fix is appended to the
-// transaction that caused it, so it is part of the same undo step.
+// transaction that caused it, so it is part of the same undo step. Blocks that hold no children
+// (dividers, code, media, tables) give back anything nested under them the same way.
 import { createExtension } from '@blocknote/core';
+import { blockTypes } from '@mynote/model';
 import type { Node as PmNode } from 'prosemirror-model';
-import { Plugin, PluginKey, type EditorState, type Transaction } from 'prosemirror-state';
+import {
+  Plugin,
+  PluginKey,
+  TextSelection,
+  type EditorState,
+  type Transaction,
+} from 'prosemirror-state';
 
 interface Found {
   /** Position and node of the misplaced page's block container. */
@@ -95,13 +103,80 @@ export function fixMisplacedPages(state: EditorState): Transaction | null {
   return tr;
 }
 
+/**
+ * Editor types that hold no children (dividers, code, media, tables): the store refuses a child
+ * under them, so a save would fail for good. Tab or a drop can nest a block there in BlockNote.
+ */
+const CHILDLESS = new Set(
+  blockTypes.definitions
+    .filter((d) => d.canContain === 'none' && d.editor)
+    .map((d) => d.editor!.editorType),
+);
+
+/** The first container of a childless type that has children, with its child group. */
+function findNestedUnderChildless(
+  doc: PmNode,
+): { pos: number; node: PmNode; groupPos: number; group: PmNode } | null {
+  let found: { pos: number; node: PmNode; groupPos: number; group: PmNode } | null = null;
+  doc.descendants((node, pos) => {
+    if (found) return false;
+    if (node.type.name !== 'blockContainer') return true;
+    const content = node.firstChild;
+    const group = node.lastChild;
+    if (
+      content &&
+      CHILDLESS.has(content.type.name) &&
+      group &&
+      group !== content &&
+      group.type.name === 'blockGroup'
+    ) {
+      found = { pos, node, groupPos: pos + 1 + content.nodeSize, group };
+      return false;
+    }
+    return true;
+  });
+  return found;
+}
+
+/** Children under a childless block move out to just after it, in order. */
+export function fixChildrenOfChildless(state: EditorState): Transaction | null {
+  let tr: Transaction | null = null;
+  for (let i = 0; i < 1_000; i += 1) {
+    const found = findNestedUnderChildless(tr ? tr.doc : state.doc);
+    if (!found) break;
+    tr ??= state.tr;
+    const { selection } = tr;
+    const inner = found.groupPos + 1;
+    const innerEnd = found.groupPos + found.group.nodeSize - 1;
+    const end = found.pos + found.node.nodeSize;
+    tr.delete(found.groupPos, found.groupPos + found.group.nodeSize);
+    const at = tr.mapping.slice(tr.mapping.maps.length - 1).map(end);
+    tr.insert(at, found.group.content);
+    // The caret was in a moved block: it moves with it (deleting would leave it before them).
+    if (selection instanceof TextSelection && selection.from >= inner && selection.to <= innerEnd) {
+      tr.setSelection(
+        TextSelection.create(tr.doc, at + selection.anchor - inner, at + selection.head - inner),
+      );
+    }
+  }
+  return tr;
+}
+
 export const pageContainmentExtension = createExtension({
   key: 'mynotePageContainment',
   prosemirrorPlugins: [
     new Plugin({
       key: new PluginKey('mynotePageContainment'),
-      appendTransaction: (transactions, _old, state) =>
-        transactions.some((tr) => tr.docChanged) ? fixMisplacedPages(state) : null,
+      appendTransaction: (transactions, _old, state) => {
+        if (!transactions.some((tr) => tr.docChanged)) return null;
+        const pages = fixMisplacedPages(state);
+        const next = pages ? state.apply(pages) : state;
+        const children = fixChildrenOfChildless(next);
+        if (!children) return pages;
+        if (!pages) return children;
+        for (const step of children.steps) pages.step(step);
+        return pages;
+      },
     }),
   ],
 });

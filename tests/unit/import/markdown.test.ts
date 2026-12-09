@@ -127,10 +127,10 @@ describe('Markdown: blocks', () => {
       'numberedListItem',
       'numberedListItem',
       'numberedListItem',
+      'quote',
       'fallback',
-      'fallback',
-      'fallback',
-      'fallback',
+      'codeBlock',
+      'divider',
       'table',
       'paragraph',
     ]);
@@ -157,19 +157,17 @@ describe('Markdown: blocks', () => {
     ]);
     expect(one!.props).toEqual({});
     expect(five!.props).toEqual({});
-    expect(quote!.props).toMatchObject({ sourceType: 'quote', text: 'Trích dẫn ngắn' });
+    expect(text(quote!.content)).toBe('Trích dẫn ngắn');
     expect(quote!.children.map((c) => c.type)).toEqual(['bulletListItem']);
     expect(note!.props).toMatchObject({
       sourceType: 'callout',
       text: 'Lưu ý quan trọng',
       source: { kind: 'note' },
     });
-    expect(code!.props).toMatchObject({
-      sourceType: 'code',
-      text: 'const a = 1;',
-      source: { language: 'ts' },
-    });
-    expect(divider!.props).toMatchObject({ sourceType: 'divider' });
+    expect(code!.props).toEqual({ language: 'ts' });
+    expect(code!.content).toEqual([{ type: 'text', text: 'const a = 1;', styles: {} }]);
+    expect(divider!.props).toEqual({});
+    expect(divider!.content).toBeNull();
     const grid = table!.content as {
       rows: { cells: { content: Inline[] }[] }[];
       headerRows: number;

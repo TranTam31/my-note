@@ -1,5 +1,7 @@
 import { defineRegistry } from '../registry';
+import { codeBlock } from './code';
 import { database } from './database';
+import { divider } from './divider';
 import { fallback } from './fallback';
 import { bookmark, embed, file, image } from './media';
 import { page, workspace } from './page';
@@ -10,6 +12,7 @@ import {
   heading,
   numberedListItem,
   paragraph,
+  quote,
   toggleHeading,
   toggleListItem,
 } from './text-blocks';
@@ -17,6 +20,11 @@ import {
 export { page, workspace } from './page';
 export type { PageProps } from './page';
 export { database } from './database';
+export { divider } from './divider';
+export type { DividerProps } from './divider';
+export { codeBlock, codeContent } from './code';
+export { CODE_LANGUAGES, codeLanguageId } from './code-languages';
+export type { CodeBlockProps } from './code';
 export { fallback } from './fallback';
 export { assetUrl, bookmark, embed, file, image, referencedAssets } from './media';
 export type { AssetBlockProps, BookmarkProps, EmbedProps } from './media';
@@ -35,6 +43,9 @@ export const blockTypes = defineRegistry([
   numberedListItem,
   checkListItem,
   toggleListItem,
+  quote,
+  divider,
+  codeBlock,
   table,
   fallback,
   image,

@@ -155,6 +155,21 @@ describe('archive round trip', () => {
       )
       .get()!;
     expect(hits.n).toBeGreaterThan(0);
+    // The Notion parity blocks of the fixture came through as themselves (P11), code searchable.
+    const types = copy.sqlite
+      .prepare<[], { type: string }>(
+        "SELECT DISTINCT type FROM blocks WHERE type IN ('divider', 'codeBlock', 'quote')",
+      )
+      .all()
+      .map((row) => row.type)
+      .sort();
+    expect(types).toEqual(['codeBlock', 'divider', 'quote']);
+    const code = copy.sqlite
+      .prepare<[], { n: number }>(
+        "SELECT count(*) AS n FROM blocks_fts WHERE blocks_fts MATCH 'chao'",
+      )
+      .get()!;
+    expect(code.n).toBeGreaterThan(0);
   });
 
   it('refuses a folder that is not empty, and touches nothing in it', async () => {

@@ -130,6 +130,9 @@ async function handleMain(
         await clipboard.writeText(link);
         return { ok: true, value: { link } };
       }
+      case 'clipboard.writeText':
+        await clipboard.writeText((payload as Payload<'clipboard.writeText'>).text);
+        return { ok: true, value: null };
       case 'deepLinks.ready':
         options.deepLinks.markReady();
         return { ok: true, value: null };

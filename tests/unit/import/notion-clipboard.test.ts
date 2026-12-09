@@ -171,6 +171,54 @@ describe('Notion clipboard fixtures', () => {
   });
 });
 
+describe('Notion clipboard block types', () => {
+  it('pastes dividers, code with its language and quotes as MyNote blocks (P11.2–P11.4)', () => {
+    const records = {
+      [id(1)]: { value: { id: id(1), type: 'divider' } },
+      [id(2)]: {
+        value: {
+          id: id(2),
+          type: 'code',
+          properties: { title: [['const a = 1;\nconst b = 2;']], language: [['TypeScript']] },
+        },
+      },
+      [id(3)]: {
+        value: {
+          id: id(3),
+          type: 'quote',
+          properties: { title: [['Học, '], ['học nữa', [['b']]]] },
+          content: [id(4)],
+        },
+      },
+      [id(4)]: { value: { id: id(4), type: 'text', properties: { title: [['bên trong']] } } },
+    };
+    const result = parseNotionClipboard({
+      [NOTION_FORMATS.blocks]: JSON.stringify({
+        blocks: [1, 2, 3].map((n) => ({ blockId: id(n), blockSubtree: { block: records } })),
+      }),
+    });
+    expect(result.issues).toEqual([]);
+    const prepared = preparePaste(result.blocks, { ...ORDINARY_PASTE, outside: () => null });
+    const validated = validateFragment(blockTypes, prepared.blocks)!;
+    expect(validated.dropped).toBe(0);
+    const [divider, code, quote] = validated.blocks;
+    expect(divider).toMatchObject({ type: 'divider', props: {}, content: null });
+    expect(code).toMatchObject({
+      type: 'codeBlock',
+      props: { language: 'TypeScript' },
+      content: [{ type: 'text', text: 'const a = 1;\nconst b = 2;', styles: {} }],
+    });
+    expect(quote).toMatchObject({
+      type: 'quote',
+      content: [
+        { type: 'text', text: 'Học, ', styles: {} },
+        { type: 'text', text: 'học nữa', styles: { bold: true } },
+      ],
+    });
+    expect(quote!.children.map((c) => c.type)).toEqual(['paragraph']);
+  });
+});
+
 describe('Notion clipboard parser limits and bad input', () => {
   it('never throws, and reports what it could not read', () => {
     for (const raw of [
