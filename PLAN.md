@@ -5,7 +5,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 ## How to use this file
 
 - **Quality bar.** MyNote is meant to be published as open source, so every task is held to release quality (§1 goal 8): tests that pass, migrations that keep data, security boundaries kept, license-compatible dependencies. No throwaway code on the main branch.
-- Phases run in order: P1 → P10. P11–P13 come after the first release; P12 and P13 start with research, and their tasks are written once the research is done.
+- Phases run in order: P1 → P11. P11 (Notion parity) comes before everything after it: MyNote must hold the user's Notion workspace as well as Notion does before new features start. P12–P14 come after the first release; P13 and P14 start with research, and their tasks are written once the research is done.
 - A phase starts when the previous one is done, unless a task says otherwise.
 - Each task is a checkbox. Tick it only when its code is merged and its tests pass.
 - A phase is **done** when every task is ticked, every check under **Done when** passes, and its **Evidence** is filled in.
@@ -27,9 +27,10 @@ The order of work, what "done" means for each phase, and progress. The design it
 | P8 | Import, export, backup | Notion/Markdown/CSV import, native archive, backup and restore | In progress: P8.1–P8.5 done locally |
 | P9 | Password lock | Optional encryption on disk, password screen, change password, recovery key, automatic lock | In progress: P9.1–P9.4 done locally; CI not yet run |
 | P10 | Release validation | All acceptance scenarios, manual Windows checks, budgets, installer | In progress: P10.3 and P10.5 done; automated parts of P10.1, P10.2 and P10.4 done; the manual checklist, the 2,000-block first paint and a clipboard-blocked E2E rerun open |
-| P11 | Journal | Days with real dates, topics, timeline and topic views, Notion journal conversion | Not started |
-| P12 | AI access (research first) | Read tools, read-only MCP server, then in-app chat | Not started |
-| P13 | User-defined blocks (research first) | Declarative block definitions and sandboxed widgets | Not started |
+| P11 | Notion parity | Every block the user's Notion workspace uses shows and edits in MyNote, column layouts included | Not started |
+| P12 | Journal | Days with real dates, topics, timeline and topic views, Notion journal conversion | Not started |
+| P13 | AI access (research first) | Read tools, read-only MCP server, then in-app chat | Not started |
+| P14 | User-defined blocks (research first) | Declarative block definitions and sandboxed widgets | Not started |
 
 The UI redesign (matching `design/ui-prototype.html`) has its own staged plan in [docs/UI-REDESIGN.md](docs/UI-REDESIGN.md). Status: all ten stages (0–9) done locally; CI not yet run.
 
@@ -43,8 +44,8 @@ The UI redesign (matching `design/ui-prototype.html`) has its own staged plan in
 | Per-block `created_time` from Notion: settled in P8, not available from the export or the connector's page reads; pages and records keep theirs (§6.8, §15.5) | Done |
 | Web version: whether and how (§15.6) | After the first release |
 | License for MyNote itself (§15.10) | Before the repository is made public |
-| AI model for in-app chat; whether semantic search is needed (§15.7, §15.8) | P12 |
-| Trust model for user-defined blocks (§15.9) | P13 |
+| AI model for in-app chat; whether semantic search is needed (§15.7, §15.8) | P13 |
+| Trust model for user-defined blocks (§15.9) | P14 |
 
 ---
 
@@ -666,17 +667,50 @@ Goal: a packaged app ready for daily use on a copy of real data.
 
 ---
 
-## P11 — Journal
+## P11 — Notion parity
+
+Goal: the user's whole Notion workspace ("Life") imports into MyNote and reads and edits as well as it does in Notion: no read-only boxes for block types the user uses, and side-by-side layouts kept. This comes before the Journal and everything after it.
+
+What the trial imports showed (2026-12-09): dividers, code blocks, block and inline equations, callouts and tables of contents arrive as read-only fallback boxes, and columns are flattened into one list (two images side by side end up stacked). In the user's IT page alone there are 56 dividers, about 60 code blocks, 123 toggles, about 66 images and 6 link previews; the journal uses heading-4 toggle headings with dividers inside. Pasting from Notion also turns bookmarks, embeds and YouTube videos into boxes, though MyNote has blocks for them.
+
+BlockNote 0.57 already ships a code block, a divider and a quote; MyNote's schema leaves them out today. Equations, callouts and columns are not in BlockNote's free packages (`@blocknote/xl-multi-column` is GPL or paid, and stays forbidden), so they are built here.
+
+### Tasks
+
+- [ ] **P11.1 Measure first.** Import the user's full "Life" export into a separate workspace and count the fallback boxes by Notion type (`SELECT json_extract(props, '$.sourceType'), count(*) FROM blocks WHERE type = 'fallback' AND deleted_at IS NULL GROUP BY 1`). The counts order the tasks below and may add new ones; record them in Evidence.
+- [ ] **P11.2 Divider.** Registry entry (model and editor halves, BlockNote's divider), `---` and the slash menu, copy and paste, Markdown in and out, the Notion export (`hr`) and paste (`divider`) importers.
+- [ ] **P11.3 Code block.** BlockNote's code block with the language kept from Notion and Markdown; monospace, Tab inside the block, a copy button; syntax colouring if it stays offline and license-clean.
+- [ ] **P11.4 Quote and callout.** Quote from BlockNote; callout as a custom block with an emoji icon and a colour, holding children like Notion's.
+- [ ] **P11.5 Equations.** Block equations and inline equations rendered offline (KaTeX or similar, MIT), edited as LaTeX source, searchable by their source text, from the Notion export, paste and Markdown (`$…$`, `$$…$$`).
+- [ ] **P11.6 Column layouts: show and keep.** `columnList` and `column` block types with width ratios and containment rules; columns drawn side by side in the editor while typing, block IDs, saving, undo, block selection and drag handles keep working inside them; the Notion export (`div.column-list`, `data-notion-column-ratio`) and paste build them instead of flattening; archives and backups keep them, Markdown flattens them.
+- [ ] **P11.7 Column layouts: create and change.** Drag a block to the side of another to make columns, resize columns, remove a column (its blocks stay), move between columns with the keyboard, autoscroll while dragging.
+- [ ] **P11.8 The rest of the user's data.** Whatever P11.1 finds beyond the above, for example: heading 4 (Notion's toggle headings use it), table of contents, synced blocks, link previews, image page icons; bookmarks, embeds and YouTube videos in a Notion paste mapped to MyNote's existing blocks.
+- [ ] **P11.9 Upgrade imported boxes.** A one-time conversion, at open, of fallback boxes already in a workspace into the new block types (their source record is kept for this), so nothing needs importing again.
+
+### Done when
+
+- The user's full "Life" export imports with no fallback box of a type the user uses (the P11.1 count is zero, or each remaining type is listed and accepted by the user).
+- Pages with columns look like they do in Notion, including two images on one row and several blocks stacked in a column.
+- Every new block type passes copy and paste (in MyNote and from Notion), undo, search, an archive round trip, backup and restore, and the Markdown importer.
+- `pnpm check` and all three test layers pass.
+
+### Evidence
+
+_(not started)_
+
+---
+
+## P12 — Journal
 
 Goal: daily writing with real dates and topics, readable by date and by topic, without rebuilding the month/week structure by hand (§14.3).
 
 ### Tasks
 
-- [ ] **P11.1 Reusable pieces.** A typed date field on a block, a "label column + children" layout, a topic list scoped to an ancestor, a date-grouped view, a create-from-template action. Built for the Journal, but kept generic (§14.3, §14.5).
-- [ ] **P11.2 Journal, week page and `journalDay`.** Registry entries (model and editor halves), containment, Today (button and Ctrl+J).
-- [ ] **P11.3 Topics.** Topic list on the Journal; `#` picker and handle menu listing only that Journal's topics; worker validation; rename and recolor.
-- [ ] **P11.4 Views.** Timeline and by-topic views; single-day editor rooted at a `journalDay`; month calendar and year heatmap if time allows.
-- [ ] **P11.5 Conversion.** Command that turns Notion-style week tables into `journalDay` blocks and entries, with a review list for uncertain dates.
+- [ ] **P12.1 Reusable pieces.** A typed date field on a block, a "label column + children" layout, a topic list scoped to an ancestor, a date-grouped view, a create-from-template action. Built for the Journal, but kept generic (§14.3, §14.5).
+- [ ] **P12.2 Journal, week page and `journalDay`.** Registry entries (model and editor halves), containment, Today (button and Ctrl+J).
+- [ ] **P12.3 Topics.** Topic list on the Journal; `#` picker and handle menu listing only that Journal's topics; worker validation; rename and recolor.
+- [ ] **P12.4 Views.** Timeline and by-topic views; single-day editor rooted at a `journalDay`; month calendar and year heatmap if time allows.
+- [ ] **P12.5 Conversion.** Command that turns Notion-style week tables into `journalDay` blocks and entries, with a review list for uncertain dates.
 
 ### Done when
 
@@ -688,24 +722,24 @@ _(not started)_
 
 ---
 
-## P12 — AI access (research first)
+## P13 — AI access (research first)
 
-Goal: an AI agent answers questions about the notes in few steps, through tools shared by an MCP server and an in-app chat (§14.4). Tasks below are an outline; they are rewritten after R12.
+Goal: an AI agent answers questions about the notes in few steps, through tools shared by an MCP server and an in-app chat (§14.4). Tasks below are an outline; they are rewritten after R13.
 
 ### Research
 
-- [ ] **R12** On a copy of real data: tool shapes and token budgets, Vietnamese keyword recall with FTS, whether semantic search is needed, MCP specification and client support, cloud versus local model for the in-app chat. Record the findings and decisions in ARCHITECTURE.md §14.4 and §15.
+- [ ] **R13** On a copy of real data: tool shapes and token budgets, Vietnamese keyword recall with FTS, whether semantic search is needed, MCP specification and client support, cloud versus local model for the in-app chat. Record the findings and decisions in ARCHITECTURE.md §14.4 and §15.
 
 ### Tasks (outline)
 
-- [ ] **P12.1 Read API.** `search`, `timeline`, `day`/`week`, `read` (Markdown with block anchors), `outline` in `packages/store`; `aiExcluded` respected everywhere.
-- [ ] **P12.2 `mynote-mcp`.** Read-only MCP server over stdio using the read API.
-- [ ] **P12.3 In-app chat.** Chat panel with page context, citations that open blocks, consent before sending content to a cloud model.
-- [ ] **P12.4 Semantic search** (only if R12 shows it is needed). Rebuildable `block_embeddings`, local model, hybrid ranking.
+- [ ] **P13.1 Read API.** `search`, `timeline`, `day`/`week`, `read` (Markdown with block anchors), `outline` in `packages/store`; `aiExcluded` respected everywhere.
+- [ ] **P13.2 `mynote-mcp`.** Read-only MCP server over stdio using the read API.
+- [ ] **P13.3 In-app chat.** Chat panel with page context, citations that open blocks, consent before sending content to a cloud model.
+- [ ] **P13.4 Semantic search** (only if R13 shows it is needed). Rebuildable `block_embeddings`, local model, hybrid ranking.
 
 ### Done when
 
-- To be defined after R12.
+- To be defined after R13.
 
 ### Evidence
 
@@ -713,24 +747,24 @@ _(not started)_
 
 ---
 
-## P13 — User-defined blocks (research first)
+## P14 — User-defined blocks (research first)
 
-Goal: users, or an AI from their description, add block types while the app runs, without changing the source (§14.5). Tasks below are an outline; they are rewritten after R13.
+Goal: users, or an AI from their description, add block types while the app runs, without changing the source (§14.5). Tasks below are an outline; they are rewritten after R14.
 
 ### Research
 
-- [ ] **R13** Iframe sandboxing in Electron (sandbox attribute, CSP, dedicated protocol), the message API, the permission prompt, definition versioning, and how generated code is shown before it runs. Decide which levels of §14.5 to offer. Record the findings in ARCHITECTURE.md §14.5 and §15.
+- [ ] **R14** Iframe sandboxing in Electron (sandbox attribute, CSP, dedicated protocol), the message API, the permission prompt, definition versioning, and how generated code is shown before it runs. Decide which levels of §14.5 to offer. Record the findings in ARCHITECTURE.md §14.5 and §15.
 
 ### Tasks (outline)
 
-- [ ] **P13.1 Generic `custom` block and `blockDefinition`.** Storage and registry entries (§14.5).
-- [ ] **P13.2 Declarative definitions.** Built on the reusable pieces from P11.1.
-- [ ] **P13.3 Sandboxed widgets.** Iframe without network, narrow message API, user-approved permissions.
-- [ ] **P13.4 Create from a description.** AI drafts a definition, the app previews it, the user approves it.
+- [ ] **P14.1 Generic `custom` block and `blockDefinition`.** Storage and registry entries (§14.5).
+- [ ] **P14.2 Declarative definitions.** Built on the reusable pieces from P12.1.
+- [ ] **P14.3 Sandboxed widgets.** Iframe without network, narrow message API, user-approved permissions.
+- [ ] **P14.4 Create from a description.** AI drafts a definition, the app previews it, the user approves it.
 
 ### Done when
 
-- To be defined after R13.
+- To be defined after R14.
 
 ### Evidence
 

@@ -993,7 +993,7 @@ As measured (P10.2): the store rows by `pnpm bench`, the in-app rows by `pnpm be
 
 ## 13. Order of work
 
-The work is split into phases P1–P13 (bootstrap, block store core, pages and links, editing parity, databases, media, search, import/export/backup, password lock, release validation, then the Journal, AI access and user-defined blocks). The phases, their tasks, completion criteria and progress are tracked in [PLAN.md](../PLAN.md), not here.
+The work is split into phases P1–P14 (bootstrap, block store core, pages and links, editing parity, databases, media, search, import/export/backup, password lock, release validation, Notion parity, then the Journal, AI access and user-defined blocks). The phases, their tasks, completion criteria and progress are tracked in [PLAN.md](../PLAN.md), not here.
 
 ---
 
@@ -1149,6 +1149,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-12-08: Backup and restore as built: `VACUUM INTO` folder with `backup.json`, restore checks, a new workspace ID for a copy whose ID is already known here, and the workspace menu with recent workspaces (§11.3, §11.4).
 - 2026-12-08: Native archive: export everything, open as a new workspace after checking the whole archive, switch to it (worker restart, `settings.json`) (§11.3).
 - 2026-12-08: Markdown (files, ZIP, folder) and CSV imports; folders read without leaving them (real paths checked); CSV column dialog with date order and decimal separator (§11.2).
+- 2026-12-09: Notion parity (P11) added before the Journal, which becomes P12 (AI access P13, user-defined blocks P14): divider, code, quote, callout, equations and column layouts, built without `@blocknote/xl-*` (§13).
 - 2026-12-09: Release validation (P10): the manual Windows checklist, license notices generated from the bundles, in-app budgets measured (cold start, 2,000-block page, memory) without vsync in test windows; the 2,000-block first paint is over budget and depends on virtualized rendering (§12.1, §12.2).
 - 2026-12-09: Password lock as built: scrypt-wrapped data key in `mynote.keys.json`, HKDF-derived keys, encrypted and keyed-name asset files, crash-safe turn on and off, the password screen and Settings dialog, locking on idle (default 15 minutes, computer idle time), sleep and screen lock, sealed recovery files, encrypted backups; archives stay unencrypted, with a warning (§4.3, §11.3, §11.4).
 
