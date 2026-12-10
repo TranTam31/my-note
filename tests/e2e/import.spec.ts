@@ -1,7 +1,7 @@
 // Import (ARCHITECTURE.md §11.2): a Notion export, Markdown files and folders, and CSV files chosen
 // in the file dialog arrive as pages at the end of the sidebar, open, and report what they changed.
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { storeAssetBytes, writeImport } from '@mynote/store';
@@ -324,7 +324,16 @@ test('Repair from a Notion export gives back equations stored as code and image 
       .evaluate((img) => Math.round(img.getBoundingClientRect().width));
   await expect.poll(imageWidth).toBe(320);
 
-  // Kept after a reload; a second repair finds nothing to do.
+  // Kept after a reload; a second repair finds nothing to do. A reload skips the flush a real
+  // close or lock does, so wait for the tab session (saved 500 ms after a change) to name the page.
+  const pageId = await view.getAttribute('data-page-id');
+  await expect
+    .poll(() =>
+      existsSync(join(profile, 'ui-state.json'))
+        ? readFileSync(join(profile, 'ui-state.json'), 'utf8')
+        : '',
+    )
+    .toContain(`"current":{"main":"${pageId}"`);
   await page.reload();
   await waitForWorkspace(page);
   await expect(view.getByTestId('equation-inline').locator('.katex')).toHaveCount(2);

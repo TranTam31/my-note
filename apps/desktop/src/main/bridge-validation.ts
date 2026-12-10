@@ -62,6 +62,7 @@ const fileName = z.string().min(1).max(1_000);
 
 const MAX_HISTORY = 50;
 const MAX_TABS = 100;
+const scrollAnchor = z.object({ blockId: id, offset: z.number().min(-1e6).max(1e6) }).strict();
 const view = z
   .object({
     main: id,
@@ -70,6 +71,8 @@ const view = z
       .object({
         main: z.number().nonnegative().max(1e9),
         peek: z.number().nonnegative().max(1e9).optional(),
+        mainAnchor: scrollAnchor.optional(),
+        peekAnchor: scrollAnchor.optional(),
       })
       .strict()
       .optional(),

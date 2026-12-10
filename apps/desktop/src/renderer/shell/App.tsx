@@ -1,7 +1,13 @@
 // App shell (ARCHITECTURE.md §9, design/ui-prototype.html): sidebar, tab strip, the main view
 // with its bar, and the side peek.
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import type { BridgeError, LockStatus, RecoveryEntry, WorkspaceInfo } from '../../shared/bridge';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import type {
+  BridgeError,
+  LockStatus,
+  RecoveryEntry,
+  ScrollAnchor,
+  WorkspaceInfo,
+} from '../../shared/bridge';
 import { flushAll, registerFlush } from '../editor/saving/flush-registry';
 import { editorFor, flushEditors } from '../editor/saving/open-editors';
 import { bridge, call, errorMessage, request } from '../services/bridge';
@@ -20,14 +26,13 @@ import { openSettings } from '../dialogs/settings/settings';
 import { SettingsDialog } from '../dialogs/settings/SettingsDialog';
 import { lockNow } from '../services/lock';
 import { LockScreen } from './lock/LockScreen';
-import { PageView } from '../page/PageView';
 import { setPendingReveal } from '../page/reveal';
 import { Notices } from './notices/Notices';
-import { SidePeek } from './peek/SidePeek';
 import { Sidebar } from './sidebar/Sidebar';
 import { useSidebar } from './sidebar/useSidebar';
 import { TabStrip } from './tabs/TabStrip';
-import { ViewBar } from './view/ViewBar';
+import { TabViews, type TabViewActions } from './view/TabViews';
+import { KeptTab } from './tabs/KeptTab';
 import { SiteDialog } from './web/SiteDialog';
 import { FOCUS_ADDRESS_EVENT, WebTabView } from './web/WebTabView';
 import { listenToWebTabs, webTabs } from '../services/web-tabs';
@@ -38,10 +43,12 @@ import {
   activeTab,
   initialTabs,
   isWebTab,
+  keptTabIds,
   newWebTab,
   pagesInSession,
   savedSession,
   tabsReducer,
+  touchRecent,
   type ShellSession,
   type TabsAction,
   type TabsState,
@@ -59,6 +66,13 @@ type Boot =
 
 /** Debounce for saving the tab session to `ui-state.json` (§9.2). */
 const SESSION_SAVE_MS = 500;
+
+/**
+ * Pages with more blocks than this are not kept mounted in a hidden tab (PLAN.md P13.2): a kept
+ * 2,000-block page holds about 67 MB in the renderer (`pnpm bench:e2e`), so three hidden tabs
+ * stay near 200 MB at most. Larger pages load again when shown.
+ */
+const KEEP_MAX_BLOCKS = 2_000;
 
 // The window's close waits for every editor to save (ARCHITECTURE.md §8.3).
 bridge?.onFlushRequest(flushAll);
@@ -207,6 +221,16 @@ function Workbench({
   const pageTab = isWebTab(tab) ? null : tab;
   const view = pageTab?.current;
   const latest = useRef(tabs);
+  // Page tabs kept mounted while hidden (PLAN.md P13.2): the order they were shown in, and the
+  // pages too large to keep.
+  const [recent, setRecent] = useState<string[]>([]);
+  if (pageTab && recent[0] !== pageTab.id) setRecent(touchRecent(recent, pageTab.id));
+  const [largePages, setLargePages] = useState<ReadonlySet<string>>(new Set());
+  const kept = useMemo(
+    () => keptTabIds(session, recent, (pageId) => largePages.has(pageId)),
+    [session, recent, largePages],
+  );
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     latest.current = tabs;
   });
@@ -411,18 +435,33 @@ function Workbench({
     };
   }, [go, closeTab, toggleSidebar]);
 
-  const onRecoveryHandled = useCallback(
-    (pageId: string) => setRecoveries((list) => list.filter((r) => r.pageId !== pageId)),
-    [],
+  const viewActions = useMemo<TabViewActions>(
+    () => ({
+      back: () => void go({ type: 'back' }),
+      forward: () => void go({ type: 'forward' }),
+      closeTab: (tabId) => void closeTab(tabId),
+      closePeek: (tabId) => {
+        // The active tab's peek closes after its editor saved; a hidden tab's has nothing pending.
+        if (tabId === latest.current.session.activeTabId) void go({ type: 'closePeek', tabId });
+        else dispatch({ type: 'closePeek', tabId });
+      },
+      expandPeek: () => void go({ type: 'expandPeek' }),
+      peekWidth: (width) => dispatch({ type: 'peekWidth', width }),
+      scroll: (tabId, which, top, anchor?: ScrollAnchor) =>
+        dispatch({ type: 'scroll', tabId, which, top, anchor }),
+      loaded: (pageId, blocks) =>
+        setLargePages((pages) => {
+          const large = blocks > KEEP_MAX_BLOCKS;
+          if (pages.has(pageId) === large) return pages;
+          const next = new Set(pages);
+          if (large) next.add(pageId);
+          else next.delete(pageId);
+          return next;
+        }),
+      recoveryHandled: (pageId) => setRecoveries((list) => list.filter((r) => r.pageId !== pageId)),
+    }),
+    [go, closeTab],
   );
-  const closePeek = useCallback(() => void go({ type: 'closePeek' }), [go]);
-  const goBack = useCallback(() => void go({ type: 'back' }), [go]);
-  const goForward = useCallback(() => void go({ type: 'forward' }), [go]);
-  const closeActiveTab = useCallback(
-    () => void closeTab(latest.current.session.activeTabId),
-    [closeTab],
-  );
-  const peekGone = useCallback(() => dispatch({ type: 'closePeek' }), []);
 
   return (
     <div className={styles.shell} data-sidebar={sidebar.open ? 'open' : 'closed'}>
@@ -470,48 +509,22 @@ function Workbench({
               <WebTabView key={tab.id} tab={tab} onUrl={onWebUrl} />
             </div>
           )}
-          {pageTab && view && (
-            <div className={styles.mainColumn}>
-              <ViewBar
-                pageId={view.main}
-                canGoBack={pageTab.back.length > 0}
-                canGoForward={pageTab.forward.length > 0}
-                onBack={goBack}
-                onForward={goForward}
-              />
-              <PageView
-                key={`${pageTab.id}:${view.main}`}
-                pageId={view.main}
-                role="main"
-                initialScroll={view.scroll?.main ?? 0}
-                onScroll={(top) => dispatch({ type: 'scroll', which: 'main', top })}
-                recoveries={recoveries}
-                onRecoveryHandled={onRecoveryHandled}
-                onBack={pageTab.back.length > 0 ? goBack : undefined}
-                onCloseTab={closeActiveTab}
-              />
-            </div>
-          )}
-          {pageTab && view?.peek !== undefined && (
-            <SidePeek
-              pageId={view.peek}
-              width={session.peekWidth}
-              onResize={(width) => dispatch({ type: 'peekWidth', width })}
-              onClose={closePeek}
-              onExpand={() => void go({ type: 'expandPeek' })}
-            >
-              <PageView
-                key={`${tab.id}:peek:${view.peek}`}
-                pageId={view.peek}
-                role="peek"
-                initialScroll={view.scroll?.peek ?? 0}
-                onScroll={(top) => dispatch({ type: 'scroll', which: 'peek', top })}
-                recoveries={recoveries}
-                onRecoveryHandled={onRecoveryHandled}
-                onGone={peekGone}
-              />
-            </SidePeek>
-          )}
+          {/* Page tabs, the active one and those kept while hidden (PLAN.md P13.2). */}
+          <div ref={setSlot} className={styles.slot} data-testid="page-views" />
+          {kept.map((tabId) => {
+            const keptTab = session.tabs.find((t) => t.id === tabId);
+            if (!keptTab || isWebTab(keptTab)) return null;
+            return (
+              <KeptTab key={tabId} tabId={tabId} shown={tabId === session.activeTabId} slot={slot}>
+                <TabViews
+                  tab={keptTab}
+                  peekWidth={session.peekWidth}
+                  recoveries={recoveries}
+                  actions={viewActions}
+                />
+              </KeptTab>
+            );
+          })}
         </div>
         <span
           className={styles.srOnly}

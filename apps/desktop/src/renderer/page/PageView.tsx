@@ -4,7 +4,7 @@
 // happened instead of an empty editor. The main view's breadcrumb is in its bar (shell/view).
 import type { BlockRow } from '@mynote/model';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Backlink, RecoveryEntry } from '../../shared/bridge';
+import type { Backlink, RecoveryEntry, ScrollAnchor } from '../../shared/bridge';
 import { RecordProperties } from '../blocks/database/RecordProperties';
 import { PageEditor, type Reveal } from '../editor/PageEditor';
 import { EditorBoundary } from './EditorBoundary';
@@ -19,6 +19,7 @@ import { howFromEvent, nav } from '../services/navigation';
 import { restorePage, updatePage } from '../services/page-actions';
 import styles from './PageView.module.css';
 import { takeReveal } from './reveal';
+import { applyAnchor, topAnchor } from './scroll-anchor';
 import { useTarget } from '../services/targets';
 import { useRevision } from '../services/workspace';
 
@@ -36,13 +37,18 @@ type Load =
   | { state: 'failed'; message: string };
 
 const TITLE_SAVE_MS = 400;
+/** How long a restored reading position is held while content above it lays out. */
+const PLACE_HOLD_MS = 3000;
 
 export interface PageViewProps {
   pageId: string;
   role: 'main' | 'peek';
-  /** Reading position to restore once the page is rendered. */
+  /** Reading position to restore once the page is rendered: a block when known, else pixels. */
   initialScroll: number;
-  onScroll(top: number): void;
+  initialAnchor?: ScrollAnchor | undefined;
+  onScroll(top: number, anchor: ScrollAnchor | undefined): void;
+  /** The page is loaded, with this many blocks (tabs keep only pages small enough, P13.2). */
+  onLoaded?(pageId: string, blocks: number): void;
   recoveries: RecoveryEntry[];
   onRecoveryHandled(pageId: string): void;
   /** The page went to the trash or was deleted while shown (the side peek closes). */
@@ -54,7 +60,7 @@ export interface PageViewProps {
 }
 
 export function PageView(props: PageViewProps) {
-  const { pageId, role, initialScroll, onScroll, onGone } = props;
+  const { pageId, role, initialScroll, initialAnchor, onScroll, onLoaded, onGone } = props;
   const [load, setLoad] = useState<Load & { generation: number }>({
     state: 'loading',
     generation: 0,
@@ -66,6 +72,11 @@ export function PageView(props: PageViewProps) {
   const target = useTarget(pageId);
   // In the trash or deleted while shown (sidebar, another editor): no editor, a notice instead.
   const goneNow = target !== undefined && target.state !== 'live' ? target.state : null;
+
+  const onLoadedRef = useRef(onLoaded);
+  useEffect(() => {
+    onLoadedRef.current = onLoaded;
+  });
 
   // Loads the page; again after it comes back from the trash.
   useEffect(() => {
@@ -94,7 +105,9 @@ export function PageView(props: PageViewProps) {
             ? { state: 'gone', reason: path.state }
             : { state: 'failed', message: errorMessage(error) };
       }
-      if (!cancelled) setLoad((current) => ({ ...next, generation: current.generation + 1 }));
+      if (cancelled) return;
+      setLoad((current) => ({ ...next, generation: current.generation + 1 }));
+      if (next.state === 'ready') onLoadedRef.current?.(pageId, next.rows.length);
     })();
     return () => {
       cancelled = true;
@@ -106,16 +119,52 @@ export function PageView(props: PageViewProps) {
     if (goneNow && onGone) onGone();
   }, [goneNow, onGone]);
 
+  const contentRef = useRef<HTMLDivElement>(null);
   const lastScroll = useRef(0);
+  const lastAnchor = useRef<ScrollAnchor | undefined>(undefined);
+  // A page opened at a reading position stays invisible until it is placed there, so the jump
+  // from the top never shows (PLAN.md P13.2).
+  const [atPosition] = useState(() => initialScroll > 0 || initialAnchor !== undefined);
+  const [placing, setPlacing] = useState(atPosition);
+  const holdRef = useRef<(() => void) | null>(null);
   const onReady = useCallback(() => {
     const element = scrollRef.current;
-    if (!element || initialScroll <= 0) return;
-    element.scrollTop = initialScroll;
-    // Long pages may still be laying out; try once more.
-    window.setTimeout(() => {
-      if (Math.abs(element.scrollTop - initialScroll) > 2) element.scrollTop = initialScroll;
-    }, 150);
-  }, [initialScroll]);
+    const content = contentRef.current;
+    if (!element || !content) return;
+    const place = () => {
+      if (initialAnchor && applyAnchor(element, initialAnchor)) return;
+      if (initialScroll > 0) element.scrollTop = initialScroll;
+    };
+    place();
+    setPlacing(false);
+    if (!initialAnchor && initialScroll <= 0) return;
+    // Content that lays out late (images, code colours, equations, database views) changes the
+    // height above the place: keep it there until the reader moves or a few seconds pass. A
+    // resize observer runs after layout and before paint, so no jump shows.
+    const observer = new ResizeObserver(place);
+    observer.observe(content);
+    const stop = () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+      for (const type of ['wheel', 'mousedown', 'keydown', 'touchstart'] as const) {
+        element.removeEventListener(type, stop, true);
+      }
+      holdRef.current = null;
+    };
+    const timer = window.setTimeout(stop, PLACE_HOLD_MS);
+    for (const type of ['wheel', 'mousedown', 'keydown', 'touchstart'] as const) {
+      element.addEventListener(type, stop, true);
+    }
+    holdRef.current = stop;
+  }, [initialScroll, initialAnchor]);
+  useEffect(() => () => holdRef.current?.(), []);
+  // Never left invisible: an editor that fails shows a notice instead and reports no ready.
+  const loaded = load.state === 'ready';
+  useEffect(() => {
+    if (!placing || !loaded) return;
+    const timer = window.setTimeout(() => setPlacing(false), 1000);
+    return () => window.clearTimeout(timer);
+  }, [placing, loaded]);
 
   const scrollTimer = useRef<number | null>(null);
   const handleScroll = () => {
@@ -125,14 +174,17 @@ export function PageView(props: PageViewProps) {
     if (scrollTimer.current !== null) return;
     scrollTimer.current = window.setTimeout(() => {
       scrollTimer.current = null;
-      onScroll(lastScroll.current);
+      const content = contentRef.current;
+      // Taken while shown: a kept tab's hidden view has no layout to read.
+      if (element.isConnected && content) lastAnchor.current = topAnchor(element, content);
+      onScroll(lastScroll.current, lastAnchor.current);
     }, 200);
   };
   useEffect(
     () => () => {
       if (scrollTimer.current !== null) {
         window.clearTimeout(scrollTimer.current);
-        onScroll(lastScroll.current);
+        onScroll(lastScroll.current, lastAnchor.current);
       }
     },
     // Report the last position once, when the view goes away.
@@ -150,7 +202,15 @@ export function PageView(props: PageViewProps) {
       data-testid={role === 'main' ? 'main-view' : 'peek-view'}
       data-page-id={pageId}
     >
-      <div className={styles.content}>
+      <div
+        ref={contentRef}
+        className={[
+          styles.content,
+          // The slide-in would move it by a few pixels after it was placed.
+          atPosition ? styles.atPosition : '',
+          placing && load.state === 'ready' ? styles.placing : '',
+        ].join(' ')}
+      >
         {goneNow && (
           <GoneView
             pageId={pageId}

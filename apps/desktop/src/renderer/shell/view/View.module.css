@@ -179,3 +179,8 @@ button.crumb:hover {
     animation: none;
   }
 }
+
+/* A kept tab coming back (shell/tabs/KeptTab.tsx): the breadcrumb does not fade in again. */
+:global([data-kept-returned]) .crumbs {
+  animation: none;
+}

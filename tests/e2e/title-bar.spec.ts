@@ -43,7 +43,7 @@ test('the top row is the title bar: its gaps move the window, tabs and buttons k
     }
     await expect(page.getByTestId('tab')).toHaveCount(3);
     // A tab opened behind goes right after the active one.
-    expect(await tabTitles(page)).toEqual(['Getting started', 'Beta', 'Alpha']);
+    await expect.poll(() => tabTitles(page)).toEqual(['Getting started', 'Beta', 'Alpha']);
     await page.getByTestId('tab').nth(2).dragTo(page.getByTestId('tab').nth(0));
     await expect.poll(() => tabTitles(page)).toEqual(['Alpha', 'Getting started', 'Beta']);
 

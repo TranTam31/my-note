@@ -3,7 +3,7 @@
 // (PLAN.md P12.2) sit in the same strip; their history lives in the main process, and they are
 // never saved: `savedSession` leaves them out.
 import { newId } from '@mynote/model';
-import type { Tab, TabSession, View } from '../../../shared/bridge';
+import type { ScrollAnchor, Tab, TabSession, View } from '../../../shared/bridge';
 
 /** A web tab: its address, or null while it shows the start page. */
 export interface WebTab {
@@ -40,7 +40,8 @@ export interface TabsState {
 export type TabsAction =
   | { type: 'navigate'; pageId: string }
   | { type: 'openPeek'; pageId: string }
-  | { type: 'closePeek' }
+  /** Closes the side peek of the active tab, or of `tabId` (a kept tab whose peek page went away). */
+  | { type: 'closePeek'; tabId?: string }
   /** The peek page becomes the main page (Open as full page). */
   | { type: 'expandPeek' }
   | { type: 'back' }
@@ -58,7 +59,14 @@ export type TabsAction =
   | { type: 'cycle'; step: 1 | -1 }
   | { type: 'moveTab'; tabId: string; toIndex: number }
   | { type: 'duplicateTab'; tabId: string }
-  | { type: 'scroll'; which: 'main' | 'peek'; top: number }
+  /** Where a view was scrolled to: the active tab's, or `tabId`'s when given. */
+  | {
+      type: 'scroll';
+      tabId?: string;
+      which: 'main' | 'peek';
+      top: number;
+      anchor?: ScrollAnchor | undefined;
+    }
   | { type: 'peekWidth'; width: number }
   /** Drops pages that no longer exist from every history; a missing peek closes. */
   | { type: 'dropMissing'; missing: ReadonlySet<string>; fallbackPageId: string };
@@ -128,8 +136,26 @@ function withActive(state: TabsState, update: (tab: Tab) => Tab): TabsState {
 
 function withoutPeek(view: View): View {
   const out: View = { main: view.main };
-  if (view.scroll) out.scroll = { main: view.scroll.main };
+  if (view.scroll) {
+    out.scroll = { main: view.scroll.main };
+    if (view.scroll.mainAnchor) out.scroll.mainAnchor = view.scroll.mainAnchor;
+  }
   return out;
+}
+
+/** Changes one page tab (by ID); a web tab or an unknown ID is left as it is. */
+function withTab(state: TabsState, tabId: string, update: (tab: Tab) => Tab): TabsState {
+  const tab = state.session.tabs.find((t) => t.id === tabId);
+  if (!tab || isWebTab(tab)) return state;
+  const next = update(tab);
+  if (next === tab) return state;
+  return {
+    ...state,
+    session: {
+      ...state.session,
+      tabs: state.session.tabs.map((t) => (t.id === tabId ? next : t)),
+    },
+  };
 }
 
 function activate(state: TabsState, index: number): TabsState {
@@ -160,7 +186,7 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
           : { ...tab, current: { ...withoutPeek(tab.current), peek: action.pageId } },
       );
     case 'closePeek':
-      return withActive(state, (tab) =>
+      return withTab(state, action.tabId ?? session.activeTabId, (tab) =>
         tab.current.peek === undefined ? tab : { ...tab, current: withoutPeek(tab.current) },
       );
     case 'expandPeek':
@@ -281,15 +307,27 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
       return { ...state, session: { ...session, tabs, activeTabId: copy.id } };
     }
     case 'scroll':
-      return withActive(state, (tab) => {
+      return withTab(state, action.tabId ?? session.activeTabId, (tab) => {
         const top = Math.max(0, Math.round(action.top));
         const scroll = tab.current.scroll ?? { main: 0 };
         if (action.which === 'peek' && tab.current.peek === undefined) return tab;
-        if ((action.which === 'main' ? scroll.main : scroll.peek) === top) return tab;
-        return {
-          ...tab,
-          current: { ...tab.current, scroll: { ...scroll, [action.which]: top } },
+        const key = action.which === 'main' ? 'mainAnchor' : 'peekAnchor';
+        const anchor = action.anchor && {
+          blockId: action.anchor.blockId,
+          offset: Math.round(action.anchor.offset),
         };
+        const before = scroll[key];
+        if (
+          (action.which === 'main' ? scroll.main : scroll.peek) === top &&
+          before?.blockId === anchor?.blockId &&
+          before?.offset === anchor?.offset
+        ) {
+          return tab;
+        }
+        const next = { ...scroll, [action.which]: top };
+        if (anchor) next[key] = anchor;
+        else delete next[key];
+        return { ...tab, current: { ...tab.current, scroll: next } };
       });
     case 'peekWidth': {
       const peekWidth = Math.max(
@@ -334,4 +372,46 @@ export function pagesInSession(session: ShellSession): Set<string> {
     tab.forward.forEach(add);
   }
   return out;
+}
+
+/** How many page tabs stay mounted, the active one included (PLAN.md P13.2). */
+export const KEPT_TABS = 4;
+
+/** The pages a view shows: its main page and its side peek. */
+export function viewPages(view: View): string[] {
+  return view.peek === undefined ? [view.main] : [view.main, view.peek];
+}
+
+/** `recent` with `tabId` first: the order page tabs were last shown in, newest first. */
+export function touchRecent(recent: readonly string[], tabId: string): string[] {
+  return recent[0] === tabId ? [...recent] : [tabId, ...recent.filter((id) => id !== tabId)];
+}
+
+/**
+ * The page tabs kept mounted (PLAN.md P13.2): the active one (when it is a page tab), then the
+ * most recently shown others, `KEPT_TABS` in all. A hidden tab is not kept when it shows a page
+ * that a kept tab before it shows (one page, one editor) or when it shows a page too large to keep.
+ */
+export function keptTabIds(
+  session: ShellSession,
+  recent: readonly string[],
+  tooLarge: (pageId: string) => boolean,
+): string[] {
+  const pageTabs = new Map(
+    session.tabs.filter((t): t is Tab => !isWebTab(t)).map((t) => [t.id, t] as const),
+  );
+  const order = [session.activeTabId, ...recent.filter((id) => id !== session.activeTabId)];
+  const kept: string[] = [];
+  const pages = new Set<string>();
+  for (const id of order) {
+    if (kept.length >= KEPT_TABS) break;
+    const tab = pageTabs.get(id);
+    if (!tab) continue;
+    const shows = viewPages(tab.current);
+    const active = id === session.activeTabId;
+    if (!active && shows.some((page) => pages.has(page) || tooLarge(page))) continue;
+    kept.push(id);
+    for (const page of shows) pages.add(page);
+  }
+  return kept;
 }

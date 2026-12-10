@@ -75,6 +75,18 @@
   background: var(--bg);
 }
 
+/* Where the shown page tab's views go (shell/tabs/KeptTab.tsx); empty while a web tab shows. */
+.slot {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.slot:empty {
+  display: none;
+}
+
 .mainColumn {
   display: flex;
   flex: 1;

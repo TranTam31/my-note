@@ -3,12 +3,15 @@ import {
   activePageTab,
   initialTabs,
   isWebTab,
+  KEPT_TABS,
+  keptTabIds,
   MAX_CLOSED,
   MAX_HISTORY,
   newWebTab,
   pagesInSession,
   savedSession,
   tabsReducer,
+  touchRecent,
   type ShellSession,
   type TabsAction,
   type TabsState,
@@ -213,5 +216,83 @@ describe('web tabs (PLAN.md P12.2)', () => {
       fallbackPageId: 'X',
     });
     expect(savedSession(only.session)).toBeNull();
+  });
+});
+
+describe('scroll anchors and tabs kept mounted (PLAN.md P13.2)', () => {
+  const anchor = { blockId: '00000000-0000-4000-8000-000000000001', offset: -12.6 };
+
+  it('keeps the block at the top with the pixels, per tab, and drops it when none is given', () => {
+    let state = run(
+      initialTabs('A'),
+      { type: 'newTab', pageId: 'B', front: false },
+      { type: 'scroll', which: 'main', top: 300, anchor },
+    );
+    expect(current(state).scroll).toEqual({ main: 300, mainAnchor: { ...anchor, offset: -13 } });
+    // A hidden tab reports its own position (its view went away while another was shown).
+    const hidden = state.session.tabs[1]!;
+    state = run(state, { type: 'scroll', tabId: hidden.id, which: 'main', top: 80 });
+    expect(state.session.tabs[1]).toMatchObject({ current: { main: 'B', scroll: { main: 80 } } });
+    expect(current(state).scroll?.main).toBe(300);
+    state = run(state, { type: 'scroll', which: 'main', top: 0 });
+    expect(current(state).scroll).toEqual({ main: 0 });
+    // The same position again changes nothing.
+    expect(run(state, { type: 'scroll', which: 'main', top: 0 })).toBe(state);
+  });
+
+  it('closes the peek of the tab named, and keeps the main anchor when a peek closes', () => {
+    let state = run(
+      initialTabs('A'),
+      { type: 'openPeek', pageId: 'P' },
+      { type: 'scroll', which: 'main', top: 50, anchor },
+      { type: 'scroll', which: 'peek', top: 9, anchor },
+      { type: 'newTab', pageId: 'B', front: true },
+    );
+    const first = state.session.tabs[0]!;
+    state = run(state, { type: 'closePeek', tabId: first.id });
+    expect(state.session.tabs[0]).toMatchObject({
+      current: { main: 'A', scroll: { main: 50, mainAnchor: { ...anchor, offset: -13 } } },
+    });
+    expect(isWebTab(state.session.tabs[0]!) || state.session.tabs[0]!.current.peek).toBe(undefined);
+  });
+
+  it('remembers the order tabs were shown in', () => {
+    expect(touchRecent([], 'a')).toEqual(['a']);
+    expect(touchRecent(['b', 'a', 'c'], 'a')).toEqual(['a', 'b', 'c']);
+    expect(touchRecent(['a', 'b'], 'a')).toEqual(['a', 'b']);
+  });
+
+  it('keeps the active tab and the most recently shown others, up to the limit', () => {
+    let state = initialTabs('P0');
+    for (let i = 1; i <= KEPT_TABS + 1; i++) {
+      state = run(state, { type: 'newTab', pageId: `P${i}`, front: false });
+    }
+    const ids = state.session.tabs.map((t) => t.id);
+    const recent = [...ids].reverse();
+    const kept = keptTabIds(state.session, recent, () => false);
+    expect(kept).toHaveLength(KEPT_TABS);
+    expect(kept[0]).toBe(state.session.activeTabId);
+    expect(kept.slice(1)).toEqual(recent.filter((id) => id !== kept[0]).slice(0, KEPT_TABS - 1));
+  });
+
+  it('drops a hidden tab that shows a page a kept tab shows, or a page too large', () => {
+    let state = run(
+      initialTabs('A'),
+      { type: 'newTab', pageId: 'B', front: false },
+      { type: 'newTab', pageId: 'C', front: false },
+    );
+    const [a, c, b] = state.session.tabs.map((t) => t.id);
+    // The active tab opens B in its peek: the tab showing B is not kept beside it.
+    state = run(state, { type: 'openPeek', pageId: 'B' });
+    expect(keptTabIds(state.session, [a!, b!, c!], () => false)).toEqual([a, c]);
+    expect(keptTabIds(state.session, [a!, b!, c!], (page) => page === 'C')).toEqual([a]);
+    // The active tab is kept even when its page is large.
+    expect(keptTabIds(state.session, [a!], () => true)).toEqual([a]);
+  });
+
+  it('keeps page tabs behind an active web tab', () => {
+    const state = run(initialTabs('A'), { type: 'newWebTab', tab: newWebTab(null), front: true });
+    const [page, web] = state.session.tabs.map((t) => t.id);
+    expect(keptTabIds(state.session, [web!, page!], () => false)).toEqual([page]);
   });
 });

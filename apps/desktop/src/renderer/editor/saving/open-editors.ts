@@ -1,5 +1,6 @@
-// The live editors of the active tab (main view and side peek, §8.5, §9.2): store patches reach
-// them here, and navigation finds an editor that already shows a page.
+// The live editors (§8.5, §9.2): the active tab's main view and side peek, and those of the few
+// tabs kept mounted while hidden (PLAN.md P13.2). Store patches reach all of them here; navigation
+// and menus find the editor that shows a page.
 import type { TreeChange } from '../../../shared/bridge';
 
 export type EditorRole = 'main' | 'peek';
@@ -7,6 +8,8 @@ export type EditorRole = 'main' | 'peek';
 export interface EditorHandle {
   role: EditorRole;
   pageId: string;
+  /** Whether the editor is on screen: a kept tab's editor stays live while its tab is hidden. */
+  shown(): boolean;
   /** Applies a worker operation's result without adding undo steps. */
   applyChange(change: TreeChange): Promise<void>;
   /** Saves what is pending; resolves to false when it could not. */
@@ -18,29 +21,31 @@ export interface EditorHandle {
   mentionLinks(): Promise<void>;
 }
 
-const editors = new Map<EditorRole, EditorHandle>();
+const editors = new Set<EditorHandle>();
 
 export function registerEditor(handle: EditorHandle): () => void {
-  editors.set(handle.role, handle);
+  editors.add(handle);
   return () => {
-    if (editors.get(handle.role) === handle) editors.delete(handle.role);
+    editors.delete(handle);
   };
 }
 
+/** Every live editor, shown or kept in a hidden tab. */
 export function openEditors(): EditorHandle[] {
-  return [...editors.values()];
+  return [...editors];
 }
 
+/** The editor on screen that shows the page, if any. */
 export function editorFor(pageId: string): EditorHandle | undefined {
-  return openEditors().find((e) => e.pageId === pageId);
+  return openEditors().find((e) => e.pageId === pageId && e.shown());
 }
 
-/** Sends a worker operation's result to every open editor. */
+/** Sends a worker operation's result to every live editor, hidden ones included. */
 export async function applyChangeEverywhere(change: TreeChange): Promise<void> {
   await Promise.all(openEditors().map((e) => e.applyChange(change)));
 }
 
-/** Saves every open editor; false when any could not. */
+/** Saves every live editor; false when any could not. */
 export async function flushEditors(): Promise<boolean> {
   const results = await Promise.all(openEditors().map((e) => e.flush()));
   return results.every(Boolean);

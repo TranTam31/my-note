@@ -18,6 +18,16 @@
   }
 }
 
+/* Opened at a reading position: hidden until it is placed there (PageView, PLAN.md P13.2), and
+   without the slide-in, which would move it a few pixels after it was placed. */
+.placing {
+  visibility: hidden;
+}
+
+.atPosition {
+  animation: none;
+}
+
 /* A page that holds a database gets room for its columns, as soon as one is inserted. */
 .content:has([data-testid='database']) {
   max-width: 1080px;
@@ -270,4 +280,9 @@
     height: 60px;
     font-size: 48px;
   }
+}
+
+/* A kept tab coming back (shell/tabs/KeptTab.tsx): the page does not slide in again. */
+:global([data-kept-returned]) .content {
+  animation: none;
 }

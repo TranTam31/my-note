@@ -129,3 +129,8 @@
     transition: none;
   }
 }
+
+/* A kept tab coming back (shell/tabs/KeptTab.tsx): the peek does not slide in again. */
+:global([data-kept-returned]) .peek {
+  animation: none;
+}

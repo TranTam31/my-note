@@ -14,6 +14,7 @@ import { sidebarRow } from './helpers/pages';
 
 const REPORT = join(import.meta.dirname, '../../.tmp/bench-typing.md');
 const OPEN_REPORT = join(import.meta.dirname, '../../.tmp/bench-open.md');
+const SWITCH_REPORT = join(import.meta.dirname, '../../.tmp/bench-switch.md');
 /**
  * An off-screen test window gets no steady vsync from Windows' compositor, so now and then its
  * frames wait up to half a second with the page idle (keys then took 500 ms to show, with no long
@@ -225,6 +226,108 @@ test('cold start, opening a 2,000-block page and memory stay within budget', asy
 
     expect(coldStart).toBeLessThan(2_000);
     expect(opened.firstPaint).toBeLessThan(300);
+  } finally {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test('switching back to a kept tab is instant, and what keeping a large page costs', async () => {
+  test.setTimeout(300_000);
+  const profile = mkdtempSync(join(tmpdir(), 'mynote-e2e-'));
+  try {
+    const ws = openWorkspace({
+      dir: join(profile, 'workspace'),
+      create: true,
+      migrationsFolder: STORE_MIGRATIONS,
+    });
+    const big = createPage(ws.db, { parentId: ws.rootId, title: 'Hai nghìn khối' }).page.id;
+    fillPage(ws, big, 2_000);
+    createPage(ws.db, { parentId: ws.rootId, title: 'Nhỏ' });
+    ws.close();
+
+    const { app, page } = await launchApp({ userDataDir: profile, args: PERF_ARGS });
+    await waitForWorkspace(page);
+    const rendererMb = async () => {
+      // Let the collector run, so what is measured is what stays.
+      await page.evaluate(() => new Promise((done) => setTimeout(done, 1_000)));
+      const metrics = await app.evaluate(({ app: electronApp }) =>
+        electronApp
+          .getAppMetrics()
+          .filter((m) => m.type === 'Tab')
+          .reduce((sum, m) => sum + m.memory.workingSetSize, 0),
+      );
+      return Math.round(metrics / 1024);
+    };
+    const blocksShown = (pageId: string) =>
+      page.evaluate(
+        (id) =>
+          document.querySelectorAll(
+            `[data-testid="main-view"][data-page-id="${id}"] .bn-editor [data-node-type="blockOuter"]`,
+          ).length,
+        pageId,
+      );
+    const before = await rendererMb();
+
+    // The large page in the first tab, the small one in front of it: the large one stays kept.
+    await sidebarRow(page, 'Hai nghìn khối').getByTestId('sidebar-link').click();
+    await expect.poll(() => blocksShown(big), { timeout: 30_000 }).toBeGreaterThanOrEqual(2_000);
+    await sidebarRow(page, 'Nhỏ')
+      .getByTestId('sidebar-link')
+      .click({ modifiers: ['Control', 'Shift'] });
+    await expect(page.getByTestId('tab')).toHaveCount(2);
+    await expect.poll(() => blocksShown(big)).toBe(0);
+    const kept = await rendererMb();
+
+    // Click on its tab → the frame that shows every block, timed in the window.
+    const runs: number[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      const timing = page.evaluate(
+        (id) =>
+          new Promise<number>((resolve) => {
+            const w = window as unknown as { __clickedAt?: number | undefined };
+            w.__clickedAt = undefined;
+            const tick = () => {
+              const at = w.__clickedAt;
+              const shown = document.querySelectorAll(
+                `[data-testid="main-view"][data-page-id="${id}"] .bn-editor [data-node-type="blockOuter"]`,
+              ).length;
+              if (at !== undefined && shown >= 2_000) {
+                resolve(performance.now() - at);
+                return;
+              }
+              requestAnimationFrame(tick);
+            };
+            document.addEventListener(
+              'pointerdown',
+              () => {
+                w.__clickedAt = performance.now();
+              },
+              { capture: true, once: true },
+            );
+            requestAnimationFrame(tick);
+          }),
+        big,
+      );
+      await page.getByTestId('tab').first().click();
+      runs.push(await timing);
+      await page.getByTestId('tab').last().click();
+      await expect.poll(() => blocksShown(big)).toBe(0);
+    }
+    await app.close();
+    const median = [...runs].sort((a, b) => a - b)[Math.floor(runs.length / 2)]!;
+
+    const report = [
+      `Electron app, ${hardware()}`,
+      '',
+      `- Switch back to a kept tab holding a 2,000-block page, click to every block shown: median ${median.toFixed(0)} ms (runs: ${runs.map((r) => r.toFixed(0)).join(', ')} ms)`,
+      `- Renderer memory: ${before} MB with the starter page, ${kept} MB with the 2,000-block page kept in a hidden tab (${kept - before} MB for it)`,
+      '',
+    ].join('\n');
+    mkdirSync(dirname(SWITCH_REPORT), { recursive: true });
+    writeFileSync(SWITCH_REPORT, report);
+    process.stdout.write(`\n${report}\n`);
+
+    expect(median).toBeLessThan(150);
   } finally {
     rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
   }

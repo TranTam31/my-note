@@ -702,6 +702,8 @@ export function PageEditor({
     const handle: EditorHandle = {
       role,
       pageId,
+      // A kept tab's view is taken out of the document while hidden (PLAN.md P13.2).
+      shown: () => container.isConnected,
       applyChange,
       flush: () => queue.flush(),
       reveal,

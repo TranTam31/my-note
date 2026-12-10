@@ -91,7 +91,8 @@ export class BlockSelectionController {
     window.addEventListener(
       'keydown',
       (e) => {
-        if (!this.active || !focusIsLost(e.target)) return;
+        // A kept tab's hidden editor is out of the document (PLAN.md P13.2): keys are not its.
+        if (!this.active || !this.container.isConnected || !focusIsLost(e.target)) return;
         this.container.focus({ preventScroll: true });
         this.onKeyDown(e);
       },

@@ -260,11 +260,26 @@ export interface RecoveryEntry {
   blocks: unknown[];
 }
 
+/**
+ * Where a page was scrolled to (PLAN.md P13.2): the block at the top of the view and how far its
+ * top edge was from the view's top (negative once it is partly scrolled past). Restoring by the
+ * block keeps the place when content above it loads with another height.
+ */
+export interface ScrollAnchor {
+  blockId: string;
+  offset: number;
+}
+
 /** What a tab shows (§9.2): a page, maybe a side peek, and where each was scrolled to. */
 export interface View {
   main: string;
   peek?: string;
-  scroll?: { main: number; peek?: number };
+  scroll?: {
+    main: number;
+    peek?: number;
+    mainAnchor?: ScrollAnchor;
+    peekAnchor?: ScrollAnchor;
+  };
 }
 
 export interface Tab {
