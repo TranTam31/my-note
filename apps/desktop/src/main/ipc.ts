@@ -28,6 +28,7 @@ import { fetchPreview, PreviewError, type PreviewDeps } from './previews';
 import type { RecoveryStore } from './recovery';
 import { applyTheme } from './theme';
 import type { UiStateStore } from './ui-state';
+import type { NativeMenus } from './native-menu';
 import type { UrlPolicy } from './url-policy';
 import type { WebTabs } from './web-tabs';
 import type { WorkerHost } from './worker-host';
@@ -62,6 +63,8 @@ export interface BridgeOptions {
   browsers: BrowserProfiles;
   /** Web tabs (PLAN.md P12.2). */
   webTabs: WebTabs;
+  /** Native menus, drawn above web tabs. */
+  menus: NativeMenus;
 }
 
 const isMainOperation = (op: OperationName): op is MainOperationName =>
@@ -300,6 +303,10 @@ async function handleMain(
       case 'web.clearData':
         await options.webTabs.clearData();
         return { ok: true, value: null };
+      case 'menu.popup': {
+        const { x, y, items } = payload as Payload<'menu.popup'>;
+        return { ok: true, value: await options.menus.popup(x, y, items) };
+      }
       case 'dev.saveClipboardSample': {
         if (!options.clipboardSamples) {
           return {

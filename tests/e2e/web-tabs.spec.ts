@@ -4,9 +4,11 @@
 // made up; none is a video site. Pages are driven from the main process (`executeJavaScript`),
 // since the page is a native view the test's window cannot reach.
 import { randomUUID } from 'node:crypto';
-import { rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { writeImport } from '@mynote/store';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { launchApp, type LaunchedApp } from './helpers/app';
@@ -126,9 +128,32 @@ function linksProfile(): string {
   return profile;
 }
 
-async function start(userDataDir = linksProfile()): Promise<Page> {
+/** A stand-in for `%LOCALAPPDATA%` with two Chrome profiles; nothing of a real profile. */
+function fakeBrowsers(): string {
+  const root = mkdtempSync(join(tmpdir(), 'mynote-e2e-browsers-'));
+  profiles.push(root);
+  const userData = join(root, 'Google', 'Chrome', 'User Data');
+  mkdirSync(userData, { recursive: true });
+  writeFileSync(
+    join(userData, 'Local State'),
+    JSON.stringify({
+      profile: {
+        info_cache: {
+          Default: { name: 'Personal', profile_highlight_color: 0xffe0453a | 0 },
+          'Profile 1': { name: 'Work', profile_highlight_color: 0xffd48a1c | 0 },
+        },
+      },
+    }),
+  );
+  return root;
+}
+
+async function start(
+  userDataDir = linksProfile(),
+  env: Record<string, string> = {},
+): Promise<Page> {
   web ??= await startWeb();
-  launched = await launchApp({ userDataDir, env: { MYNOTE_E2E_FAKE_WEB: web.origin } });
+  launched = await launchApp({ userDataDir, env: { MYNOTE_E2E_FAKE_WEB: web.origin, ...env } });
   const page = launched.page;
   await waitForWorkspace(page);
   await sidebarRow(page, 'Links').click();
@@ -179,6 +204,25 @@ function records(): Promise<{
   });
 }
 
+interface ShownMenuItem {
+  label: string;
+  heading?: string;
+  color?: string;
+}
+
+/** Native menus test builds were asked to show; `answers` are the ids they answer with, in turn. */
+function nativeMenus(answers?: (string | null)[]): Promise<ShownMenuItem[][]> {
+  return launched!.app.evaluate((_electron, answers) => {
+    const menus = (
+      globalThis as unknown as {
+        __mynote: { nativeMenus: { shown: ShownMenuItem[][]; answers: (string | null)[] } };
+      }
+    ).__mynote.nativeMenus;
+    if (answers) menus.answers.push(...answers);
+    return menus.shown;
+  }, answers);
+}
+
 /** How many web pages are alive in the main process. */
 function webPageCount(): Promise<number> {
   return launched!.app.evaluate(
@@ -202,7 +246,6 @@ test('a click on a mention opens a web tab; its bar goes back, forward and to ty
   await mention(page).click();
   await expectWebTab(page, 'Bài giảng đầu tiên', LESSON);
   await expect(activeTab(page).getByTestId('tab-favicon')).toBeVisible();
-  await expect(page.getByTestId('web-private')).toBeVisible();
   await expect(page.getByTestId('web-address')).toContainText('lessons.example');
   await expect(page.getByTestId('web-back')).toBeDisabled();
 
@@ -263,6 +306,44 @@ test('a click on a mention opens a web tab; its bar goes back, forward and to ty
   await expect.poll(webPageCount).toBe(pagesBefore - 1);
   await page.keyboard.press('Control+Shift+t');
   await expectWebTab(page, 'Bài giảng đầu tiên', LESSON);
+});
+
+test('the bar opens the page in a browser profile and clears data, with native menus', async () => {
+  const page = await start(undefined, { MYNOTE_E2E_BROWSERS: fakeBrowsers() });
+  await mention(page).click();
+  await expectWebTab(page, 'Bài giảng đầu tiên', LESSON);
+  await expect(page.getByTestId('web-private')).toHaveCount(0);
+
+  // Open in browser ▾: the profiles (sorted by name) and the incognito window; the second chosen.
+  await nativeMenus(['1']);
+  await page.getByTestId('web-open-outside').click();
+  await expect
+    .poll(async () => (await nativeMenus()).map((menu) => menu.map((item) => item.label)))
+    .toEqual([['Personal', 'Work', 'Incognito window']]);
+  expect((await nativeMenus())[0]![0]!.color).toBe('#e0453a');
+  await expect
+    .poll(() =>
+      launched!.app.evaluate(
+        () =>
+          (globalThis as unknown as { __mynote: { openedInBrowsers: unknown[] } }).__mynote
+            .openedInBrowsers,
+      ),
+    )
+    .toEqual([{ browser: 'chrome', profile: 'Work', url: LESSON }]);
+  expect((await records()).openedLinks).toEqual([]);
+  // The page is never hidden for a native menu.
+  await expect(webView(page)).not.toHaveAttribute('data-covered', 'true');
+  await expect(page.getByTestId('web-snapshot')).toHaveCount(0);
+
+  // ⋯ holds only Clear private data. Closed without a choice, nothing happens; chosen, it clears.
+  await nativeMenus([null, '0']);
+  await page.getByTestId('web-more').click();
+  await expect.poll(async () => (await nativeMenus()).length).toBe(2);
+  expect((await nativeMenus())[1]!.map((item) => item.label)).toEqual(['Clear private data']);
+  expect(await inWebPage(LESSON, 'document.cookie')).toBe('seen=1');
+  await page.getByTestId('web-more').click();
+  await expect(page.getByTestId('notice').filter({ hasText: 'cleared' })).toBeVisible();
+  expect(await inWebPage(LESSON, 'document.cookie')).toBe('');
 });
 
 test('web tabs refuse permissions, downloads and other schemes; new windows become tabs', async () => {

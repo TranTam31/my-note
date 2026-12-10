@@ -27,6 +27,7 @@ import { applyTheme } from './theme';
 import { UiStateStore } from './ui-state';
 import { createUrlPolicy } from './url-policy';
 import { WebTabs, type WebTabRecords } from './web-tabs';
+import { NativeMenus, type NativeMenuRecords } from './native-menu';
 import { createMainWindow, hiddenWindowsRequested } from './window';
 import { WorkerHost } from './worker-host';
 import { defaultWorkspaceDir, rememberWorkspace } from './workspaces';
@@ -48,12 +49,15 @@ const webTabRecords: WebTabRecords = {
   cancelledDownloads: [],
   refusedNavigations: [],
 };
+/** Native menus test builds were asked to show, and the answers they give in turn. */
+const nativeMenuRecords: NativeMenuRecords = { shown: [], answers: [] };
 (globalThis as { __mynote?: unknown }).__mynote = {
   blockedRequests,
   openedPlayers,
   openedLinks,
   openedInBrowsers,
   webTabs: webTabRecords,
+  nativeMenus: nativeMenuRecords,
 };
 
 /**
@@ -287,6 +291,10 @@ function start(): void {
     offlinePlayer: hiddenWindowsRequested(),
     browsers: browserProfiles(),
     webTabs,
+    menus: new NativeMenus({
+      window: () => mainWindow,
+      test: hiddenWindowsRequested() ? nativeMenuRecords : null,
+    }),
   });
   const window = createMainWindow({
     preload: join(here, '../preload/index.cjs'),

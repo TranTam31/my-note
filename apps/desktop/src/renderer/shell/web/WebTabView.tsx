@@ -13,7 +13,7 @@ import { Button } from '../../ui/button/Button';
 import { IconButton } from '../../ui/button/IconButton';
 import { useCovered } from '../../ui/covered';
 import { Icon } from '../../ui/icon/Icon';
-import { MenuPopup, type MenuItem } from '../../ui/menu/Menu';
+import { popupNativeMenu } from '../../services/native-menu';
 import type { WebTab } from '../tabs/tabs';
 import styles from './WebTab.module.css';
 
@@ -206,16 +206,8 @@ function WebBar({
         />
       </div>
       <Address url={tab.url} editing={editing && !onStartPage} onEdit={onEdit} onGo={onGo} />
-      <span
-        className={styles.private}
-        data-testid="web-private"
-        title="Private: nothing is kept. Web tabs close for good when MyNote closes."
-      >
-        <Icon name="eye-off" size={13} />
-        Private
-      </span>
       {tab.url !== null && <OpenOutside url={tab.url} />}
-      <MoreMenu url={tab.url} />
+      <MoreMenu />
     </header>
   );
 }
@@ -311,88 +303,50 @@ function AddressInput({
   );
 }
 
-/** Open in browser, and ▾ for each browser profile (PLAN.md P12.1). */
+/**
+ * Open in browser ▾: a menu of the computer's browser profiles (PLAN.md P12.1), or the default
+ * browser when none is found. The bar's menus are native, so the page is never hidden for them.
+ */
 function OpenOutside({ url }: { url: string }) {
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  const openProfiles = async (button: HTMLElement) => {
-    const rect = button.getBoundingClientRect();
+  const open = async (button: HTMLElement) => {
     const browsers: BrowserChoice[] = await loadBrowsers();
-    const items = browserProfileItems(url, browsers);
-    setMenu({
-      x: rect.right - 240,
-      y: rect.bottom + 4,
-      items:
-        items.length > 0
-          ? items
-          : [{ label: 'No browser profiles found', run: () => {}, disabled: true }],
-    });
+    const profiles = browserProfileItems(url, browsers);
+    await popupNativeMenu(
+      button,
+      profiles.length > 0
+        ? profiles
+        : [{ label: 'Default browser', run: () => openLink(url), testId: 'web-open-default' }],
+    );
   };
   return (
-    <div className={styles.openIn}>
-      <button
-        type="button"
-        className={styles.openInMain}
-        data-testid="web-open-outside"
-        title="Open this page in the computer's browser"
-        onClick={() => openLink(url)}
-      >
-        <Icon name="external" size={14} />
-        Open in browser
-      </button>
-      <button
-        type="button"
-        className={styles.openInMore}
-        aria-label="Open link as"
-        title="Open link as a browser profile"
-        aria-haspopup="menu"
-        data-testid="web-open-as"
-        onClick={(event) => void openProfiles(event.currentTarget)}
-      >
-        <Icon name="chev-down" size={14} />
-      </button>
-      {menu && (
-        <MenuPopup
-          at={menu}
-          items={menu.items}
-          onClose={() => setMenu(null)}
-          testId="web-open-as-menu"
-        />
-      )}
-    </div>
+    <button
+      type="button"
+      className={styles.openIn}
+      data-testid="web-open-outside"
+      title="Open this page in a browser profile"
+      aria-haspopup="menu"
+      onClick={(event) => void open(event.currentTarget)}
+    >
+      <Icon name="external" size={14} />
+      Open in browser
+      <Icon name="chev-down" size={14} />
+    </button>
   );
 }
 
-function MoreMenu({ url }: { url: string | null }) {
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
-  const items: MenuItem[] = [
-    {
-      label: 'Clear private data',
-      icon: 'trash',
-      run: () => void webTabs.clearData(),
-      testId: 'web-clear-data',
-    },
-  ];
-  if (url !== null) {
-    items.unshift({
-      label: 'Open in default browser',
-      icon: 'external',
-      run: () => openLink(url),
-    });
-  }
+function MoreMenu() {
   return (
-    <>
-      <IconButton
-        icon="dots"
-        label="More"
-        data-testid="web-more"
-        aria-haspopup="menu"
-        onClick={(event) => {
-          const rect = event.currentTarget.getBoundingClientRect();
-          setAt({ x: rect.right - 220, y: rect.bottom + 4 });
-        }}
-      />
-      {at && <MenuPopup at={at} items={items} onClose={() => setAt(null)} testId="web-more-menu" />}
-    </>
+    <IconButton
+      icon="dots"
+      label="More"
+      data-testid="web-more"
+      aria-haspopup="menu"
+      onClick={(event) =>
+        void popupNativeMenu(event.currentTarget, [
+          { label: 'Clear private data', run: () => void webTabs.clearData() },
+        ])
+      }
+    />
   );
 }
 

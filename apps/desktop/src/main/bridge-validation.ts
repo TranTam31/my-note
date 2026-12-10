@@ -243,6 +243,35 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'web.close': z.object({ tabId: id }).strict(),
   'web.snapshot': z.object({ tabId: id }).strict(),
   'web.clearData': empty,
+  'menu.popup': z
+    .object({
+      x: z.number().finite().min(0).max(100_000),
+      y: z.number().finite().min(0).max(100_000),
+      items: z
+        .array(
+          z
+            .object({
+              id: z.string().min(1).max(64),
+              label: z.string().min(1).max(200),
+              disabled: z.boolean().optional(),
+              separated: z.boolean().optional(),
+              heading: z.string().min(1).max(200).optional(),
+              picture: z
+                .string()
+                .max(400_000)
+                .regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/)
+                .optional(),
+              color: z
+                .string()
+                .regex(/^#[0-9a-fA-F]{6}$/)
+                .optional(),
+            })
+            .strict(),
+        )
+        .min(1)
+        .max(60),
+    })
+    .strict(),
   'links.findBare': empty,
   'links.mention': z
     .object({

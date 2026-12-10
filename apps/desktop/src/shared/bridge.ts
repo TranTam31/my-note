@@ -484,6 +484,14 @@ export interface Operations {
   /** Clear private data: cookies, storage and the cache of every web tab. */
   'web.clearData': { payload: Record<string, never>; result: null };
   /**
+   * A native menu at a point of the window (CSS pixels); answers the chosen item's id, or null.
+   * Drawn by the system above web tabs, so the page goes on playing (PLAN.md P12.2).
+   */
+  'menu.popup': {
+    payload: { x: number; y: number; items: NativeMenuItem[] };
+    result: string | null;
+  };
+  /**
    * Turn links into mentions (PLAN.md P11.11): the workspace's links whose text is their own
    * address, counted before anything is fetched.
    */
@@ -582,6 +590,7 @@ export const OPERATION_NAMES = [
   'web.close',
   'web.snapshot',
   'web.clearData',
+  'menu.popup',
   'databases.create',
   'databases.update',
   'databases.query',
@@ -658,6 +667,7 @@ export const MAIN_OPERATIONS = [
   'web.close',
   'web.snapshot',
   'web.clearData',
+  'menu.popup',
 ] as const;
 export type MainOperationName = (typeof MAIN_OPERATIONS)[number];
 export type WorkerOperationName = Exclude<OperationName, MainOperationName>;
@@ -695,6 +705,20 @@ export type WebTabEvent =
   | { kind: 'key'; key: string; ctrl: boolean; shift: boolean; alt: boolean; meta: boolean };
 
 /** A browser that can open links as one of its profiles (PLAN.md P12.1). */
+/** One item of a native menu (`menu.popup`). */
+export interface NativeMenuItem {
+  id: string;
+  label: string;
+  disabled?: boolean;
+  /** A separator line above this item. */
+  separated?: boolean;
+  /** A grey heading line above this item. */
+  heading?: string;
+  /** A round picture (a PNG data URL) or a coloured dot (`#rrggbb`) before the label. */
+  picture?: string;
+  color?: string;
+}
+
 export interface BrowserChoice {
   id: 'chrome' | 'edge' | 'brave';
   name: string;
