@@ -196,10 +196,6 @@ test('a pasted link becomes a mention with Enter; its card opens on hover', asyn
   const articleCard = await hoverCard(page, article);
   await expect(articleCard).toContainText('Mô tả ngắn');
   await expect(articleCard).toContainText(ARTICLE);
-  // ↻ fetches again only when asked.
-  const before = web!.requests.length;
-  await articleCard.getByTestId('preview-refresh').click();
-  await expect.poll(() => web!.requests.length).toBeGreaterThan(before);
   // Clicking the card or the mention opens the link in the browser.
   await articleCard.locator('[class*="cardTitle"]').click();
   await expect.poll(openedLinks).toEqual([ARTICLE]);
@@ -207,6 +203,11 @@ test('a pasted link becomes a mention with Enter; its card opens on hover', asyn
   await expect(articleCard).toHaveCount(0);
   await video.getByTestId('web-mention-title').click();
   await expect.poll(openedLinks).toEqual([ARTICLE, VIDEO]);
+  // Refresh preview (the link menu, PLAN.md P12.1) fetches again only when asked.
+  const before = web!.requests.length;
+  await article.getByTestId('web-mention-title').click({ button: 'right' });
+  await page.getByTestId('link-actions-refresh').click();
+  await expect.poll(() => web!.requests.length).toBeGreaterThan(before);
 
   // Escape keeps the URL; typing keeps it too and types; ↓ Enter makes a bookmark.
   await newLine(page);

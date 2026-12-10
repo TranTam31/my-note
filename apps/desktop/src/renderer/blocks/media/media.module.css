@@ -238,16 +238,39 @@
   object-fit: cover;
 }
 
-.refresh {
+.cardTools {
   position: absolute;
   top: 4px;
   right: 4px;
+  display: flex;
+  gap: 2px;
+  align-items: center;
   opacity: 0;
 }
 
-.card:hover .refresh,
-.refresh:focus-visible {
+.card:hover .cardTools,
+.cardTools:focus-within {
   opacity: 1;
+}
+
+.cardCopy {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cardCopy:hover:not(.copied) {
+  background: var(--bg-hover);
+  color: var(--text);
 }
 
 .embed {
@@ -401,31 +424,41 @@
   transform: translate(-50%, -50%);
 }
 
-.mentionCardRefresh {
+.mentionCardCopy {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 4px;
-  background: var(--bg-elevated);
-  color: var(--text-2);
+  border-radius: 6px;
+  background: rgb(15 15 15 / 62%);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
   cursor: pointer;
-  opacity: 0;
+  backdrop-filter: blur(6px);
 }
 
-.mentionCard:hover .mentionCardRefresh,
-.mentionCardRefresh:focus-visible {
-  opacity: 1;
+.mentionCardCopy:hover {
+  background: rgb(15 15 15 / 78%);
 }
 
-.mentionCardRefresh:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text);
+.mentionCardCopy svg {
+  color: inherit;
+}
+
+.copied,
+.copied:hover {
+  background: var(--success);
+  color: #fff;
+}
+
+.menuHost {
+  display: contents;
 }
 
 .linkMenu {

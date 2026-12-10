@@ -2,14 +2,20 @@
 // Notion shows a link mention, with the site's icon, the author or site in grey and the title.
 // Resting the mouse on it opens a card drawn from what is stored (the embed's look for a video,
 // the bookmark's for a page); nothing is fetched to show it. Clicking opens the link in the
-// default browser; ↻ in the card fetches the preview again, on request only.
+// default browser; the card copies the link. Right-click opens the link menu (PLAN.md P12.1):
+// open as a browser profile, copy, fetch the preview again, show as a URL, bookmark or embed,
+// or remove the link and keep its title as text.
 import { assetUrl, youTubeVideoId, type LinkPreview } from '@mynote/model';
+import type { BlockNoteEditor } from '@blocknote/core';
 import { createReactInlineContentSpec } from '@blocknote/react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { request } from '../../services/bridge';
+import { openLink } from '../../services/links';
 import { notify } from '../../services/notices';
 import { Icon } from '../../ui/icon/Icon';
+import type { MenuItem } from '../../ui/menu/Menu';
+import { CopyLinkButton, LinkActionsMenu } from './LinkActions';
 import styles from './media.module.css';
 
 /** How long the mouse rests on a mention before its card opens, and lingers before it closes. */
@@ -34,12 +40,6 @@ export function webMentionProps(preview: LinkPreview): MentionProps {
   return Object.fromEntries(
     WEB_MENTION_KEYS.map((key) => [key, preview[key] ?? '']),
   ) as MentionProps;
-}
-
-function openLink(url: string) {
-  void request('links.open', { url }).then((result) => {
-    if (!result.ok) notify({ message: result.error.message, tone: 'error' });
-  });
 }
 
 /** A stored image that hides itself when its asset is missing. */
@@ -95,31 +95,141 @@ function sourceOf(props: MentionProps): string {
   return source && source !== props.title ? source : '';
 }
 
-function RefreshButton({ url, onPreview }: { url: string; onPreview(p: LinkPreview): void }) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <button
-      type="button"
-      className={styles.mentionCardRefresh}
-      title="Fetch the preview again"
-      aria-label="Fetch the preview again"
-      data-testid="preview-refresh"
-      disabled={busy}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={(event) => {
-        event.stopPropagation();
-        setBusy(true);
-        void request('previews.fetch', { url, kind: 'mention' })
-          .then((result) => {
-            if (result.ok) onPreview(result.value);
-            else notify({ message: `No preview: ${result.error.message}`, tone: 'error' });
-          })
-          .finally(() => setBusy(false));
-      }}
-    >
-      {busy ? '…' : <Icon name="restore" size={14} />}
-    </button>
-  );
+/** Refresh preview (link menu): fetches the mention's preview again. */
+function refreshPreview(url: string, onPreview: (preview: LinkPreview) => void) {
+  void request('previews.fetch', { url, kind: 'mention' }).then((result) => {
+    if (result.ok) onPreview(result.value);
+    else notify({ message: `No preview: ${result.error.message}`, tone: 'error' });
+  });
+}
+
+/** Where a mention sits in the editor, for the menu's Show as and Remove link. */
+interface MentionPlace {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  editor: BlockNoteEditor<any, any, any>;
+  getPos(): number | undefined;
+  nodeSize: number;
+}
+
+/** Replaces the mention with plain text, linked or not; one undo step. */
+function replaceWithText(place: MentionPlace, text: string, href?: string) {
+  const pos = place.getPos();
+  if (pos === undefined) return;
+  const schema = place.editor.pmSchema;
+  const link = schema.marks.link;
+  const marks = href && link ? [link.create({ href })] : [];
+  place.editor.transact((tr) =>
+    tr.replaceWith(pos, pos + place.nodeSize, schema.text(text, marks)),
+  ); // The menu had the focus: give it back to the page, so typing and Ctrl+Z go on there.
+  place.editor.focus();
+}
+
+/**
+ * Show as Bookmark or Embed: the mention leaves its line and the block goes below it, or in its
+ * place when the line holds nothing else; one undo step.
+ */
+function replaceWithBlock(place: MentionPlace, props: MentionProps, type: 'bookmark' | 'embed') {
+  const pos = place.getPos();
+  if (pos === undefined) return;
+  const editor = place.editor;
+  const block =
+    type === 'bookmark'
+      ? {
+          type,
+          props: {
+            url: props.url,
+            title: props.title,
+            description: props.description,
+            provider: props.provider,
+            thumbnailAssetId: props.thumbnailAssetId,
+          },
+        }
+      : {
+          type,
+          props: {
+            url: props.url,
+            title: props.title,
+            provider: props.provider,
+            author: props.author,
+            thumbnailAssetId: props.thumbnailAssetId,
+          },
+        };
+  editor.transact(() => {
+    let id: string | null = null;
+    editor.transact((tr) => {
+      const at = tr.doc.resolve(pos);
+      for (let depth = at.depth; depth > 0 && id === null; depth--) {
+        const node = at.node(depth);
+        if (node.type.name === 'blockContainer') id = String(node.attrs.id);
+      }
+      tr.delete(pos, pos + place.nodeSize);
+    });
+    if (id === null) return;
+    const line = editor.getBlock(id);
+    if (!line) return;
+    const content: unknown = line.content;
+    const empty =
+      Array.isArray(content) &&
+      content.every(
+        (item: { type: string; text?: string }) =>
+          item.type === 'text' && (item.text ?? '').trim() === '',
+      );
+    if (empty && line.children.length === 0) editor.replaceBlocks([id], [block]);
+    else editor.insertBlocks([block], id, 'after');
+  });
+  editor.focus();
+}
+
+/** What the link menu adds for a mention. */
+function mentionMenuItems(
+  props: MentionProps,
+  place: MentionPlace,
+  onPreview: (preview: LinkPreview) => void,
+): MenuItem[] {
+  const showAs: MenuItem[] = [
+    {
+      label: 'URL',
+      icon: 'link',
+      run: () => replaceWithText(place, props.url, props.url),
+      testId: 'link-actions-as-url',
+    },
+    {
+      label: 'Bookmark',
+      icon: 'file',
+      run: () => replaceWithBlock(place, props, 'bookmark'),
+      testId: 'link-actions-as-bookmark',
+    },
+  ];
+  if (youTubeVideoId(props.url)) {
+    showAs.push({
+      label: 'Embed video',
+      icon: 'play',
+      run: () => replaceWithBlock(place, props, 'embed'),
+      testId: 'link-actions-as-embed',
+    });
+  }
+  return [
+    {
+      label: 'Refresh preview',
+      icon: 'restore',
+      run: () => refreshPreview(props.url, onPreview),
+      testId: 'link-actions-refresh',
+    },
+    {
+      label: 'Show as',
+      icon: 'swap',
+      run: () => {},
+      submenu: showAs,
+      testId: 'link-actions-show-as',
+    },
+    {
+      label: 'Remove link',
+      icon: 'trash',
+      danger: true,
+      run: () => replaceWithText(place, props.title || props.url),
+      testId: 'link-actions-remove',
+    },
+  ];
 }
 
 /** Where the card goes: under the mention, or above it when there is no room below. */
@@ -140,13 +250,11 @@ function MentionCard({
   anchor,
   onEnter,
   onLeave,
-  onPreview,
 }: {
   props: MentionProps;
   anchor: HTMLElement;
   onEnter(): void;
   onLeave(): void;
-  onPreview(preview: LinkPreview): void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<CSSProperties>({ visibility: 'hidden', top: 0, left: 0 });
@@ -169,7 +277,11 @@ function MentionCard({
       onMouseEnter={onEnter}
       onMouseLeave={onLeave}
       onMouseDown={(event) => event.preventDefault()}
-      onClick={() => openLink(props.url)}
+      onClick={(event) => {
+        // The card is portaled: its click would also reach the mention through React.
+        event.stopPropagation();
+        openLink(props.url);
+      }}
     >
       {video ? (
         <>
@@ -203,20 +315,23 @@ function MentionCard({
           )}
         </div>
       )}
-      <RefreshButton url={props.url} onPreview={onPreview} />
+      <CopyLinkButton url={props.url} className={styles.mentionCardCopy} />
     </div>
   );
 }
 
 function WebMentionLabel({
   props,
+  place,
   onPreview,
 }: {
   props: MentionProps;
+  place: MentionPlace;
   onPreview(preview: LinkPreview): void;
 }) {
   // The mention the card is open under; null while closed.
   const [open, setOpen] = useState<HTMLElement | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const timer = useRef(0);
   const schedule = (next: HTMLElement | null, delay: number) => {
     window.clearTimeout(timer.current);
@@ -256,8 +371,9 @@ function WebMentionLabel({
         data-testid="web-mention"
         data-url={props.url}
         onMouseEnter={(event) => {
-          // Not while a button is down: a box selection or a block drag is passing over.
-          if (event.buttons !== 0) return;
+          // Not while a button is down or the menu is open: a box selection or a block drag is
+          // passing over, or the menu covers the card's place.
+          if (event.buttons !== 0 || menu) return;
           schedule(event.currentTarget, CARD_OPEN_DELAY_MS);
         }}
         onMouseLeave={() => schedule(null, CARD_CLOSE_DELAY_MS)}
@@ -266,6 +382,13 @@ function WebMentionLabel({
           cancel();
           setOpen(null);
           openLink(props.url);
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          cancel();
+          setOpen(null);
+          setMenu({ x: event.clientX, y: event.clientY });
         }}
       >
         <SiteIcon url={props.url} iconAssetId={props.iconAssetId} />
@@ -285,10 +408,17 @@ function WebMentionLabel({
             anchor={open}
             onEnter={cancel}
             onLeave={() => schedule(null, CARD_CLOSE_DELAY_MS)}
-            onPreview={onPreview}
           />,
           document.body,
         )}
+      {menu && (
+        <LinkActionsMenu
+          at={menu}
+          url={props.url}
+          extra={mentionMenuItems(props, place, onPreview)}
+          onClose={() => setMenu(null)}
+        />
+      )}
     </>
   );
 }
@@ -308,9 +438,10 @@ export const webMentionSpec = createReactInlineContentSpec(
     content: 'none',
   },
   {
-    render: ({ inlineContent, updateInlineContent }) => (
+    render: ({ inlineContent, updateInlineContent, editor, getPos, node }) => (
       <WebMentionLabel
         props={inlineContent.props}
+        place={{ editor, getPos, nodeSize: node.nodeSize }}
         onPreview={(preview) =>
           updateInlineContent({ type: 'webMention', props: webMentionProps(preview) })
         }

@@ -1,5 +1,6 @@
-// A small popup menu for ⋯ buttons and tab context menus (design/ui-prototype.html, `.menu`).
-// Arrow keys move between items; Escape or a click outside closes it.
+// A small popup menu for ⋯ buttons and context menus (design/ui-prototype.html, `.menu`).
+// Arrow keys move between items; an item with a submenu opens it on hover, → or Enter, and ←
+// goes back. Escape or a click outside closes the whole menu.
 import {
   useEffect,
   useRef,
@@ -13,12 +14,21 @@ import styles from './Menu.module.css';
 
 export interface MenuItem {
   label: string;
+  /** Not called for an item with a submenu: hovering, Enter or → opens the submenu instead. */
   run(): void;
   disabled?: boolean;
   danger?: boolean;
   icon?: IconName;
+  /** A round picture or coloured letter in place of the icon (people, profiles). */
+  avatar?: { picture?: string; color: string };
+  /** Grey text at the right, such as a shortcut. */
+  hint?: string;
   /** Draws a separator line above this item. */
   separated?: boolean;
+  /** A small grey heading above this item. */
+  heading?: string;
+  submenu?: MenuItem[];
+  testId?: string;
 }
 
 export interface MenuProps {
@@ -53,17 +63,53 @@ export function Menu({ label, items, children, className, testId }: MenuProps) {
   );
 }
 
+const MENU_WIDTH = 228;
+
+/** A menu's own items, not those of a submenu open inside it. */
+function menuButtons(menu: HTMLElement | null): HTMLButtonElement[] {
+  return [...(menu?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])].filter(
+    (button) => button.closest('[role="menu"]') === menu,
+  );
+}
+
+function Avatar({ label, avatar }: { label: string; avatar: { picture?: string; color: string } }) {
+  return avatar.picture ? (
+    <img className={styles.avatar} src={avatar.picture} alt="" draggable={false} />
+  ) : (
+    <span className={styles.avatar} style={{ background: avatar.color }} aria-hidden="true">
+      {[...label.trim()][0]?.toUpperCase() ?? '?'}
+    </span>
+  );
+}
+
 export function MenuPopup({
   at,
   items,
   onClose,
+  onBack,
+  focusFirst = true,
+  testId,
 }: {
   at: { x: number; y: number };
   items: MenuItem[];
+  /** Closes the whole menu (an item ran, Escape, a press outside). */
   onClose(): void;
+  /** Set for a submenu: ← returns to the parent item. Its parent handles presses and Escape. */
+  onBack?(): void;
+  /** Moves the focus into the menu when it opens (a submenu opened by hover does not). */
+  focusFirst?: boolean;
+  testId?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const nested = onBack !== undefined;
+  // The item whose submenu is open, and where it opens.
+  const [sub, setSub] = useState<{ label: string; x: number; y: number; focus: boolean } | null>(
+    null,
+  );
+
   useEffect(() => {
+    if (focusFirst) menuButtons(ref.current)[0]?.focus();
+    if (nested) return;
     const onDown = (event: MouseEvent) => {
       if (!ref.current?.contains(event.target as Node)) onClose();
     };
@@ -72,42 +118,124 @@ export function MenuPopup({
     };
     window.addEventListener('mousedown', onDown, true);
     window.addEventListener('keydown', onKey, true);
-    ref.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
     return () => {
       window.removeEventListener('mousedown', onDown, true);
       window.removeEventListener('keydown', onKey, true);
     };
-  }, [onClose]);
-  const left = Math.min(at.x, window.innerWidth - 228);
-  const top = Math.min(at.y, window.innerHeight - items.length * 31 - 16);
-  const moveFocus = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+  }, [onClose, nested, focusFirst]);
+
+  const ownButtons = () => menuButtons(ref.current);
+
+  const openSub = (item: MenuItem, button: HTMLElement, focus: boolean) => {
+    const rect = button.getBoundingClientRect();
+    const fits = rect.right + 4 + MENU_WIDTH <= window.innerWidth;
+    setSub({
+      label: item.label,
+      x: fits ? rect.right + 4 : rect.left - MENU_WIDTH - 4,
+      y: rect.top - 5,
+      focus,
+    });
+  };
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    // Keys pressed inside an open submenu belong to it.
+    const target = event.target as HTMLElement;
+    if (target.closest('[role="menu"]') !== ref.current) return;
+    if (event.key === 'ArrowLeft' && onBack) {
+      event.preventDefault();
+      onBack();
+      return;
+    }
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
-    if (step === 0 || !ref.current) return;
+    if (step === 0) return;
     event.preventDefault();
-    const buttons = [...ref.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+    const buttons = ownButtons();
     const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
     buttons[(index + step + buttons.length) % buttons.length]?.focus();
   };
+
+  const rows = items.length + items.filter((item) => item.heading || item.separated).length * 0.7;
+  const left = Math.max(4, Math.min(at.x, window.innerWidth - MENU_WIDTH));
+  const top = Math.max(4, Math.min(at.y, window.innerHeight - rows * 31 - 16));
+  const subItems = sub ? items.find((item) => item.label === sub.label)?.submenu : undefined;
+
   return (
-    <div ref={ref} className={styles.menu} role="menu" style={{ left, top }} onKeyDown={moveFocus}>
+    <div
+      ref={ref}
+      className={styles.menu}
+      role="menu"
+      style={{ left, top }}
+      onKeyDown={onKeyDown}
+      data-testid={testId}
+    >
       {items.map((item) => (
         <div key={item.label} className={styles.entry}>
           {item.separated && <div className={styles.separator} role="separator" />}
+          {item.heading && <div className={styles.heading}>{item.heading}</div>}
           <button
             type="button"
             role="menuitem"
             className={`${styles.item} ${item.danger ? styles.danger : ''}`}
             disabled={item.disabled}
-            onClick={() => {
+            aria-haspopup={item.submenu ? 'menu' : undefined}
+            aria-expanded={item.submenu ? sub?.label === item.label : undefined}
+            data-testid={item.testId}
+            // Mouse moves rather than enters: React's enter events miss menus portaled out of
+            // an editor's node views.
+            onMouseMove={(event) => {
+              if (item.submenu) {
+                if (sub?.label !== item.label) openSub(item, event.currentTarget, false);
+              } else if (sub) {
+                setSub(null);
+              }
+            }}
+            onKeyDown={(event) => {
+              if (item.submenu && (event.key === 'ArrowRight' || event.key === 'Enter')) {
+                event.preventDefault();
+                event.stopPropagation();
+                openSub(item, event.currentTarget, true);
+              }
+            }}
+            onClick={(event) => {
+              if (item.submenu) {
+                openSub(item, event.currentTarget, true);
+                return;
+              }
               onClose();
               item.run();
             }}
           >
-            {item.icon && <Icon name={item.icon} />}
-            {item.label}
+            {item.avatar ? (
+              <Avatar label={item.label} avatar={item.avatar} />
+            ) : (
+              item.icon && <Icon name={item.icon} />
+            )}
+            <span className={styles.label}>{item.label}</span>
+            {item.hint && <span className={styles.hint}>{item.hint}</span>}
+            {item.submenu && (
+              <span className={styles.chev}>
+                <Icon name="chev" size={12} />
+              </span>
+            )}
           </button>
         </div>
       ))}
+      {sub && subItems && (
+        <MenuPopup
+          key={sub.label}
+          at={sub}
+          items={subItems}
+          focusFirst={sub.focus}
+          onClose={onClose}
+          onBack={() => {
+            const label = sub.label;
+            setSub(null);
+            ownButtons()
+              .find((button) => button.textContent === label)
+              ?.focus();
+          }}
+        />
+      )}
     </div>
   );
 }

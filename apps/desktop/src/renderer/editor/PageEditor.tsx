@@ -67,6 +67,7 @@ import {
   type EditorHandle,
   type EditorRole,
 } from './saving/open-editors';
+import { LinkContextMenu } from './LinkContextMenu';
 import { CodeBlockControls } from './CodeBlockControls';
 import { insertColumns, unwrapColumnsAround } from './columns';
 import { codeBlockInputExtension } from './code-block-input';
@@ -1120,6 +1121,7 @@ export function PageEditor({
         <TableHandlesController tableHandle={tableHandle} />
       </BlockNoteView>
       <CodeBlockControls editor={editor} containerRef={containerRef} />
+      <LinkContextMenu containerRef={containerRef} />
       {pastedLink && (
         <LinkMenu link={pastedLink} editor={editor} onClose={() => setPastedLink(null)} />
       )}

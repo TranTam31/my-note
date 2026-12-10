@@ -457,6 +457,13 @@ export interface Operations {
   /** Opens a web link in the default browser. */
   'links.open': { payload: { url: string }; result: null };
   /**
+   * The computer's Chromium browsers and their profiles (PLAN.md P12.1), read afresh; each
+   * listing gives new tokens and voids the last ones.
+   */
+  'links.browsers': { payload: Record<string, never>; result: BrowserChoice[] };
+  /** Opens a web link in a browser profile named by a token from `links.browsers`. */
+  'links.openIn': { payload: { token: string; url: string }; result: null };
+  /**
    * Turn links into mentions (PLAN.md P11.11): the workspace's links whose text is their own
    * address, counted before anything is fetched.
    */
@@ -547,6 +554,8 @@ export const OPERATION_NAMES = [
   'previews.fetch',
   'player.open',
   'links.open',
+  'links.browsers',
+  'links.openIn',
   'databases.create',
   'databases.update',
   'databases.query',
@@ -615,9 +624,20 @@ export const MAIN_OPERATIONS = [
   'previews.fetch',
   'player.open',
   'links.open',
+  'links.browsers',
+  'links.openIn',
 ] as const;
 export type MainOperationName = (typeof MAIN_OPERATIONS)[number];
 export type WorkerOperationName = Exclude<OperationName, MainOperationName>;
+
+/** A browser that can open links as one of its profiles (PLAN.md P12.1). */
+export interface BrowserChoice {
+  id: 'chrome' | 'edge' | 'brave';
+  name: string;
+  profiles: { token: string; name: string; color: string; picture?: string }[];
+  /** Its incognito (Chrome, Brave) or InPrivate (Edge) window. */
+  private: { token: string; label: string };
+}
 
 /**
  * Worker operations only the main process calls (the asset protocol, the file dialog, previews).

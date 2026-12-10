@@ -10,6 +10,7 @@ import {
   type WorkerOperationName,
 } from '../shared/bridge';
 import { exportArchive, openArchive } from './archive';
+import type { BrowserProfiles } from './browser-profiles';
 import { createBackup, restoreBackup, restoreEncryptedBackup } from './backup';
 import type { LockController } from './lock';
 import { validateRequest } from './bridge-validation';
@@ -56,6 +57,8 @@ export interface BridgeOptions {
   offlinePlayer: boolean;
   /** The password lock (§4.3). */
   lock: LockController;
+  /** Browser profiles for Open link as (PLAN.md P12.1). */
+  browsers: BrowserProfiles;
 }
 
 const isMainOperation = (op: OperationName): op is MainOperationName =>
@@ -262,6 +265,12 @@ async function handleMain(
         return await openWebLink((payload as Payload<'links.open'>).url, {
           record: options.offlinePlayer,
         });
+      case 'links.browsers':
+        return { ok: true, value: await options.browsers.list() };
+      case 'links.openIn': {
+        const { token, url } = payload as Payload<'links.openIn'>;
+        return options.browsers.open(token, url);
+      }
       case 'dev.saveClipboardSample': {
         if (!options.clipboardSamples) {
           return {

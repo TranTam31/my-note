@@ -219,6 +219,8 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
     .strict(),
   'player.open': z.object({ url: webUrl }).strict(),
   'links.open': z.object({ url: webUrl }).strict(),
+  'links.browsers': empty,
+  'links.openIn': z.object({ token: z.string().uuid(), url: webUrl }).strict(),
   'links.findBare': empty,
   'links.mention': z
     .object({

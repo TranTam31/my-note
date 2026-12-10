@@ -18,6 +18,7 @@ import {
 import { request } from '../../services/bridge';
 import { notify } from '../../services/notices';
 import { useAssetInfo } from './assets';
+import { CopyLinkButton, LinkActionsMenu } from './LinkActions';
 import styles from './media.module.css';
 import { Icon } from '../../ui/icon/Icon';
 
@@ -366,10 +367,36 @@ function openLink(url: string) {
   void run(() => request('links.open', { url }));
 }
 
-function Card({ children, testId, url }: { children: ReactNode; testId: string; url: string }) {
+/** A bookmark's or embed's frame: Copy link and its own tools on hover, the link menu on right-click. */
+function Card({
+  children,
+  testId,
+  url,
+  tools,
+}: {
+  children: ReactNode;
+  testId: string;
+  url: string;
+  tools: ReactNode;
+}) {
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   return (
-    <div className={styles.card} contentEditable={false} data-testid={testId} data-url={url}>
+    <div
+      className={styles.card}
+      contentEditable={false}
+      data-testid={testId}
+      data-url={url}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        setMenu({ x: event.clientX, y: event.clientY });
+      }}
+    >
       {children}
+      <div className={styles.cardTools}>
+        <CopyLinkButton url={url} className={styles.cardCopy} />
+        {tools}
+      </div>
+      {menu && <LinkActionsMenu at={menu} url={url} onClose={() => setMenu(null)} />}
     </div>
   );
 }
@@ -390,7 +417,19 @@ export const bookmarkBlockSpec = createReactBlockSpec(
     render: ({ block, editor }) => {
       const { url, title, description, provider, thumbnailAssetId } = block.props;
       return (
-        <Card testId="bookmark-block" url={url}>
+        <Card
+          testId="bookmark-block"
+          url={url}
+          tools={
+            <RefreshButton
+              url={url}
+              kind="bookmark"
+              onPreview={(preview) =>
+                editor.updateBlock(block.id, { props: previewProps(preview, BOOKMARK_KEYS) })
+              }
+            />
+          }
+        >
           <div
             className={styles.cardText}
             role="link"
@@ -409,13 +448,6 @@ export const bookmarkBlockSpec = createReactBlockSpec(
               <Thumbnail assetId={thumbnailAssetId} className={styles.cardImage} alt="" />
             </div>
           )}
-          <RefreshButton
-            url={url}
-            kind="bookmark"
-            onPreview={(preview) =>
-              editor.updateBlock(block.id, { props: previewProps(preview, BOOKMARK_KEYS) })
-            }
-          />
         </Card>
       );
     },
@@ -438,7 +470,19 @@ export const embedBlockSpec = createReactBlockSpec(
     render: ({ block, editor }) => {
       const { url, title, provider, author, thumbnailAssetId } = block.props;
       return (
-        <Card testId="embed-block" url={url}>
+        <Card
+          testId="embed-block"
+          url={url}
+          tools={
+            <RefreshButton
+              url={url}
+              kind="embed"
+              onPreview={(preview) =>
+                editor.updateBlock(block.id, { props: previewProps(preview, EMBED_KEYS) })
+              }
+            />
+          }
+        >
           <div className={styles.embed}>
             <div className={styles.embedFrame}>
               <Thumbnail assetId={thumbnailAssetId} className={styles.embedImage} alt="" />
@@ -468,13 +512,6 @@ export const embedBlockSpec = createReactBlockSpec(
               </div>
             </div>
           </div>
-          <RefreshButton
-            url={url}
-            kind="embed"
-            onPreview={(preview) =>
-              editor.updateBlock(block.id, { props: previewProps(preview, EMBED_KEYS) })
-            }
-          />
         </Card>
       );
     },

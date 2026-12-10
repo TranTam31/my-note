@@ -5,6 +5,7 @@ import { DeepLinkRouter } from './deep-links';
 import { requestFlush } from './flush';
 import { ClipboardSampleStore } from './clipboard-samples';
 import { LockController } from './lock';
+import { BrowserProfiles, readRegistryAppPath, type OpenedInBrowser } from './browser-profiles';
 import { installAssetProtocol, openedLinks, openedPlayers, registerAssetScheme } from './media';
 import { isPublicAddress } from './previews';
 import { registerBridge } from './ipc';
@@ -33,7 +34,37 @@ const devServerUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_
 const policy = createUrlPolicy({ rendererDir, devServerUrl, packaged: app.isPackaged });
 
 // Exposed for end-to-end tests, which read it through Playwright's main-process evaluate.
-(globalThis as { __mynote?: unknown }).__mynote = { blockedRequests, openedPlayers, openedLinks };
+/** Links test builds were asked to open in a browser profile, instead of opening them. */
+const openedInBrowsers: OpenedInBrowser[] = [];
+(globalThis as { __mynote?: unknown }).__mynote = {
+  blockedRequests,
+  openedPlayers,
+  openedLinks,
+  openedInBrowsers,
+};
+
+/**
+ * Browser profiles for Open link as (PLAN.md P12.1). Test builds (hidden windows) never read the
+ * computer's own browsers: they read `MYNOTE_E2E_BROWSERS` (a stand-in for `%LOCALAPPDATA%`), or
+ * nothing, and record what would open.
+ */
+function browserProfiles(): BrowserProfiles {
+  if (hiddenWindowsRequested()) {
+    return new BrowserProfiles({
+      env: { localAppData: process.env.MYNOTE_E2E_BROWSERS || undefined, programFiles: [] },
+      record: openedInBrowsers,
+    });
+  }
+  return new BrowserProfiles({
+    env: {
+      localAppData: process.env.LOCALAPPDATA,
+      programFiles: [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(
+        (dir): dir is string => Boolean(dir),
+      ),
+    },
+    ...(process.platform === 'win32' ? { registryPath: readRegistryAppPath } : {}),
+  });
+}
 
 /**
  * Development and test builds only: link previews go to this local stand-in for the web (an
@@ -225,6 +256,7 @@ function start(): void {
         }
       : {},
     offlinePlayer: hiddenWindowsRequested(),
+    browsers: browserProfiles(),
   });
   const window = createMainWindow({
     preload: join(here, '../preload/index.cjs'),
