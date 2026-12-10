@@ -557,6 +557,9 @@ function Workbench({
             onClose={(tabId) => void closeTab(tabId)}
             onMove={(tabId, toIndex) => dispatch({ type: 'moveTab', tabId, toIndex })}
             onDuplicate={(tabId) => void go({ type: 'duplicateTab', tabId })}
+            onCloseOthers={(tabId, which) => void go({ type: 'closeOthers', tabId, which })}
+            canReopen={tabs.closed.length > 0}
+            onReopen={() => void go({ type: 'reopenClosed' })}
             onNewTab={() => openSearch({ newTab: true })}
           />
         </div>

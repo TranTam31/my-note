@@ -128,6 +128,76 @@ test('A18: tabs come back after a restart with their views, history and edits', 
   }
 });
 
+test('the tab menu duplicates, closes others or those to the right, and reopens', async () => {
+  const profile = preparedProfile((ws) => {
+    for (const title of ['Alpha', 'Beta', 'Gamma']) addPage(ws, ws.rootId, title);
+  });
+  const { page, close } = await launchApp({ userDataDir: profile });
+  try {
+    await waitForWorkspace(page);
+    await expectMainPage(page, 'Getting started');
+    for (const title of ['Alpha', 'Beta', 'Gamma']) {
+      await sidebarRow(page, title)
+        .getByTestId('sidebar-link')
+        .click({ modifiers: ['Control', 'Shift'] });
+      await expectMainPage(page, title);
+    }
+    expect(await tabTitles(page)).toEqual(['Getting started', 'Alpha', 'Beta', 'Gamma']);
+    const tab = (title: string) => page.locator(`[data-testid="tab"][title="${title}"]`).first();
+    const menu = page.getByTestId('tab-menu');
+    const openMenu = async (title: string) => {
+      await tab(title).click({ button: 'right' });
+      await expect(menu).toBeVisible();
+    };
+
+    // The last tab has nothing to its right.
+    await openMenu('Gamma');
+    await expect(menu.getByTestId('tab-menu-close-right')).toBeDisabled();
+    await expect(menu.getByTestId('tab-menu-reopen')).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+
+    // Duplicate: a copy right after the tab, in front.
+    await openMenu('Alpha');
+    await menu.getByTestId('tab-menu-duplicate').click();
+    await expect
+      .poll(() => tabTitles(page))
+      .toEqual(['Getting started', 'Alpha', 'Alpha', 'Beta', 'Gamma']);
+    await expectMainPage(page, 'Alpha');
+
+    // Close tabs to the right of Beta: Gamma goes; the active tab stays.
+    await openMenu('Beta');
+    await menu.getByTestId('tab-menu-close-right').click();
+    await expect.poll(() => tabTitles(page)).toEqual(['Getting started', 'Alpha', 'Alpha', 'Beta']);
+    await expectMainPage(page, 'Alpha');
+
+    // Close other tabs from Beta: only Beta is left, and it becomes active.
+    await openMenu('Beta');
+    await menu.getByTestId('tab-menu-close-others').click();
+    await expect.poll(() => tabTitles(page)).toEqual(['Beta']);
+    await expectMainPage(page, 'Beta');
+
+    // Close other tabs has nothing to close with one tab; Close tab still works.
+    await openMenu('Beta');
+    await expect(menu.getByTestId('tab-menu-close-others')).toBeDisabled();
+    await expect(menu.getByTestId('tab-menu-close-right')).toBeDisabled();
+
+    // Reopen closed tab brings back the last closed one (the rightmost of those closed).
+    await menu.getByTestId('tab-menu-reopen').click();
+    await expect.poll(() => tabTitles(page)).toEqual(['Beta', 'Alpha']);
+    await expectMainPage(page, 'Alpha');
+
+    // Close tab from the menu.
+    await openMenu('Alpha');
+    await menu.getByTestId('tab-menu-close').click();
+    await expect.poll(() => tabTitles(page)).toEqual(['Beta']);
+    await expectMainPage(page, 'Beta');
+  } finally {
+    await close();
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
 /** Starts a second app process with a link; it hands the link over and quits (§9.1). */
 function openFromSecondProcess(profile: string, link: string): Promise<number | null> {
   const electron = createRequire(join(desktopDir, 'package.json'))('electron') as string;

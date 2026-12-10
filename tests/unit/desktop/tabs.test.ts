@@ -112,6 +112,38 @@ describe('tabs', () => {
     expect(many.closed).toHaveLength(MAX_CLOSED);
   });
 
+  it('closes the other tabs or those to the right, and reopens them one by one', () => {
+    let state = initialTabs('A');
+    for (const page of ['B', 'C', 'D'])
+      state = run(state, { type: 'newTab', pageId: page, front: true });
+    const ids = state.session.tabs.map((t) => t.id);
+    // D is active; closing to the right of B closes C and D, and B becomes active.
+    let right = run(state, { type: 'closeOthers', tabId: ids[1]!, which: 'right' });
+    expect(mains(right)).toEqual(['A', 'B']);
+    expect(current(right).main).toBe('B');
+    right = run(right, { type: 'reopenClosed' });
+    expect(mains(right)).toEqual(['A', 'B', 'D']);
+    expect(current(right).main).toBe('D');
+    // Nothing to the right of the last tab: no change.
+    expect(run(state, { type: 'closeOthers', tabId: ids[3]!, which: 'right' })).toBe(state);
+    // Closing the others of A keeps A; the active tab (D) closed, so A becomes active.
+    const others = run(state, { type: 'closeOthers', tabId: ids[0]!, which: 'others' });
+    expect(mains(others)).toEqual(['A']);
+    expect(current(others).main).toBe('A');
+    expect(others.closed.map((t) => ('current' in t ? t.current.main : ''))).toEqual([
+      'B',
+      'C',
+      'D',
+    ]);
+    // The active tab stays active when it is kept.
+    const keepActive = run(state, { type: 'closeOthers', tabId: ids[3]!, which: 'others' });
+    expect(current(keepActive).main).toBe('D');
+    const single = initialTabs('A');
+    expect(
+      run(single, { type: 'closeOthers', tabId: single.session.activeTabId, which: 'others' }),
+    ).toBe(single);
+  });
+
   it('switches by position, cycles, moves and duplicates', () => {
     let state = initialTabs('A');
     for (const page of ['B', 'C', 'D'])

@@ -52,6 +52,9 @@ export type TabsAction =
   /** A web tab's address changed (or it went to the start page). */
   | { type: 'webUrl'; tabId: string; url: string | null }
   | { type: 'closeTab'; tabId: string; fallbackPageId: string }
+  /** The tab menu's Close other tabs and Close tabs to the right: `tabId` stays and becomes active
+   * when the active tab closes. */
+  | { type: 'closeOthers'; tabId: string; which: 'others' | 'right' }
   | { type: 'reopenClosed' }
   | { type: 'activate'; tabId: string }
   | { type: 'activateIndex'; index: number }
@@ -262,6 +265,21 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
         session.activeTabId === action.tabId
           ? tabs[Math.min(closing, tabs.length - 1)]!.id
           : session.activeTabId;
+      return { closed, session: { ...session, tabs, activeTabId } };
+    }
+    case 'closeOthers': {
+      const at = session.tabs.findIndex((t) => t.id === action.tabId);
+      if (at < 0) return state;
+      const closing = session.tabs.filter((_, i) =>
+        action.which === 'others' ? i !== at : i > at,
+      );
+      if (closing.length === 0) return state;
+      // Closed left to right, so Reopen closed tab brings back the rightmost first.
+      const closed = [...state.closed, ...closing].slice(-MAX_CLOSED);
+      const tabs = session.tabs.filter((t) => !closing.includes(t));
+      const activeTabId = tabs.some((t) => t.id === session.activeTabId)
+        ? session.activeTabId
+        : action.tabId;
       return { closed, session: { ...session, tabs, activeTabId } };
     }
     case 'reopenClosed': {

@@ -1,5 +1,5 @@
 // Tab strip (ARCHITECTURE.md §9.2): titles from the store, drag to reorder, middle-click closes,
-// right-click for Duplicate tab. Web tabs (PLAN.md P12.2) show the site's icon and title, a spinner
+// right-click for the tab menu (PLAN.md P13.7). Web tabs (PLAN.md P12.2) show the site's icon and title, a spinner
 // while loading, and a small private mark.
 import { displayAddress } from '@mynote/model';
 import { useRef, useState, type ReactNode } from 'react';
@@ -18,6 +18,11 @@ export interface TabStripProps {
   onClose(tabId: string): void;
   onMove(tabId: string, toIndex: number): void;
   onDuplicate(tabId: string): void;
+  /** Close other tabs, or Close tabs to the right of `tabId`. */
+  onCloseOthers(tabId: string, which: 'others' | 'right'): void;
+  /** Whether Reopen closed tab has a tab to bring back. */
+  canReopen: boolean;
+  onReopen(): void;
   onNewTab(): void;
 }
 
@@ -26,10 +31,43 @@ export function TabStrip(props: TabStripProps) {
   const [menu, setMenu] = useState<{ tabId: string; x: number; y: number } | null>(null);
   // Tabs restored at start appear at once; tabs opened later grow in.
   const [restored] = useState(() => new Set(props.tabs.map((tab) => tab.id)));
-  const items = (tabId: string): MenuItem[] => [
-    { label: 'Duplicate tab', run: () => props.onDuplicate(tabId) },
-    { label: 'Close tab', run: () => props.onClose(tabId) },
-  ];
+  const items = (tabId: string): MenuItem[] => {
+    const at = props.tabs.findIndex((tab) => tab.id === tabId);
+    return [
+      {
+        label: 'Duplicate tab',
+        testId: 'tab-menu-duplicate',
+        run: () => props.onDuplicate(tabId),
+      },
+      {
+        label: 'Close tab',
+        hint: 'Ctrl+W',
+        testId: 'tab-menu-close',
+        separated: true,
+        run: () => props.onClose(tabId),
+      },
+      {
+        label: 'Close other tabs',
+        testId: 'tab-menu-close-others',
+        disabled: props.tabs.length < 2,
+        run: () => props.onCloseOthers(tabId, 'others'),
+      },
+      {
+        label: 'Close tabs to the right',
+        testId: 'tab-menu-close-right',
+        disabled: at < 0 || at === props.tabs.length - 1,
+        run: () => props.onCloseOthers(tabId, 'right'),
+      },
+      {
+        label: 'Reopen closed tab',
+        hint: 'Ctrl+Shift+T',
+        testId: 'tab-menu-reopen',
+        separated: true,
+        disabled: !props.canReopen,
+        run: props.onReopen,
+      },
+    ];
+  };
   return (
     <div className={styles.strip} role="tablist" data-testid="tab-strip">
       {props.tabs.map((tab, index) => (
@@ -60,7 +98,14 @@ export function TabStrip(props: TabStripProps) {
       >
         <Icon name="plus" />
       </button>
-      {menu && <MenuPopup at={menu} items={items(menu.tabId)} onClose={() => setMenu(null)} />}
+      {menu && (
+        <MenuPopup
+          at={menu}
+          items={items(menu.tabId)}
+          testId="tab-menu"
+          onClose={() => setMenu(null)}
+        />
+      )}
     </div>
   );
 }
