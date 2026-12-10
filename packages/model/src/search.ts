@@ -216,16 +216,18 @@ export function ftsQuery(
 ): string {
   const star = options.wholeWord ? '' : '*';
   // Words hold letters, digits and marks only, so quoting needs no escapes.
-  return words
-    .map((word) => {
-      const spellings = exact
-        ? (exactSpellings(word, options) ?? [foldForSearch(word.text)])
-        : [word.folded];
-      const terms = spellings.map((spelling) => `"${spelling}"${star}`);
-      return terms.length === 1 ? terms[0]! : `(${terms.join(' OR ')})`;
-    })
-    // FTS5 joins phrases with an implied AND, but not a group in parentheses.
-    .join(' AND ');
+  return (
+    words
+      .map((word) => {
+        const spellings = exact
+          ? (exactSpellings(word, options) ?? [foldForSearch(word.text)])
+          : [word.folded];
+        const terms = spellings.map((spelling) => `"${spelling}"${star}`);
+        return terms.length === 1 ? terms[0]! : `(${terms.join(' OR ')})`;
+      })
+      // FTS5 joins phrases with an implied AND, but not a group in parentheses.
+      .join(' AND ')
+  );
 }
 
 /** UTF-16 length of the start of `token` that `word` covers, or -1 when it does not start it. */
