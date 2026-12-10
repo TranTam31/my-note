@@ -18,6 +18,7 @@ import {
   MAX_EQUATION_LENGTH,
   isCalendarDate,
   parseWebUrl,
+  webLinkBlock,
   youTubeVideoId,
   type Color,
   type DatabaseProperty,
@@ -40,6 +41,7 @@ import {
   textOf,
   type HtmlElement,
 } from './html';
+import { notionIconEmoji } from './notion-icons';
 import { inlineOf, linkedNotionId, notionColor, type InlineContext } from './notion-inline';
 import {
   deriveId,
@@ -98,6 +100,8 @@ interface PageInfo {
   entry: string;
   title: string;
   icon?: string;
+  /** The page's icon is an image MyNote cannot keep (reported once the page is written). */
+  iconDropped?: boolean;
   subpages: string[];
   databases: DatabaseInfo[];
   properties: PropertyCell[];
@@ -201,10 +205,7 @@ function inventoryPage(entry: string, html: string): PageInfo | null {
   const iconElement = header
     ? findFirst(header, (e) => hasClass(e, 'page-header-icon'))
     : undefined;
-  const emoji = iconElement
-    ? findFirst(iconElement, (e) => e.attrs['data-emoji'] !== undefined)
-    : undefined;
-  const iconText = emoji?.attrs['data-emoji'] ?? (iconElement ? collapse(textOf(iconElement)) : '');
+  const pageIcon = iconElement ? headerIcon(iconElement) : null;
   const body = article ? findFirst(article, (e) => hasClass(e, 'page-body')) : undefined;
   const subpages: string[] = [];
   const databases: DatabaseInfo[] = [];
@@ -234,8 +235,23 @@ function inventoryPage(entry: string, html: string): PageInfo | null {
     properties: header ? readPropertyCells(header) : [],
     blockIds,
   };
-  if (iconText && [...iconText].length <= 8) info.icon = iconText;
+  if (pageIcon?.icon) info.icon = pageIcon.icon;
+  else if (pageIcon?.dropped) info.iconDropped = true;
   return info;
+}
+
+/**
+ * A page header's icon: its emoji, or the emoji for one of Notion's built-in icons (PLAN.md
+ * P11.12); `dropped` when the icon is an image MyNote cannot keep (page icons are text).
+ */
+export function headerIcon(iconElement: HtmlElement): { icon?: string; dropped: boolean } {
+  const emoji = findFirst(iconElement, (e) => e.attrs['data-emoji'] !== undefined);
+  const text = emoji?.attrs['data-emoji'] ?? collapse(textOf(iconElement));
+  if (text && [...text].length <= 8) return { icon: text, dropped: false };
+  const img = findFirst(iconElement, (e) => e.tag === 'img');
+  if (!img) return { dropped: false };
+  const icon = notionIconEmoji(img.attrs.src);
+  return icon ? { icon, dropped: false } : { dropped: true };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -572,6 +588,13 @@ class Converter {
       }
       const props: Record<string, unknown> = { title: info.title.slice(0, 10_000) };
       if (info.icon) props.icon = info.icon;
+      if (info.iconDropped) {
+        this.report.add(
+          'icon-dropped',
+          'Page icons that are images were left out (MyNote keeps emoji icons).',
+          info.title,
+        );
+      }
       let createdAt: number | undefined;
       if (database) {
         const record = recordValues(database, info, this.report);
@@ -1126,6 +1149,10 @@ class Converter {
       );
       return this.linkParagraph(figure, href, caption, ctx, key);
     }
+    // Embeds (Google Docs, Sheets, Maps…) export only their address, in `div.source`, with no
+    // link: a bookmark, or an embed for a YouTube video (PLAN.md P11.12).
+    const web = webLinkBlock(figureSource(figure), caption ? { title: caption } : {});
+    if (web) return [block(web.type, web.props)];
     this.report.add(
       'unsupported-type',
       'Notion figure blocks were imported as plain text.',
@@ -1254,4 +1281,10 @@ function columnShare(column: HtmlElement): number | undefined {
   const percent = /width:\s*([\d.]+)%/.exec(column.attrs.style ?? '');
   const value = percent ? Number(percent[1]) : NaN;
   return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+/** The address an embed figure shows in its `div.source` (no link of its own), or ''. */
+export function figureSource(figure: HtmlElement): string {
+  const source = findFirst(figure, (e) => e.tag === 'div' && hasClass(e, 'source'));
+  return source ? collapse(textOf(source)) : '';
 }

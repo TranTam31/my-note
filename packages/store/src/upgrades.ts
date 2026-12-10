@@ -10,17 +10,19 @@ import {
   DEFAULT_CALLOUT_ICON,
   blockSearchText,
   keysBetween,
+  notionRecordWebBlock,
   type Registry,
 } from '@mynote/model';
 import type { SqliteConnection } from './workspace';
 
 const UPGRADE_KEY = 'fallback_upgrade_version';
 /**
- * Raise when another source type becomes convertible (P11: columns next). 1: divider, code, quote.
- * 2: callout. 3: block equation (inline equations were imported as inline code, which cannot be
- * told apart from real code, so they stay as they are).
+ * Raise when another source type becomes convertible. 1: divider, code, quote. 2: callout. 3: block
+ * equation (inline equations were imported as inline code, which cannot be told apart from real
+ * code, so they stay as they are). 4: bookmarks, embeds, Google Drive files and YouTube videos
+ * pasted from Notion (P11.12), from the record the box kept.
  */
-export const FALLBACK_UPGRADE_VERSION = 3;
+export const FALLBACK_UPGRADE_VERSION = 4;
 
 /** Source systems whose boxes these rules understand (Notion export and paste, Markdown). */
 const SOURCES = new Set(['notion', 'markdown']);
@@ -106,6 +108,14 @@ export function convertFallback(props: Record<string, unknown>): Converted | nul
         props: props.sourceType === 'callout' ? calloutProps(props.source) : {},
         content: text === '' ? [] : [{ type: 'text', text, styles: {} }],
       };
+    case 'bookmark':
+    case 'embed':
+    case 'drive':
+    case 'video': {
+      // Only Notion paste made these boxes; its record holds the address.
+      const web = props.sourceSystem === 'notion' ? notionRecordWebBlock(props.source) : null;
+      return web && { type: web.type, props: web.props, content: null };
+    }
     default:
       return null;
   }

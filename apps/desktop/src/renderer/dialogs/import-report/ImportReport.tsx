@@ -86,16 +86,20 @@ export function importNotionExport(): Promise<ImportResult | null> {
   return runImport('Importing the Notion export…', () => call('import.notion', {}));
 }
 
-/** "40 inline equations and 2,100 image widths", or null for nothing. */
+/** "40 inline equations, 2,100 image widths and 2 page icons", or null for nothing. */
 export function repairSummary(
-  result: Pick<NotionRepairResult, 'equations' | 'images'>,
+  result: Pick<NotionRepairResult, 'equations' | 'images'> &
+    Partial<Pick<NotionRepairResult, 'links' | 'icons'>>,
 ): string | null {
   const count = (n: number, word: string) =>
     `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
   const parts: string[] = [];
   if (result.equations > 0) parts.push(count(result.equations, 'inline equation'));
   if (result.images > 0) parts.push(count(result.images, 'image width'));
-  return parts.length > 0 ? parts.join(' and ') : null;
+  if ((result.links ?? 0) > 0) parts.push(count(result.links!, 'embedded link'));
+  if ((result.icons ?? 0) > 0) parts.push(count(result.icons!, 'page icon'));
+  if (parts.length <= 1) return parts[0] ?? null;
+  return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)!}`;
 }
 
 /**

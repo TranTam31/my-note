@@ -9,6 +9,7 @@ export * from './html';
 export * from './plan';
 export * from './notion-inline';
 export * from './notion-export';
+export * from './notion-icons';
 export * from './markdown';
 export * from './csv';
 export * from './zip-writer';

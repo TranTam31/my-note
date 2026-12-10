@@ -107,6 +107,10 @@ export interface NotionRepairResult {
   /** Code runs that became inline equations, images that got their width, blocks changed. */
   equations: number;
   images: number;
+  /** Embeds kept as plain-text addresses that became bookmarks or embeds (P11.12). */
+  links: number;
+  /** Pages that got Notion's built-in icon as an emoji (P11.12). */
+  icons: number;
   blocks: number;
   change: TreeChange;
 }

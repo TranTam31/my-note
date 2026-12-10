@@ -222,6 +222,71 @@ describe('Notion clipboard block types', () => {
     expect(quote!.children.map((c) => c.type)).toEqual(['paragraph']);
   });
 
+  it('pastes bookmarks, embeds, Drive files and YouTube videos as link blocks (P11.12)', () => {
+    const records = {
+      [id(1)]: {
+        value: {
+          id: id(1),
+          type: 'bookmark',
+          properties: {
+            link: [['https://lessons.example/bai-1']],
+            title: [['Bài 1']],
+            description: [['Giới thiệu']],
+          },
+        },
+      },
+      [id(2)]: {
+        value: {
+          id: id(2),
+          type: 'embed',
+          properties: { source: [['https://docs.example/sheet/1']] },
+          format: { display_source: 'https://docs.example/sheet/1?embed=1' },
+        },
+      },
+      [id(3)]: {
+        value: {
+          id: id(3),
+          type: 'video',
+          properties: { source: [['https://www.youtube.com/watch?v=abcdefghijk']] },
+        },
+      },
+      [id(4)]: {
+        value: {
+          id: id(4),
+          type: 'drive',
+          format: { drive_properties: { url: 'https://drive.example/file/1', title: 'Báo cáo' } },
+        },
+      },
+      // A video uploaded to Notion: its address expires, so it stays a placeholder.
+      [id(5)]: {
+        value: {
+          id: id(5),
+          type: 'video',
+          properties: { source: [['https://files.example/upload/clip.mp4']] },
+        },
+      },
+    };
+    const result = parseNotionClipboard({
+      [NOTION_FORMATS.blocks]: JSON.stringify({
+        blocks: [1, 2, 3, 4, 5].map((n) => ({ blockId: id(n), blockSubtree: { block: records } })),
+      }),
+    });
+    const prepared = preparePaste(result.blocks, { ...ORDINARY_PASTE, outside: () => null });
+    const validated = validateFragment(blockTypes, prepared.blocks)!;
+    expect(validated.dropped).toBe(0);
+    expect(validated.blocks.map((b) => [b.type, b.props])).toEqual([
+      [
+        'bookmark',
+        { url: 'https://lessons.example/bai-1', title: 'Bài 1', description: 'Giới thiệu' },
+      ],
+      ['bookmark', { url: 'https://docs.example/sheet/1' }],
+      ['embed', { url: 'https://www.youtube.com/watch?v=abcdefghijk' }],
+      ['bookmark', { url: 'https://drive.example/file/1', title: 'Báo cáo' }],
+      ['fallback', expect.objectContaining({ sourceType: 'video' })],
+    ]);
+    expect(result.issues.map((i) => i.code)).toEqual(['missing-asset']);
+  });
+
   it('pastes callouts with their icon, colour and blocks inside (P11.4)', () => {
     const records = {
       [id(1)]: {

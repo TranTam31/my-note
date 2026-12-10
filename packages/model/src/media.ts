@@ -144,3 +144,72 @@ export interface LinkPreview {
   /** The site's icon (web mentions, PLAN.md P11.11). */
   iconAssetId?: string;
 }
+
+/** A link block for a web address: an embed for a YouTube video, else a bookmark (PLAN.md P11.12). */
+export interface WebLinkBlock {
+  type: 'embed' | 'bookmark';
+  props: { url: string; title?: string; description?: string };
+}
+
+/**
+ * The block an imported web address becomes: an embed for a YouTube video, a bookmark for any
+ * other http(s) address (titles and descriptions kept for bookmarks), or null for anything else.
+ */
+export function webLinkBlock(
+  raw: string,
+  details: { title?: string; description?: string } = {},
+): WebLinkBlock | null {
+  const url = raw.trim();
+  if (!parseWebUrl(url)) return null;
+  if (youTubeVideoId(url)) return { type: 'embed', props: { url } };
+  const props: WebLinkBlock['props'] = { url };
+  const title = details.title?.trim().slice(0, 10_000);
+  const description = details.description?.trim().slice(0, 10_000);
+  if (title) props.title = title;
+  if (description) props.description = description;
+  return { type: 'bookmark', props };
+}
+
+/** Notion record types that hold only a web address (PLAN.md P11.12). */
+const NOTION_WEB_TYPES = new Set(['bookmark', 'embed', 'drive', 'video']);
+
+/**
+ * The block a Notion clipboard record of a bookmark, embed, Google Drive file or video becomes, or
+ * null (another type, no web address, or a video that is not on YouTube: Notion's own uploads
+ * have addresses that expire).
+ */
+export function notionRecordWebBlock(record: unknown): WebLinkBlock | null {
+  if (!record || typeof record !== 'object') return null;
+  const data = record as Record<string, unknown>;
+  const type = String(data.type);
+  if (!NOTION_WEB_TYPES.has(type)) return null;
+  const properties = (
+    data.properties && typeof data.properties === 'object' ? data.properties : {}
+  ) as Record<string, unknown>;
+  const format = (data.format && typeof data.format === 'object' ? data.format : {}) as Record<
+    string,
+    unknown
+  >;
+  const plain = (rich: unknown) =>
+    Array.isArray(rich)
+      ? rich
+          .map((part) => (Array.isArray(part) && typeof part[0] === 'string' ? part[0] : ''))
+          .join('')
+      : '';
+  const drive = (
+    format.drive_properties && typeof format.drive_properties === 'object'
+      ? format.drive_properties
+      : {}
+  ) as Record<string, unknown>;
+  const candidates = [
+    plain(properties.link),
+    plain(properties.source),
+    typeof format.display_source === 'string' ? format.display_source : '',
+    typeof drive.url === 'string' ? drive.url : '',
+  ];
+  const url = candidates.find((candidate) => parseWebUrl(candidate) !== null);
+  if (!url) return null;
+  if (type === 'video' && !youTubeVideoId(url)) return null;
+  const title = plain(properties.title) || (typeof drive.title === 'string' ? drive.title : '');
+  return webLinkBlock(url, { title, description: plain(properties.description) });
+}

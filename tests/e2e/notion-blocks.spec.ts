@@ -6,7 +6,13 @@ import { rmSync } from 'node:fs';
 import { applyChanges } from '@mynote/store';
 import { expect, test, type Page } from '@playwright/test';
 import { launchApp, type LaunchedApp } from './helpers/app';
-import { endUndoStep, focusEnd, waitForSaved, waitForWorkspace } from './helpers/editor';
+import {
+  endUndoStep,
+  focusEnd,
+  pasteFormats,
+  waitForSaved,
+  waitForWorkspace,
+} from './helpers/editor';
 import { addPage, expectMainPage, mainView, preparedProfile } from './helpers/pages';
 
 let launched: LaunchedApp | null = null;
@@ -262,4 +268,49 @@ test('code in Notion languages beyond the first list, or in unknown ones, opens 
     launched = null;
     rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
   }
+});
+
+test('bookmarks, embeds and Drive files pasted from Notion are bookmarks (P11.12)', async () => {
+  launched = await launchApp();
+  const { page } = launched;
+  await waitForWorkspace(page);
+  await focusEnd(page);
+  await page.keyboard.press('Enter');
+  const n = (k: number) => `00000000-0000-4000-8000-00000000000${k}`;
+  const records = {
+    [n(1)]: {
+      value: {
+        id: n(1),
+        type: 'bookmark',
+        properties: { link: [['https://lessons.example/bai-1']], title: [['Bài giảng 1']] },
+      },
+    },
+    [n(2)]: {
+      value: {
+        id: n(2),
+        type: 'embed',
+        properties: { source: [['https://docs.example/sheet/1']] },
+      },
+    },
+    [n(3)]: {
+      value: {
+        id: n(3),
+        type: 'drive',
+        format: { drive_properties: { url: 'https://drive.example/file/1', title: 'Báo cáo' } },
+      },
+    },
+  };
+  await pasteFormats(page, {
+    'text/_notion-blocks-v3-production': JSON.stringify({
+      blocks: [1, 2, 3].map((k) => ({ blockId: n(k), blockSubtree: { block: records } })),
+    }),
+  });
+  const view = mainView(page);
+  await expect(view.getByTestId('bookmark-title')).toHaveText([
+    'Bài giảng 1',
+    'https://docs.example/sheet/1',
+    'Báo cáo',
+  ]);
+  await expect(view.getByTestId('fallback-block')).toHaveCount(0);
+  await waitForSaved(page);
 });

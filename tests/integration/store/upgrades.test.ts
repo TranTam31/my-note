@@ -181,6 +181,60 @@ describe('fallback upgrade (P11.13)', () => {
     expect(checkWorkspace(ws.db, ws.sqlite)).toEqual([]);
   });
 
+  it('turns pasted bookmark, embed, Drive and YouTube boxes into link blocks (P11.12)', () => {
+    const { ws, pageId, apply } = openTestWorkspace();
+    const keys = keysBetween(null, null, 4);
+    const ids = { bookmark: id(), drive: id(), video: id(), upload: id() };
+    const pasted = (blockId: string, key: string, source: Record<string, unknown>) =>
+      box(blockId, pageId, key, {
+        sourceSystem: 'notion',
+        sourceType: source.type,
+        text: '',
+        source,
+      });
+    apply([
+      pasted(ids.bookmark, keys[0]!, {
+        id: 'n1',
+        type: 'bookmark',
+        properties: { link: [['https://lessons.example/bai-1']], title: [['Bài 1']] },
+      }),
+      pasted(ids.drive, keys[1]!, {
+        id: 'n2',
+        type: 'drive',
+        format: { drive_properties: { url: 'https://drive.example/file/1' } },
+      }),
+      pasted(ids.video, keys[2]!, {
+        id: 'n3',
+        type: 'video',
+        properties: { source: [['https://youtu.be/abcdefghijk']] },
+      }),
+      // A video uploaded to Notion has no lasting address: it stays a box.
+      pasted(ids.upload, keys[3]!, {
+        id: 'n4',
+        type: 'video',
+        properties: { source: [['https://files.example/clip.mp4']] },
+      }),
+    ]);
+    // A workspace that ran the equation upgrade (version 3) before these existed.
+    ws.sqlite.prepare("UPDATE meta SET value = '3' WHERE key = 'fallback_upgrade_version'").run();
+
+    expect(upgradeFallbackBlocks(ws.sqlite)).toBe(3);
+
+    const read = (blockId: string) => {
+      const row = getRow(ws, blockId)!;
+      return [row.type, JSON.parse(row.props)];
+    };
+    expect(read(ids.bookmark)).toEqual([
+      'bookmark',
+      { url: 'https://lessons.example/bai-1', title: 'Bài 1' },
+    ]);
+    expect(read(ids.drive)).toEqual(['bookmark', { url: 'https://drive.example/file/1' }]);
+    expect(read(ids.video)).toEqual(['embed', { url: 'https://youtu.be/abcdefghijk' }]);
+    expect(read(ids.upload)[0]).toBe('fallback');
+    expect(searchBlocks(ws.sqlite, 'Bài 1').map((hit) => hit.id)).toContain(ids.bookmark);
+    expect(checkWorkspace(ws.db, ws.sqlite)).toEqual([]);
+  });
+
   it('moves the children of a converted code box out, right after it', () => {
     const { ws, pageId, apply } = openTestWorkspace();
     const [k1, k2] = keysBetween(null, null, 2);

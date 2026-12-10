@@ -12,7 +12,9 @@ import {
   parseWebUrl,
   referencedAssets,
   rowToEditorBlock,
+  notionRecordWebBlock,
   sniffMediaType,
+  webLinkBlock,
   youTubePlayerUrl,
   youTubeVideoId,
   type BlockRow,
@@ -241,5 +243,39 @@ describe('web mentions in rich text', () => {
       },
     });
     expect(encodeInline(editor)).toEqual(stored);
+  });
+});
+
+describe('link blocks for imported web addresses (P11.12)', () => {
+  it('makes an embed for a YouTube video and a bookmark for anything else on the web', () => {
+    expect(webLinkBlock(' https://youtu.be/abcdefghijk ')).toEqual({
+      type: 'embed',
+      props: { url: 'https://youtu.be/abcdefghijk' },
+    });
+    expect(
+      webLinkBlock('https://docs.example/d/1', { title: ' Tài liệu ', description: '' }),
+    ).toEqual({
+      type: 'bookmark',
+      props: { url: 'https://docs.example/d/1', title: 'Tài liệu' },
+    });
+    expect(webLinkBlock('file:///C:/a.txt')).toBeNull();
+    expect(webLinkBlock('not an address')).toBeNull();
+  });
+
+  it('reads Notion records of bookmarks, embeds, Drive files and YouTube videos only', () => {
+    expect(
+      notionRecordWebBlock({ type: 'embed', format: { display_source: 'https://maps.example/1' } }),
+    ).toEqual({ type: 'bookmark', props: { url: 'https://maps.example/1' } });
+    expect(
+      notionRecordWebBlock({
+        type: 'video',
+        properties: { source: [['https://files.example/a.mp4']] },
+      }),
+    ).toBeNull();
+    expect(
+      notionRecordWebBlock({ type: 'text', properties: { link: [['https://lessons.example/']] } }),
+    ).toBeNull();
+    expect(notionRecordWebBlock({ type: 'bookmark', properties: {} })).toBeNull();
+    expect(notionRecordWebBlock(null)).toBeNull();
   });
 });

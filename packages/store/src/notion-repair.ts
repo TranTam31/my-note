@@ -2,9 +2,17 @@
 // same export read again. Before inline equations existed, the importer stored them as inline
 // code, which cannot be told apart from real code by what is stored; before images had a width,
 // it dropped the width Notion wrote. Blocks keep their Notion origin (`import_origins`), so the
-// export says, block by block, which code runs were equations and how wide each image was.
-// Nothing else is touched, and the repair is one transaction.
-import { blockTypes, imageWidth, MAX_EQUATION_LENGTH, type Registry } from '@mynote/model';
+// export says, block by block, which code runs were equations and how wide each image was. Since
+// P11.12 it also turns embeds that were imported as their address in plain text into bookmarks
+// (or embeds, for YouTube), and gives pages imported without an icon Notion's built-in one as an
+// emoji. Nothing else is touched, and the repair is one transaction.
+import {
+  blockTypes,
+  imageWidth,
+  MAX_EQUATION_LENGTH,
+  webLinkBlock,
+  type Registry,
+} from '@mynote/model';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { derivedText } from './blocks';
 import { blocks, importOrigins } from './schema';
@@ -19,6 +27,10 @@ export interface NotionBlockFacts {
   equations?: string[];
   /** The width Notion shows the image at, in pixels. */
   imageWidth?: number;
+  /** An embed's address, kept as a plain-text paragraph by an earlier importer. */
+  webUrl?: string;
+  /** The page's icon (an emoji), for a page imported without one. */
+  pageIcon?: string;
 }
 
 export interface NotionRepairResult {
@@ -26,6 +38,10 @@ export interface NotionRepairResult {
   equations: number;
   /** Images that got their width. */
   images: number;
+  /** Plain-text addresses that became bookmarks or embeds. */
+  links: number;
+  /** Pages that got their icon. */
+  icons: number;
   /** Blocks changed. */
   blocks: number;
   change: TreeChange;
@@ -35,6 +51,18 @@ interface TextRun {
   type: 'text';
   text: string;
   styles?: Record<string, unknown>;
+}
+
+/** The text of content made of plain text runs only, or null. */
+function plainText(content: unknown): string | null {
+  if (!Array.isArray(content)) return null;
+  let out = '';
+  for (const item of content) {
+    const run = item as TextRun;
+    if (run?.type !== 'text' || typeof run.text !== 'string') return null;
+    out += run.text;
+  }
+  return out;
 }
 
 const isCodeRun = (item: unknown): item is TextRun => {
@@ -99,8 +127,51 @@ export function repairFromNotionExport(
     const changed: Row[] = [];
     let equations = 0;
     let images = 0;
+    let links = 0;
+    let icons = 0;
     for (const row of rows) {
       const fact = local.get(row.id)!;
+      // A paragraph that holds only an embed's address: the link block it should have been.
+      const web =
+        row.type === 'paragraph' &&
+        fact.webUrl &&
+        plainText(row.content)?.trim() === fact.webUrl &&
+        !tx.select({ id: blocks.id }).from(blocks).where(eq(blocks.parentId, row.id)).get()
+          ? webLinkBlock(fact.webUrl)
+          : null;
+      const webDefinition = web ? registry.get(web.type) : undefined;
+      if (web && webDefinition?.props.safeParse(web.props).success) {
+        const { text, searchText } = derivedText(webDefinition, web.props, null);
+        tx.update(blocks)
+          .set({
+            type: web.type,
+            props: web.props,
+            content: null,
+            text,
+            searchText,
+            updatedAt: now,
+          })
+          .where(eq(blocks.id, row.id))
+          .run();
+        changed.push({ ...row, type: web.type, props: web.props, content: null });
+        links += 1;
+        continue;
+      }
+      if (row.type === 'page' && fact.pageIcon) {
+        const pageProps = row.props as Record<string, unknown>;
+        const props = { ...pageProps, icon: fact.pageIcon };
+        const pageDefinition = registry.get('page');
+        if (pageProps.icon === undefined && pageDefinition?.props.safeParse(props).success) {
+          const { text, searchText } = derivedText(pageDefinition, props, row.content);
+          tx.update(blocks)
+            .set({ props, text, searchText, updatedAt: now })
+            .where(eq(blocks.id, row.id))
+            .run();
+          changed.push({ ...row, props });
+          icons += 1;
+        }
+        continue;
+      }
       const definition = registry.get(row.type);
       if (!definition) continue;
       let props = row.props as Record<string, unknown>;
@@ -132,6 +203,8 @@ export function repairFromNotionExport(
     return {
       equations,
       images,
+      links,
+      icons,
       blocks: changed.length,
       change: { rows: changed.map(toBlockRow), removed: [] },
     };

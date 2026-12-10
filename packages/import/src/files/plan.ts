@@ -30,7 +30,8 @@ export type ImportIssueCode =
   | 'missing-page'
   | 'unresolved-link'
   | 'file-skipped'
-  | 'page-unreadable';
+  | 'page-unreadable'
+  | 'icon-dropped';
 
 export interface ImportIssue {
   code: ImportIssueCode;

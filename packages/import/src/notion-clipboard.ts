@@ -8,6 +8,7 @@ import {
   DEFAULT_CALLOUT_ICON,
   MAX_EQUATION_LENGTH,
   newId,
+  notionRecordWebBlock,
   type FragmentBlock,
   type Inline,
   type TableGrid,
@@ -464,6 +465,10 @@ function convertBlock(id: string, ctx: Context, depth: number): FragmentBlock[] 
     });
     return [fallbackBlock(id, record, plainTitle(record), [])];
   }
+  // Bookmarks, embeds, Google Drive files and YouTube videos: MyNote's own link blocks
+  // (PLAN.md P11.12), with no fetch; a preview can be fetched later from the block.
+  const web = notionRecordWebBlock(record);
+  if (web) return [{ id, type: web.type, props: web.props, content: null, children: [] }];
   if (MEDIA_TYPES.has(type)) {
     const url = sourceUrl(record);
     if (url) ctx.assets.push({ sourceId: id, url });

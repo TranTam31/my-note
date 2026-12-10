@@ -131,6 +131,100 @@ describe('repair from a Notion export (P11.10)', () => {
   });
 });
 
+describe('repair of embeds and page icons (P11.12)', () => {
+  const SHEET = 'https://docs.example/spreadsheets/d/1/edit?gid=0';
+  const VIDEO = 'https://www.youtube.com/watch?v=abcdefghijk';
+
+  function embedsImported(ws: Workspace, icon?: string) {
+    const ids = {
+      page: randomUUID(),
+      sheet: randomUUID(),
+      video: randomUUID(),
+      edited: randomUUID(),
+    };
+    writeImport(ws.db, {
+      runId: randomUUID(),
+      source: 'notion-html',
+      name: 'Export.zip',
+      parentId: ws.rootId,
+      roots: [
+        {
+          id: ids.page,
+          type: 'page',
+          props: { title: 'Nhúng', ...(icon ? { icon } : {}) },
+          content: null,
+          children: [
+            { id: ids.sheet, type: 'paragraph', props: {}, content: [plain(SHEET)], children: [] },
+            { id: ids.video, type: 'paragraph', props: {}, content: [plain(VIDEO)], children: [] },
+            // Edited since the import: left alone.
+            {
+              id: ids.edited,
+              type: 'paragraph',
+              props: {},
+              content: [plain(`${SHEET} xem thêm`)],
+              children: [],
+            },
+          ],
+        },
+      ],
+      origins: [
+        { sourceSystem: 'notion', sourceId: NOTION(1), localId: ids.page },
+        { sourceSystem: 'notion', sourceId: NOTION(2), localId: ids.sheet },
+        { sourceSystem: 'notion', sourceId: NOTION(3), localId: ids.video },
+        { sourceSystem: 'notion', sourceId: NOTION(4), localId: ids.edited },
+      ],
+      report: {},
+    });
+    return ids;
+  }
+
+  const pageProps = (ws: Workspace, id: string) =>
+    JSON.parse(
+      ws.sqlite
+        .prepare<[string], { props: string }>('SELECT props FROM blocks WHERE id = ?')
+        .get(id)!.props,
+    ) as Record<string, unknown>;
+
+  const facts = [
+    { sourceId: NOTION(1), pageIcon: '🤖' },
+    { sourceId: NOTION(2), webUrl: SHEET },
+    { sourceId: NOTION(3), webUrl: VIDEO },
+    { sourceId: NOTION(4), webUrl: SHEET },
+  ];
+
+  it('turns embeds kept as plain text into link blocks, and gives the page its icon', () => {
+    const { ws } = openTestWorkspace();
+    const ids = embedsImported(ws);
+    const result = repairFromNotionExport(ws.db, facts);
+    expect(result).toMatchObject({ links: 2, icons: 1, blocks: 3 });
+    const rows = new Map(loadTree(ws.db, ids.page).rows.map((r) => [r.id, r]));
+    expect(pageProps(ws, ids.page)).toMatchObject({ title: 'Nhúng', icon: '🤖' });
+    expect(rows.get(ids.sheet)).toMatchObject({
+      type: 'bookmark',
+      props: { url: SHEET },
+      content: null,
+    });
+    expect(rows.get(ids.video)).toMatchObject({
+      type: 'embed',
+      props: { url: VIDEO },
+      content: null,
+    });
+    expect(rows.get(ids.edited)!.type).toBe('paragraph');
+    const changed = new Map(result.change.rows.map((r) => [r.id, r.type]));
+    expect(changed.get(ids.sheet)).toBe('bookmark');
+    expect(changed.get(ids.video)).toBe('embed');
+    // Nothing left on a second run.
+    expect(repairFromNotionExport(ws.db, facts)).toMatchObject({ links: 0, icons: 0, blocks: 0 });
+  });
+
+  it('keeps an icon the page already has', () => {
+    const { ws } = openTestWorkspace();
+    const ids = embedsImported(ws, '📘');
+    expect(repairFromNotionExport(ws.db, facts.slice(0, 1))).toMatchObject({ icons: 0 });
+    expect(pageProps(ws, ids.page)).toMatchObject({ icon: '📘' });
+  });
+});
+
 describe('equationsFromCode', () => {
   it('uses each equation once, in order, and matches around spaces', () => {
     expect(

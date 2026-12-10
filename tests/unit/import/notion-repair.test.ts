@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   factsFromHtml,
+  notionIconEmoji,
   planNotionImport,
   readNotionExportFacts,
   type ExportSource,
@@ -73,5 +74,66 @@ describe('image widths from a Notion export (P11.9)', () => {
     );
     const images = all(plan.roots).filter((b) => b.type === 'image');
     expect(images.map((b) => (b.props as { width?: number }).width)).toEqual([289, undefined]);
+  });
+});
+
+const iconPage = (id: string, title: string, icon: string, body: string) =>
+  page(id, title, body).replace(
+    '<header>',
+    `<header><div class="page-header-icon undefined">${icon}</div>`,
+  );
+const STATIC_ICON = (name: string) =>
+  `<img class="icon notion-static-icon" src="https://app.notion.example/icons/${name}.svg"/>`;
+const EMBEDS =
+  `<figure id="${ID(2)}"><div class="source">https://docs.example/spreadsheets/d/1/edit?gid=0&amp;x=1</div></figure>` +
+  `<figure id="${ID(3)}"><div class="source">https://www.youtube.com/watch?v=abcdefghijk</div></figure>` +
+  `<figure id="${ID(4)}"><div class="source">not an address</div></figure>`;
+
+describe('embeds and built-in icons in a Notion export (P11.12)', () => {
+  it('imports embeds as bookmarks (YouTube as embeds) and built-in icons as emoji', async () => {
+    const plan = await planNotionImport(
+      memorySource({
+        [`Nhúng ${HEX(1)}.html`]: iconPage(ID(1), 'Nhúng', STATIC_ICON('robot_green'), EMBEDS),
+        [`Khác ${HEX(5)}.html`]: iconPage(ID(5), 'Khác', STATIC_ICON('zzz-unknown_red'), ''),
+        [`Ảnh ${HEX(6)}.html`]: iconPage(ID(6), 'Ảnh', '<img src="icon.png"/>', ''),
+      }),
+      { runId: 'run-1', storeAsset: () => null },
+    );
+    const blocks = all(plan.roots);
+    const pages = blocks.filter((b) => b.type === 'page');
+    const props = (b: ImportBlock) => b.props as { title?: string; icon?: string };
+    expect(pages.map((b) => [props(b).title, props(b).icon])).toEqual([
+      ['Nhúng', '🤖'],
+      ['Khác', undefined],
+      ['Ảnh', undefined],
+    ]);
+    expect(blocks.filter((b) => b.type !== 'page').map((b) => [b.type, b.props])).toEqual([
+      ['bookmark', { url: 'https://docs.example/spreadsheets/d/1/edit?gid=0&x=1' }],
+      ['embed', { url: 'https://www.youtube.com/watch?v=abcdefghijk' }],
+      ['paragraph', {}],
+    ]);
+    const icons = plan.report.issues.find((i) => i.code === 'icon-dropped')!;
+    expect(icons.count).toBe(2);
+    expect(icons.examples).toEqual(['Khác', 'Ảnh']);
+  });
+
+  it('lists the embeds’ addresses and the page’s icon for a repair', () => {
+    expect(factsFromHtml(iconPage(ID(1), 'Nhúng', STATIC_ICON('baseball_orange'), EMBEDS))).toEqual(
+      [
+        { sourceId: ID(1), pageIcon: '⚾' },
+        { sourceId: ID(2), webUrl: 'https://docs.example/spreadsheets/d/1/edit?gid=0&x=1' },
+        { sourceId: ID(3), webUrl: 'https://www.youtube.com/watch?v=abcdefghijk' },
+      ],
+    );
+  });
+});
+
+describe('Notion built-in icons (P11.12)', () => {
+  it('maps common icons by name, whatever their colour, and nothing else', () => {
+    expect(notionIconEmoji('https://app.notion.example/icons/robot_green.svg')).toBe('🤖');
+    expect(notionIconEmoji('https://app.notion.example/icons/book-open.svg?mode=dark')).toBe('📖');
+    expect(notionIconEmoji('https://app.notion.example/icons/zzz-unknown_red.svg')).toBeNull();
+    expect(notionIconEmoji('icon.png')).toBeNull();
+    expect(notionIconEmoji(undefined)).toBeNull();
   });
 });
