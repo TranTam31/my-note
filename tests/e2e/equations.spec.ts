@@ -1,6 +1,6 @@
 // Equations as Notion has them (PLAN.md P11.5): block equations from the slash menu, edited in a
 // source popup and drawn with KaTeX; inline equations from `$$…$$` and Ctrl+Shift+E; plain pastes
-// into a source; and equation boxes stored by an earlier version opening as equations (P11.12).
+// into a source; and equation boxes stored by an earlier version opening as equations (P11.13).
 import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { applyChanges } from '@mynote/store';

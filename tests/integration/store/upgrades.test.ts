@@ -1,4 +1,4 @@
-// One-time upgrade of fallback boxes into the types MyNote now edits (§7.4, PLAN P11.12).
+// One-time upgrade of fallback boxes into the types MyNote now edits (§7.4, PLAN P11.13).
 import { randomUUID } from 'node:crypto';
 import { keysBetween, type BlockChange } from '@mynote/model';
 import {
@@ -29,7 +29,7 @@ function forgetUpgrade(ws: Workspace): void {
   ws.sqlite.prepare("DELETE FROM meta WHERE key = 'fallback_upgrade_version'").run();
 }
 
-describe('fallback upgrade (P11.12)', () => {
+describe('fallback upgrade (P11.13)', () => {
   it('turns Notion and Markdown boxes for divider, code and quote into those types', () => {
     const { ws, pageId, apply } = openTestWorkspace();
     const [k1, k2, k3, k4, k5, k6] = keysBetween(null, null, 6);
