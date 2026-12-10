@@ -1,13 +1,20 @@
 // UI state for this device in `<userData>/ui-state.json`: tab sessions per workspace ID
 // (ARCHITECTURE.md §9.2), the theme setting under `theme` (§9.3) and the zoom of note pages under
-// `pageZoom` (§9.2). Never in the workspace database, backups or exports.
+// `pageZoom` (§9.2) and the toggles of find and search under `findOptions` (PLAN.md P13.5b). Never
+// in the workspace database, backups or exports.
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { THEME_CHOICES, type TabSession, type ThemeChoice } from '../shared/bridge';
+import {
+  NO_FIND_OPTIONS,
+  THEME_CHOICES,
+  type FindOptions,
+  type TabSession,
+  type ThemeChoice,
+} from '../shared/bridge';
 import { isZoomStep, nearestZoom } from '../shared/zoom';
-import { tabSessionSchema } from './bridge-validation';
+import { findOptions, tabSessionSchema } from './bridge-validation';
 
 const fileSchema = z.record(z.string(), z.unknown());
 const themeSchema = z.enum(THEME_CHOICES);
@@ -15,6 +22,7 @@ const themeSchema = z.enum(THEME_CHOICES);
 const THEME_KEY = 'theme';
 const PAGE_ZOOM_KEY = 'pageZoom';
 const pageZoomSchema = z.number().refine(isZoomStep);
+const FIND_OPTIONS_KEY = 'findOptions';
 
 export class UiStateStore {
   constructor(private readonly file: string) {}
@@ -57,6 +65,16 @@ export class UiStateStore {
 
   savePageZoom(zoom: number): void {
     this.write(PAGE_ZOOM_KEY, nearestZoom(zoom));
+  }
+
+  /** The toggles of find and search; all off when none are saved or they no longer validate. */
+  loadFindOptions(): FindOptions {
+    const parsed = findOptions.safeParse(this.readAll()[FIND_OPTIONS_KEY]);
+    return parsed.success ? parsed.data : NO_FIND_OPTIONS;
+  }
+
+  saveFindOptions(options: FindOptions): void {
+    this.write(FIND_OPTIONS_KEY, options);
   }
 
   /** Replaces one key atomically (temporary file, then rename), keeping the others. */

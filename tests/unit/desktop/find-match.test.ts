@@ -1,6 +1,7 @@
 // Find in page (PLAN.md P13.5): where a query occurs in a text, with MyNote's rules for case and
 // accents, without overlaps.
 import { describe, expect, it } from 'vitest';
+import type { MatchOptions } from '@mynote/model';
 import { findInText, parseFindQuery } from '../../../apps/desktop/src/renderer/ui/find/match';
 
 const find = (text: string, query: string) => findInText(text, parseFindQuery(query));
@@ -21,14 +22,32 @@ describe('findInText', () => {
     expect(found('Đà Nẵng và đà', 'da')).toEqual(['Đà', 'đà']);
   });
 
-  it('matches accents exactly for a word typed with them', () => {
+  it('needs the marks typed and leaves the others free (P13.5b)', () => {
     expect(found('Tiếng tiêng tieng Tiếng', 'tiếng')).toEqual(['Tiếng', 'Tiếng']);
+    expect(found('Tiếng tiêng tieng Tiếng', 'tiêng')).toEqual(['Tiếng', 'tiêng', 'Tiếng']);
     expect(found('Đà da đa', 'đà')).toEqual(['Đà']);
-    // Per word: here "viet" is folded and "tiếng" exact.
+    expect(found('the thế thể thề thê thé', 'thê')).toEqual(['thế', 'thể', 'thề', 'thê']);
     expect(found('tiếng Việt / tieng Viet / tiếng viet', 'tiếng viet')).toEqual([
       'tiếng Việt',
       'tiếng viet',
     ]);
+  });
+
+  it('matches case, whole words and every accent when asked', () => {
+    const findWith = (text: string, query: string, options: MatchOptions) =>
+      findInText(text, parseFindQuery(query, options)).map(([s, e]) => text.slice(s, e));
+    expect(findWith('Note note NOTE', 'Note', { matchCase: true })).toEqual(['Note']);
+    expect(findWith('note notes denote note.', 'note', { wholeWord: true })).toEqual([
+      'note',
+      'note',
+    ]);
+    // Boundaries only where the query has a word letter at its end.
+    expect(findWith('a-b xa-by', '-b', { wholeWord: true })).toEqual(['-b']);
+    expect(findWith('hai lần hai', 'lần hai', { wholeWord: true })).toEqual(['lần hai']);
+    expect(findWith('con còn Con', 'con', { matchAccents: true })).toEqual(['con', 'Con']);
+    expect(
+      findWith('con còn Con', 'con', { matchAccents: true, matchCase: true, wholeWord: true }),
+    ).toEqual(['con']);
   });
 
   it('matches spaces as any whitespace, and the query trimmed', () => {
@@ -56,7 +75,7 @@ describe('findInText', () => {
   });
 
   it('finds nothing for an empty query or text', () => {
-    expect(parseFindQuery('   ')).toEqual([]);
+    expect(parseFindQuery('   ').letters).toEqual([]);
     expect(find('text', '')).toEqual([]);
     expect(find('', 'a')).toEqual([]);
     expect(find('short', 'longer than the text')).toEqual([]);

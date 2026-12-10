@@ -1,10 +1,10 @@
 // Find in a note page (PLAN.md P13.5, ARCHITECTURE.md §9.2): the matches of the find bar's query
 // in the page's text, drawn with the CSS Custom Highlight API. Nothing is written into
 // BlockNote's DOM (its redraws would undo it, and ProseMirror would read it as an edit).
-import { findInText, type parseFindQuery } from '../ui/find/match';
+import { findInText, type FindQuery } from '../ui/find/match';
 import { pinchScale, shownRect } from '../ui/zoom/css-zoom';
 
-type Query = ReturnType<typeof parseFindQuery>;
+type Query = FindQuery;
 
 /** Every match yellow; the current one orange (styles/base.css). */
 export const FIND_HIGHLIGHT = 'mynote-find';
@@ -70,7 +70,7 @@ function at(run: Run, position: number, end: boolean): { node: Text; offset: num
 
 /** The matches of `query` in the page's text, in reading order. */
 export function findInPage(editor: HTMLElement, query: Query): Range[] {
-  if (query.length === 0) return [];
+  if (query.letters.length === 0) return [];
   const out: Range[] = [];
   for (const run of runs(editor)) {
     for (const [start, end] of findInText(run.text, query)) {

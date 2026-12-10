@@ -200,8 +200,11 @@ const handlers: { [K in WorkerOperationName]: Handler<K> } = {
   'records.update': (ws, input) => updateRecord(ws.db, input),
   'records.get': (ws, input) => getRecord(ws.db, input),
   'pages.backlinks': (ws, { id }) => listBacklinks(ws.db, id),
-  'search.query': (ws, { query, limit }) =>
-    searchBlocks(ws.sqlite, query, limit === undefined ? {} : { limit }),
+  'search.query': (ws, { query, limit, options }) =>
+    searchBlocks(ws.sqlite, query, {
+      ...(limit === undefined ? {} : { limit }),
+      ...(options ? { match: options } : {}),
+    }),
   'links.findBare': (ws) => findBareLinks(ws.db),
   'links.mention': (ws, { previews }) => mentionBareLinks(ws.db, previews),
   'sites.list': (ws) => listSites(ws.db),

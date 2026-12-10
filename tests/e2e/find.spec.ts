@@ -191,3 +191,92 @@ test('Ctrl+F finds in the page: counts, steps, wraps, accents, toggles, edits an
     rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
   }
 });
+
+test('Match case, whole word and accents in the find bar and the search dialog, kept for the device', async () => {
+  // "Từ": four blocks that tell the toggles apart.
+  const profile = preparedProfile((ws) => {
+    const pageId = createPage(ws.db, { parentId: ws.rootId, title: 'Từ' }).page.id;
+    const keys = keysBetween(null, null, 4);
+    applyChanges(ws.db, {
+      batchId: randomUUID(),
+      rootId: pageId,
+      changes: ['con mèo', 'còn lại', 'Con đường', 'connect'].map((text, i) => ({
+        op: 'upsert' as const,
+        id: randomUUID(),
+        type: 'paragraph',
+        parentId: pageId,
+        sortKey: keys[i]!,
+        content: plain(text),
+        props: {},
+      })),
+    });
+  });
+  let launched = await launchApp({ userDataDir: profile });
+  try {
+    let page = launched.page;
+    await waitForWorkspace(page);
+    await sidebarRow(page, 'Từ').click();
+    await expectMainPage(page, 'Từ');
+    const toggle = (option: string) => page.getByTestId(`find-option-${option}`);
+
+    await page.keyboard.press('Control+f');
+    await page.keyboard.type('con');
+    await expect(count(page)).toHaveText('1/4');
+    for (const option of ['matchCase', 'wholeWord', 'matchAccents']) {
+      await expect(toggle(option)).toHaveAttribute('aria-pressed', 'false');
+    }
+    // Alt+A: every accent (còn goes); Alt+W: whole words (connect goes); Alt+C: case (Con goes).
+    await page.keyboard.press('Alt+a');
+    await expect(toggle('matchAccents')).toHaveAttribute('aria-pressed', 'true');
+    await expect(count(page)).toHaveText(/\/3$/);
+    await page.keyboard.press('Alt+w');
+    await expect(count(page)).toHaveText(/\/2$/);
+    await page.keyboard.press('Alt+c');
+    await expect(count(page)).toHaveText('1/1');
+    expect((await highlights(page)).all).toEqual(['con']);
+    await expect(input(page)).toBeFocused();
+    // A click toggles too, and leaves the focus in the box.
+    await toggle('matchCase').click();
+    await expect(toggle('matchCase')).toHaveAttribute('aria-pressed', 'false');
+    await expect(count(page)).toHaveText(/\/2$/);
+    await expect(input(page)).toBeFocused();
+    await page.keyboard.press('Alt+c');
+    await page.keyboard.press('Escape');
+
+    // Kept for this device: after a restart both boxes start with them on.
+    await launched.close();
+    launched = await launchApp({ userDataDir: profile });
+    page = launched.page;
+    await waitForWorkspace(page);
+    await expectMainPage(page, 'Từ');
+    await page.keyboard.press('Control+k');
+    const dialog = page.getByTestId('search-dialog');
+    await expect(dialog).toBeVisible();
+    for (const option of ['matchCase', 'wholeWord', 'matchAccents']) {
+      await expect(dialog.getByTestId(`find-option-${option}`)).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    }
+    const results = dialog.getByTestId('search-result');
+    await page.keyboard.type('con');
+    await expect(results).toHaveCount(1);
+    await expect(results).toContainText('con mèo');
+    // Alt keys in the search box; the find bar shares the setting.
+    await page.keyboard.press('Alt+c');
+    await expect(results).toHaveCount(2);
+    await page.keyboard.press('Alt+a');
+    await page.keyboard.press('Alt+w');
+    await expect(results).toHaveCount(4);
+    await page.keyboard.press('Alt+a');
+    await expect(results).toHaveCount(3);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+f');
+    await expect(toggle('matchAccents')).toHaveAttribute('aria-pressed', 'true');
+    await expect(toggle('matchCase')).toHaveAttribute('aria-pressed', 'false');
+    await expect(toggle('wholeWord')).toHaveAttribute('aria-pressed', 'false');
+  } finally {
+    await launched.close();
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});

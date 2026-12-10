@@ -1,8 +1,8 @@
 // The find bar over a note page (PLAN.md P13.5): in the main view's top-right corner, finding in
 // the main page's text (page-find.ts). Matches follow edits made while it is open; the current
 // match is scrolled into view, and a closed toggle holding it is opened.
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { closeFind, onFindStep, setFindQuery, useFind } from '../services/find';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { closeFind, onFindStep, setFindQuery, toggleFindOption, useFind } from '../services/find';
 import { FindBar } from '../ui/find/FindBar';
 import { parseFindQuery } from '../ui/find/match';
 import {
@@ -45,14 +45,19 @@ export function PageFind({ view }: { view: () => HTMLElement | null }) {
     [view, editorOf],
   );
 
-  // A new query: from the first match in view, which is scrolled to when it is not.
+  // A new query (or new options): from the first match in view, scrolled to when it is not.
   const query = find.query;
+  const { matchCase, wholeWord, matchAccents } = find.options;
+  const parsed = useMemo(
+    () => parseFindQuery(query, { matchCase, wholeWord, matchAccents }),
+    [query, matchCase, wholeWord, matchAccents],
+  );
   useEffect(() => {
     const editor = editorOf();
     const scroller = view();
-    matches.current = editor ? findInPage(editor, parseFindQuery(query)) : [];
+    matches.current = editor ? findInPage(editor, parsed) : [];
     show(scroller ? firstShownMatch(matches.current, scroller) : 0, true);
-  }, [query, view, editorOf, show]);
+  }, [parsed, view, editorOf, show]);
 
   // Edits while the bar is open: the matches again, the current one kept by its place in order.
   useEffect(() => {
@@ -64,7 +69,7 @@ export function PageFind({ view }: { view: () => HTMLElement | null }) {
       frame = window.requestAnimationFrame(() => {
         frame = 0;
         const editor = editorOf();
-        matches.current = editor ? findInPage(editor, parseFindQuery(query)) : [];
+        matches.current = editor ? findInPage(editor, parsed) : [];
         show(currentRef.current, false);
       });
     });
@@ -73,7 +78,7 @@ export function PageFind({ view }: { view: () => HTMLElement | null }) {
       observer.disconnect();
       window.cancelAnimationFrame(frame);
     };
-  }, [query, view, editorOf, show]);
+  }, [parsed, view, editorOf, show]);
 
   const step = useCallback(
     (direction: 1 | -1) => {
@@ -105,6 +110,8 @@ export function PageFind({ view }: { view: () => HTMLElement | null }) {
       focus={find.focus}
       onStep={step}
       onClose={close}
+      options={find.options}
+      onToggle={toggleFindOption}
     />
   );
 }

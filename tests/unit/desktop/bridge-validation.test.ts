@@ -46,7 +46,7 @@ describe('bridge request validation', () => {
 
   it('checks find in a web tab (PLAN.md P13.5)', () => {
     const tabId = '0b8f5e7c-3f4a-4b7e-9c1d-2a6e8f0b1c3d';
-    const find = { tabId, text: 'hai', forward: true, next: false };
+    const find = { tabId, text: 'hai', forward: true, next: false, matchCase: false };
     expect(validateRequest('web.find', find)).toMatchObject({ ok: true });
     for (const bad of [
       { ...find, text: '' },
@@ -59,5 +59,21 @@ describe('bridge request validation', () => {
     }
     expect(validateRequest('web.stopFind', { tabId, keep: true })).toMatchObject({ ok: true });
     expect(validateRequest('web.stopFind', { tabId })).toMatchObject({ ok: false });
+  });
+
+  it('checks the toggles of find and search (PLAN.md P13.5b)', () => {
+    const options = { matchCase: true, wholeWord: false, matchAccents: true };
+    expect(validateRequest('findOptions.set', { options })).toMatchObject({ ok: true });
+    expect(validateRequest('search.query', { query: 'a', options })).toMatchObject({ ok: true });
+    for (const bad of [
+      { matchCase: true },
+      { ...options, extra: true },
+      { ...options, wholeWord: 1 },
+    ]) {
+      expect(validateRequest('findOptions.set', { options: bad })).toMatchObject({ ok: false });
+      expect(validateRequest('search.query', { query: 'a', options: bad })).toMatchObject({
+        ok: false,
+      });
+    }
   });
 });

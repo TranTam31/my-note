@@ -249,11 +249,19 @@ export class WebTabs {
   }
 
   /** Chromium's find in a tab's page; `next` steps from the current match. */
-  find(tabId: string, options: { text: string; forward: boolean; next: boolean }): void {
+  find(
+    tabId: string,
+    options: { text: string; forward: boolean; next: boolean; matchCase: boolean },
+  ): void {
     const contents = this.tabs.get(tabId)?.view?.webContents;
     if (!contents || contents.isDestroyed()) return;
-    // Electron's `findNext` is true for a new search, false to step within it.
-    contents.findInPage(options.text, { forward: options.forward, findNext: !options.next });
+    // Electron's `findNext` is true for a new search, false to step within it. Chromium's find has
+    // a case option only: whole words and accents are MyNote's own (PLAN.md P13.5b).
+    contents.findInPage(options.text, {
+      forward: options.forward,
+      findNext: !options.next,
+      matchCase: options.matchCase,
+    });
   }
 
   stopFind(tabId: string, keep: boolean): void {

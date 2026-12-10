@@ -2,7 +2,10 @@
 // and Shift+Enter step through the matches; Escape closes it and leaves the current match
 // selected; × closes it. What it searches is the caller's (a note page, a web tab's page).
 import { useEffect, useRef } from 'react';
+import type { FindOptions } from '../../../shared/bridge';
+import { findOptionKey, type FindOption } from './find-options';
 import { IconButton } from '../button/IconButton';
+import { FindToggles } from './FindToggles';
 import styles from './FindBar.module.css';
 
 export interface FindBarProps {
@@ -16,6 +19,10 @@ export interface FindBarProps {
   onStep(direction: 1 | -1): void;
   /** `select`: Escape, which leaves the current match selected. */
   onClose(select: boolean): void;
+  /** Match case, whole word, accents (PLAN.md P13.5b). */
+  options: FindOptions;
+  onToggle(option: FindOption): void;
+  unavailable?: Partial<Record<FindOption, string>>;
   className?: string;
 }
 
@@ -27,6 +34,9 @@ export function FindBar({
   focus,
   onStep,
   onClose,
+  options,
+  onToggle,
+  unavailable,
   className,
 }: FindBarProps) {
   const input = useRef<HTMLInputElement>(null);
@@ -53,7 +63,11 @@ export function FindBar({
         onChange={(event) => onQuery(event.target.value)}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
-          if (event.key === 'Enter') {
+          const option = findOptionKey(event);
+          if (option) {
+            event.preventDefault();
+            if (!unavailable?.[option]) onToggle(option);
+          } else if (event.key === 'Enter') {
             event.preventDefault();
             onStep(event.shiftKey ? -1 : 1);
           } else if (event.key === 'Escape') {
@@ -63,6 +77,7 @@ export function FindBar({
           }
         }}
       />
+      <FindToggles options={options} onToggle={onToggle} unavailable={unavailable} />
       <span className={styles.count} data-testid="find-count" aria-live="polite">
         {query.trim() === '' ? '' : `${current}/${total}`}
       </span>

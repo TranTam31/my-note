@@ -138,6 +138,22 @@ describe('tab session file (§9.2)', () => {
     expect(store.loadPageZoom()).toBe(1);
   });
 
+  it('keeps the toggles of find and search beside the sessions (PLAN.md P13.5b)', () => {
+    dir = mkdtempSync(join(tmpdir(), 'mynote-test-ui-'));
+    const file = join(dir, 'ui-state.json');
+    const store = new UiStateStore(file);
+    const off = { matchCase: false, wholeWord: false, matchAccents: false };
+    expect(store.loadFindOptions()).toEqual(off);
+    store.save(WS, session);
+    const on = { matchCase: true, wholeWord: false, matchAccents: true };
+    store.saveFindOptions(on);
+    expect(store.loadFindOptions()).toEqual(on);
+    expect(store.load(WS)).toEqual(session);
+    // Edited by hand into something else: all off.
+    writeFileSync(file, JSON.stringify({ findOptions: { matchCase: 'yes' } }));
+    expect(store.loadFindOptions()).toEqual(off);
+  });
+
   it('validates sessions and positions at the bridge', () => {
     expect(validateRequest('uiState.save', { workspaceId: WS, session }).ok).toBe(true);
     const tooMuch = {

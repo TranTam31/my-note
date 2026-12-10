@@ -9,6 +9,7 @@ import {
   blockTypes,
   buildTree,
   foldForSearch,
+  type MatchOptions,
   updateView,
   type DatabaseProps,
 } from '@mynote/model';
@@ -303,20 +304,32 @@ describe.each([
       const total = ws.sqlite.prepare<[], { n: number }>('SELECT count(*) AS n FROM blocks').get()!;
       expect(total.n).toBeGreaterThan(100_000);
       // Common words match nearly every block (the fixture repeats 20 words): the worst case.
-      for (const query of [
-        'ghi',
-        'quan trọng',
-        'quan trong',
-        'dự án mới',
-        'trang 5',
-        'zzz',
-        'trống',
-        'dự an',
-        'd',
-      ]) {
-        const timing = measure(() => searchBlocks(ws.sqlite, query), 30);
+      // The toggles (PLAN.md P13.5b): a rare word whose unaccented form is everywhere ("dừ", "mơi")
+      // reads the folded index and filters up to MAX_SCANNED rows; "Ghi" with Match case finds
+      // nothing in a lowercase fixture, the same worst case.
+      const cases: [string, MatchOptions?][] = [
+        ['ghi'],
+        ['quan trọng'],
+        ['quan trong'],
+        ['dự án mới'],
+        ['trang 5'],
+        ['zzz'],
+        ['trống'],
+        ['dự an'],
+        ['d'],
+        ['dừ'],
+        ['mơi'],
+        ['ghi', { wholeWord: true }],
+        ['Ghi', { matchCase: true }],
+        ['ghi', { matchAccents: true }],
+        ['du', { matchAccents: true }],
+        ['dự án mới', { matchCase: true, wholeWord: true, matchAccents: true }],
+      ];
+      for (const [query, match] of cases) {
+        const timing = measure(() => searchBlocks(ws.sqlite, query, match ? { match } : {}), 30);
+        const on = match ? ` (${Object.keys(match).join(', ')})` : '';
         row(
-          `${label}: search "${query}" over ${total.n.toLocaleString('en')} blocks`,
+          `${label}: search "${query}"${on} over ${total.n.toLocaleString('en')} blocks`,
           timing,
           null,
           50,

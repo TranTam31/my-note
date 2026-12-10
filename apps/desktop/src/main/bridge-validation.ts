@@ -11,6 +11,10 @@ import {
 import { isZoomStep } from '../shared/zoom';
 
 const empty = z.object({}).strict();
+/** The toggles of find and search (PLAN.md P13.5b). */
+export const findOptions = z
+  .object({ matchCase: z.boolean(), wholeWord: z.boolean(), matchAccents: z.boolean() })
+  .strict();
 const id = z.uuid();
 const position = z
   .object({ before: id.optional(), after: id.optional() })
@@ -176,7 +180,11 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'records.get': z.object({ id }).strict(),
   'pages.backlinks': z.object({ id }).strict(),
   'search.query': z
-    .object({ query: z.string().max(1_000), limit: z.number().int().min(1).max(200).optional() })
+    .object({
+      query: z.string().max(1_000),
+      limit: z.number().int().min(1).max(200).optional(),
+      options: findOptions.optional(),
+    })
     .strict(),
   'assets.add': z.object({ bytes, source: z.enum(['paste', 'drop']) }).strict(),
   'assets.describe': z.object({ ids: z.array(id).max(1_000) }).strict(),
@@ -254,6 +262,7 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
       text: z.string().min(1).max(256),
       forward: z.boolean(),
       next: z.boolean(),
+      matchCase: z.boolean(),
     })
     .strict(),
   'web.stopFind': z.object({ tabId: id, keep: z.boolean() }).strict(),
@@ -351,6 +360,8 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'theme.set': z.object({ theme: z.enum(THEME_CHOICES) }).strict(),
   'pageZoom.get': empty,
   'pageZoom.set': z.object({ zoom: z.number().finite().refine(isZoomStep) }).strict(),
+  'findOptions.get': empty,
+  'findOptions.set': z.object({ options: findOptions }).strict(),
   'clipboard.copyBlockLink': z.object({ blockId: id }).strict(),
   'clipboard.writeText': z.object({ text: z.string().max(1_000_000) }).strict(),
   'deepLinks.ready': empty,

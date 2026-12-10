@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { foldForSearch, SEARCH_TEXT_VERSION } from '@mynote/model';
+import { foldForSearch, SEARCH_TEXT_VERSION, type MatchOptions } from '@mynote/model';
 import {
   addRecord,
   applyChanges,
@@ -56,12 +56,12 @@ describe('search (§6.9)', () => {
     expect(new Set(found(ws, 'ban'))).toEqual(new Set([ban, bạn, bán, di])); // and bằng
     expect(new Set(found(ws, 'di'))).toEqual(new Set([đi, di, nang]));
     expect(found(ws, 'da nang')).toEqual([nang]);
-    // With accents: exactly those accents, whatever the case.
+    // With accents: the marks typed must be there, whatever the case (P13.5b).
     expect(found(ws, 'tiếng VIỆT')).toEqual([viet]);
     expect(found(ws, 'bạn')).toEqual([bạn]);
     expect(found(ws, 'bán')).toEqual([bán]);
     expect(new Set(found(ws, 'đi'))).toEqual(new Set([đi, nang]));
-    expect(found(ws, 'viêt')).toEqual([]);
+    expect(found(ws, 'viêt')).toEqual([viet]); // ê typed; the dot below is free
     // Every word must start a word of the same block.
     expect(found(ws, 'qua')).toEqual([bạn]); // quán, not quý
     expect(new Set(found(ws, 'qu'))).toEqual(new Set([bạn, bán]));
@@ -175,6 +175,48 @@ describe('search (§6.9)', () => {
     expect(found(ws, 'bán')).toEqual([bán]);
     expect(found(ws, 'bán xe')).toEqual([bán]);
     expect(search(ws, 'ban')).toHaveLength(50);
+  });
+
+  it('matches case, whole words and every accent with the toggles (P13.5b)', () => {
+    const { ws, pageId } = openTestWorkspace();
+    const [con, còn, upper, connect, the, thế, thể] = write(
+      ws,
+      pageId,
+      'con mèo nhỏ',
+      'còn lại hôm nay',
+      'Con đường mới',
+      'connect the dots',
+      'the end',
+      'thế giới',
+      'thể thao',
+    );
+    const with_ = (query: string, match: MatchOptions) =>
+      new Set(searchBlocks(ws.sqlite, query, { match }).map((hit) => hit.id));
+    expect(with_('con', {})).toEqual(new Set([con, còn, upper, connect]));
+    expect(with_('con', { matchAccents: true })).toEqual(new Set([con, upper, connect]));
+    expect(with_('con', { matchAccents: true, wholeWord: true })).toEqual(new Set([con, upper]));
+    expect(with_('con', { matchAccents: true, wholeWord: true, matchCase: true })).toEqual(
+      new Set([con]),
+    );
+    expect(with_('Con', { matchCase: true })).toEqual(new Set([upper]));
+    expect(with_('the', {})).toEqual(new Set([connect, the, thế, thể]));
+    expect(with_('the', { wholeWord: true })).toEqual(new Set([connect, the, thế, thể]));
+    expect(with_('the', { matchAccents: true })).toEqual(new Set([connect, the]));
+    expect(with_('thê', {})).toEqual(new Set([thế, thể]));
+    expect(with_('thế', {})).toEqual(new Set([thế]));
+    // Snippets mark what the options matched.
+    const [hit] = searchBlocks(ws.sqlite, 'con', {
+      match: { matchAccents: true, wholeWord: true, matchCase: true },
+    });
+    expect(hit!.ranges).toEqual([[0, 3]]);
+  });
+
+  it('finds partly accented and fully accented words behind many near misses (P13.5b)', () => {
+    const { ws, pageId } = openTestWorkspace();
+    const [thế, thề] = write(ws, pageId, 'Thế giới rộng', 'Lời thề xưa');
+    write(ws, pageId, ...Array.from({ length: 400 }, (_, i) => `the then theo ${i}`));
+    expect(found(ws, 'thế')).toEqual([thế]); // the index that keeps accents
+    expect(new Set(found(ws, 'thê'))).toEqual(new Set([thế, thề])); // the folded one, filtered
   });
 
   it('stops at the limit', () => {

@@ -723,6 +723,16 @@ test("Ctrl+F finds in a web page with Chromium's find; the bar moves the page do
   await expect(count).toHaveText('4/4');
   await page.keyboard.press('F3');
   await expect(count).toHaveText('1/4');
+  // Match case goes to Chromium (P13.5b); whole words and accents are MyNote's own, not here.
+  // Chromium starts the new search near the last match, so only the total is fixed.
+  await page.keyboard.press('Alt+c');
+  await expect(count).toHaveText(/^[12]\/2$/);
+  await expect(page.getByTestId('find-option-wholeWord')).toBeDisabled();
+  await expect(page.getByTestId('find-option-matchAccents')).toBeDisabled();
+  await page.keyboard.press('Alt+w');
+  await expect(page.getByTestId('find-option-wholeWord')).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Alt+c');
+  await expect(count).toHaveText(/^[1-4]\/4$/);
   await page.getByTestId('find-input').fill('không có');
   await expect(count).toHaveText('0/0');
   await page.getByTestId('find-input').fill('lần');

@@ -15,9 +15,11 @@ import {
 } from 'react';
 import type { PageListEntry, SearchHit } from '../../../shared/bridge';
 import { call } from '../../services/bridge';
+import { findOptionKey, toggleFindOption, useFind } from '../../services/find';
 import { howFromEvent, nav, type OpenHow } from '../../services/navigation';
 import { Kbd } from '../../ui/button/Kbd';
 import { Dialog } from '../../ui/dialog/Dialog';
+import { FindToggles } from '../../ui/find/FindToggles';
 import { Icon } from '../../ui/icon/Icon';
 import styles from '../../ui/dialog/Dialog.module.css';
 import { closeSearch, useSearchRequest, type SearchRequest } from './search';
@@ -134,7 +136,11 @@ function Highlighted({ text, ranges }: { text: string; ranges: [number, number][
 function SearchPanel({ request }: { request: SearchRequest }) {
   const [query, setQuery] = useState('');
   const [pages, setPages] = useState<PageListEntry[] | null>(null);
-  const [hits, setHits] = useState<{ query: string; hits: SearchHit[] } | null>(null);
+  const [hits, setHits] = useState<{
+    query: string;
+    optionsKey: string;
+    hits: SearchHit[];
+  } | null>(null);
   const [selected, setSelected] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
   const latest = useRef(0);
@@ -146,18 +152,22 @@ function SearchPanel({ request }: { request: SearchRequest }) {
       .catch(() => setPages([]));
   }, []);
 
-  // Search as you type; a slower answer to an older query is dropped.
+  // Search as you type, and again when a toggle changes (PLAN.md P13.5b); a slower answer to an
+  // older query is dropped.
+  const options = useFind().options;
+  const optionsKey = JSON.stringify(options);
   useEffect(() => {
     if (query.trim() === '') return;
     const serial = ++latest.current;
-    void call('search.query', { query })
+    const asked = JSON.parse(optionsKey) as typeof options;
+    void call('search.query', { query, options: asked })
       .then((found) => {
-        if (serial === latest.current) setHits({ query, hits: found });
+        if (serial === latest.current) setHits({ query, optionsKey, hits: found });
       })
       .catch(() => {
-        if (serial === latest.current) setHits({ query, hits: [] });
+        if (serial === latest.current) setHits({ query, optionsKey, hits: [] });
       });
-  }, [query]);
+  }, [query, optionsKey]);
 
   const typed = query.trim() !== '';
   const items = useMemo<Item[]>(() => {
@@ -171,7 +181,7 @@ function SearchPanel({ request }: { request: SearchRequest }) {
   const startRow = request.newTab && offersStartPage(query);
   const offset = startRow ? 1 : 0;
   const rowCount = items.length + offset;
-  const stale = typed && hits !== null && hits.query !== query;
+  const stale = typed && hits !== null && (hits.query !== query || hits.optionsKey !== optionsKey);
 
   useEffect(() => {
     listRef.current
@@ -194,7 +204,11 @@ function SearchPanel({ request }: { request: SearchRequest }) {
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
-    if (event.key === 'ArrowDown') {
+    const option = findOptionKey(event);
+    if (option) {
+      event.preventDefault();
+      toggleFindOption(option);
+    } else if (event.key === 'ArrowDown') {
       event.preventDefault();
       setSelected((s) => Math.min(s + 1, rowCount - 1));
     } else if (event.key === 'ArrowUp') {
@@ -233,6 +247,7 @@ function SearchPanel({ request }: { request: SearchRequest }) {
           }}
           onKeyDown={onKeyDown}
         />
+        <FindToggles options={options} onToggle={toggleFindOption} />
       </div>
       <ul
         className={`${styles.list} ${stale ? own.stale : ''}`}

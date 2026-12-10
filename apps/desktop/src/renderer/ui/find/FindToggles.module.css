@@ -1,0 +1,44 @@
+/* The toggles of find and search (FindToggles.tsx): small square buttons at the box's right end,
+   filled when on, as in VS Code. */
+.toggles {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+}
+
+.toggle {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.toggle:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.toggle[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.toggle:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.toggle u {
+  text-underline-offset: 2px;
+}

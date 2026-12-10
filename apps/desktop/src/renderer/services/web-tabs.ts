@@ -95,8 +95,8 @@ export const webTabs = {
   command(tabId: string, command: WebTabCommand): void {
     void request('web.command', { tabId, command }).then(failed);
   },
-  find(tabId: string, text: string, forward: boolean, next: boolean): void {
-    void request('web.find', { tabId, text, forward, next }).then(failed);
+  find(tabId: string, text: string, forward: boolean, next: boolean, matchCase: boolean): void {
+    void request('web.find', { tabId, text, forward, next, matchCase }).then(failed);
   },
   stopFind(tabId: string, keep: boolean): void {
     void request('web.stopFind', { tabId, keep }).then(failed);

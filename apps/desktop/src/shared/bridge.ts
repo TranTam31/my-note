@@ -385,7 +385,10 @@ export interface Operations {
   'records.get': { payload: { id: string }; result: RecordDetails | null };
   'pages.backlinks': { payload: { id: string }; result: Backlink[] };
   /** Page titles, then block text, matching a query (§6.9); at most `limit` (default 50). */
-  'search.query': { payload: { query: string; limit?: number }; result: SearchHit[] };
+  'search.query': {
+    payload: { query: string; limit?: number; options?: FindOptions };
+    result: SearchHit[];
+  };
   /** Stores pasted or dropped bytes as an asset (§6.9); identical bytes are stored once. */
   'assets.add': { payload: { bytes: Uint8Array; source: 'paste' | 'drop' }; result: AssetInfo };
   /** Size and media type of stored assets (unknown IDs are left out). */
@@ -500,7 +503,7 @@ export interface Operations {
    * `found` events.
    */
   'web.find': {
-    payload: { tabId: string; text: string; forward: boolean; next: boolean };
+    payload: { tabId: string; text: string; forward: boolean; next: boolean; matchCase: boolean };
     result: null;
   };
   /** Ends a find; `keep` leaves the current match selected (Escape), as in Chrome. */
@@ -560,6 +563,9 @@ export interface Operations {
   /** The zoom of note pages for this device (PLAN.md P13.3), a factor from `ZOOM_STEPS`. */
   'pageZoom.get': { payload: Record<string, never>; result: number };
   'pageZoom.set': { payload: { zoom: number }; result: null };
+  /** The toggles of Ctrl+F and Ctrl+K for this device (PLAN.md P13.5b). */
+  'findOptions.get': { payload: Record<string, never>; result: FindOptions };
+  'findOptions.set': { payload: { options: FindOptions }; result: null };
   /** Copy link to block (§9.1): the main process writes the `mynote://` link to the clipboard. */
   'clipboard.copyBlockLink': { payload: { blockId: string }; result: { link: string } };
   /** Plain text to the clipboard (a code block's Copy): written by the main process, which works
@@ -666,6 +672,8 @@ export const OPERATION_NAMES = [
   'theme.set',
   'pageZoom.get',
   'pageZoom.set',
+  'findOptions.get',
+  'findOptions.set',
   'clipboard.copyBlockLink',
   'clipboard.writeText',
   'deepLinks.ready',
@@ -686,6 +694,8 @@ export const MAIN_OPERATIONS = [
   'theme.set',
   'pageZoom.get',
   'pageZoom.set',
+  'findOptions.get',
+  'findOptions.set',
   'clipboard.copyBlockLink',
   'clipboard.writeText',
   'deepLinks.ready',
@@ -770,6 +780,19 @@ export interface WebTabStatus {
   /** The page's zoom factor (1 when it is not loaded). */
   zoom: number;
 }
+
+/** Match case, whole words and every accent, in Ctrl+F and Ctrl+K (PLAN.md P13.5b). */
+export interface FindOptions {
+  matchCase: boolean;
+  wholeWord: boolean;
+  matchAccents: boolean;
+}
+
+export const NO_FIND_OPTIONS: FindOptions = {
+  matchCase: false,
+  wholeWord: false,
+  matchAccents: false,
+};
 
 export type WebTabEvent =
   | { kind: 'status'; status: WebTabStatus }

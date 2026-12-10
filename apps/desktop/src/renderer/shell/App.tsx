@@ -58,7 +58,14 @@ import { loadTheme } from '../services/theme';
 import { loadPageZoom, webTabZoomed, zoomPages, zoomWebTab } from '../services/zoom';
 import { wheelZoom, zoomKey } from '../../shared/zoom';
 import { ctrlHeld, watchCtrlKey } from '../ui/zoom/ctrl-key';
-import { closeFind, getFind, openFind, selectedText, stepFind } from '../services/find';
+import {
+  closeFind,
+  getFind,
+  loadFindOptions,
+  openFind,
+  selectedText,
+  stepFind,
+} from '../services/find';
 import { isPinch } from '../ui/zoom/pinch';
 import { setWorkspace } from '../services/workspace';
 
@@ -94,6 +101,7 @@ async function boot(): Promise<Boot> {
   if (!bridge) return { state: 'no-bridge' };
   void loadTheme();
   void loadPageZoom();
+  void loadFindOptions();
   // An encrypted workspace starts on the password screen; nothing else is loaded (§4.3).
   const lock = await request('lock.status', {});
   if (lock.ok && lock.value.locked) return { state: 'locked', status: lock.value };

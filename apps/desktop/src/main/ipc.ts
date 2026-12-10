@@ -137,6 +137,11 @@ async function handleMain(
         applyTheme(theme);
         return { ok: true, value: null };
       }
+      case 'findOptions.get':
+        return { ok: true, value: options.uiState.loadFindOptions() };
+      case 'findOptions.set':
+        options.uiState.saveFindOptions((payload as Payload<'findOptions.set'>).options);
+        return { ok: true, value: null };
       case 'pageZoom.get':
         return { ok: true, value: options.uiState.loadPageZoom() };
       case 'pageZoom.set':

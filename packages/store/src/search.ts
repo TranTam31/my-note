@@ -2,10 +2,11 @@
 //
 // Page titles come first. They are few (one row per page), so every live page title is checked
 // against the query directly. Block text goes through FTS5 by word prefixes: the index that keeps
-// accents when every word was typed with accents, otherwise the folded one. Matches are read
-// newest first without sorting, so a word found in nearly every block costs no more than a rare
-// one. Each candidate is then checked against the exact rules (`matchSearch`: accents typed must
-// match) and against the trash (the block and every block above it must be live). The first `POOL`
+// accents when every word was typed with a mark (a partly accented word asked for as its
+// Vietnamese spellings, `exactSpellings`) or with Match accents, otherwise the folded one. Matches are read newest first without
+// sorting, so a word found in nearly every block costs no more than a rare one. Each candidate is
+// then checked against the rules and the options (`matchSearch`: the marks typed must be there;
+// case, whole words and every mark with the toggles of PLAN.md P13.5b) and against the trash (the block and every block above it must be live). The first `POOL`
 // matching blocks are ranked by their score.
 import {
   blockSearchText,
@@ -15,7 +16,9 @@ import {
   matchSearch,
   parseSearchQuery,
   SEARCH_TEXT_VERSION,
+  searchIndexFor,
   searchSnippet,
+  type MatchOptions,
   type Range,
   type Registry,
   type SearchWord,
@@ -50,6 +53,8 @@ export interface SearchOptions {
   /** Most results returned (default 50). */
   limit?: number;
   registry?: Registry;
+  /** Match case, whole words, every accent (PLAN.md P13.5b). */
+  match?: MatchOptions;
 }
 
 export const SEARCH_LIMIT = 50;
@@ -178,6 +183,7 @@ export function searchBlocks(
   if (words.length === 0) return [];
   const registry = options.registry ?? blockTypes;
   const limit = options.limit ?? SEARCH_LIMIT;
+  const match = options.match ?? {};
   const pageTypes = registry.definitions.filter((d) => d.isPage).map((d) => d.type);
   const statements = statementsFor(sqlite, pageTypes);
   const contextOf = contextReader(statements.node, registry);
@@ -187,7 +193,7 @@ export function searchBlocks(
     candidates.sort(byScore);
     for (const { row } of candidates) {
       if (hits.length >= limit) return;
-      const hit = toHit(row, isPage, words, contextOf(row.id));
+      const hit = toHit(row, isPage, words, match, contextOf(row.id));
       if (hit) hits.push(hit);
     }
   };
@@ -196,24 +202,24 @@ export function searchBlocks(
   const titles: Scored[] = [];
   const whole = words.map((w) => w.folded).join(' ');
   for (const row of statements.titles.iterate(...pageTypes)) {
-    const match = matchSearch(row.text.normalize('NFC'), words);
-    if (!match) continue;
-    titles.push({ row, score: match.score + (foldedWords(row.text) === whole ? 1000 : 0) });
+    const found = matchSearch(row.text.normalize('NFC'), words, match);
+    if (!found) continue;
+    titles.push({ row, score: found.score + (foldedWords(row.text) === whole ? 1000 : 0) });
   }
   take(titles, true);
   if (hits.length >= limit) return hits;
 
   // 2. Block text, newest first, until the pool is full.
-  const exact = words.every((word) => word.exact);
+  const exact = searchIndexFor(words, match) === 'exact';
   const statement = exact ? statements.exactBlocks : statements.blocks;
   const pool: Scored[] = [];
   let scanned = 0;
-  for (const row of statement.iterate(ftsQuery(words, exact), ...pageTypes)) {
+  for (const row of statement.iterate(ftsQuery(words, exact, match), ...pageTypes)) {
     scanned += 1;
     if (scanned > MAX_SCANNED) break;
-    const match = matchSearch(withHiddenTerms(row), words);
-    if (!match || !contextOf(row.id).live) continue;
-    pool.push({ row, score: match.score });
+    const found = matchSearch(withHiddenTerms(row), words, match);
+    if (!found || !contextOf(row.id).live) continue;
+    pool.push({ row, score: found.score });
     if (pool.length >= POOL) break; // leaving the loop ends the statement
   }
   take(pool, false);
@@ -237,6 +243,7 @@ function toHit(
   row: Row,
   isPage: boolean,
   words: readonly SearchWord[],
+  match: MatchOptions,
   context: Context,
 ): SearchHit | null {
   if (!context.live) return null;
@@ -249,7 +256,7 @@ function toHit(
   }
   if (pageIndex < 0) return null; // not inside a page
   const page = context.trail[pageIndex]!;
-  const snippet = searchSnippet(row.text, words);
+  const snippet = searchSnippet(row.text, words, undefined, match);
   return {
     id: row.id,
     type: row.type,
