@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyNote: web tabs and link menu (design)</title>
+<!--
+  Design for PLAN P12 (links and web tabs). Separate from ui-prototype.html on purpose:
+  it reuses the prototype's tokens and shapes, but only draws what P12 adds.
+  Pick a state in the panel at the bottom right; each state lists what it means to build.
+-->
+<style>
+:root {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --bg: #ffffff;
+  --bg-sidebar: #f7f7f5;
+  --bg-hover: rgba(55, 53, 47, 0.06);
+  --bg-active: rgba(55, 53, 47, 0.10);
+  --bg-elevated: #ffffff;
+  --bg-subtle: #fbfbfa;
+  --text: #37352f;
+  --text-2: #6b6a66;
+  --text-3: #9b9a97;
+  --border: rgba(55, 53, 47, 0.10);
+  --border-strong: rgba(55, 53, 47, 0.18);
+  --accent: #2383e2;
+  --accent-soft: rgba(35, 131, 226, 0.12);
+  --danger: #d44c47;
+  --success: #448361;
+  --shadow-pop: 0 0 0 1px rgba(15, 15, 15, 0.05), 0 3px 6px rgba(15, 15, 15, 0.08), 0 9px 24px rgba(15, 15, 15, 0.16);
+  --scrim: rgba(15, 15, 15, 0.38);
+  --private: #7a4f99;
+  --private-bg: rgba(144, 101, 176, 0.12);
+  --sidebar-w: 240px;
+  --radius: 6px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #191919;
+  --bg-sidebar: #202020;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --bg-active: rgba(255, 255, 255, 0.09);
+  --bg-elevated: #252525;
+  --bg-subtle: #1e1e1e;
+  --text: #e6e6e4;
+  --text-2: #a3a29e;
+  --text-3: #6f6e6a;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --accent: #3b93ea;
+  --accent-soft: rgba(59, 147, 234, 0.18);
+  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 4px 10px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.45);
+  --scrim: rgba(0, 0, 0, 0.55);
+  --private: #c7a2e3;
+  --private-bg: rgba(165, 120, 200, 0.18);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font: 14px/1.5 var(--font); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+input { font: inherit; color: inherit; }
+svg { display: block; flex: none; }
+
+/* ---------- Frame (as in the prototype) ---------- */
+.app { display: grid; grid-template-columns: var(--sidebar-w) 1fr; height: 100vh; }
+.sidebar { background: var(--bg-sidebar); border-right: 1px solid var(--border); padding: 8px 6px; display: flex; flex-direction: column; gap: 1px; }
+.ws { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px; font-weight: 600; }
+.ws-avatar { width: 22px; height: 22px; border-radius: 5px; background: linear-gradient(135deg, #2f80d1, #7b5cc9); color: #fff; display: grid; place-items: center; font-size: 12px; }
+.sb-item { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: var(--radius); color: var(--text-2); font-weight: 500; }
+.sb-item:hover { background: var(--bg-hover); color: var(--text); }
+.sb-label { font-size: 12px; font-weight: 600; color: var(--text-3); padding: 12px 10px 4px; }
+.kbd { font: 11px/1 var(--font); color: var(--text-3); border: 1px solid var(--border); border-radius: 4px; padding: 2px 5px; margin-left: auto; white-space: nowrap; }
+
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.icon-btn { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--radius); color: var(--text-2); }
+.icon-btn:hover { background: var(--bg-hover); color: var(--text); }
+.icon-btn[disabled] { opacity: 0.4; pointer-events: none; }
+.icon-btn.on { color: var(--accent); }
+
+/* Tab strip */
+.tabstrip { height: 40px; flex: none; display: flex; align-items: flex-end; padding: 0 8px; background: var(--bg-sidebar); user-select: none; }
+.tablist { display: flex; align-items: flex-end; flex: 1; min-width: 0; padding: 0 8px; }
+.wtab { position: relative; flex: 0 1 210px; min-width: 46px; height: 34px; padding: 0 6px 0 10px; display: flex; align-items: center; gap: 7px; border-radius: 9px 9px 0 0; color: var(--text-2); }
+.wtab:hover { background: var(--bg-hover); color: var(--text); }
+.wtab.active { background: var(--bg); color: var(--text); }
+.wtab.active::before, .wtab.active::after { content: ""; position: absolute; bottom: 0; width: 9px; height: 9px; }
+.wtab.active::before { left: -9px; background: radial-gradient(circle at 0 0, transparent 8.5px, var(--bg) 9px); }
+.wtab.active::after { right: -9px; background: radial-gradient(circle at 100% 0, transparent 8.5px, var(--bg) 9px); }
+.wtab-icon { width: 18px; display: grid; place-items: center; font-size: 14px; flex: none; }
+.wtab-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; font-size: 13px; mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
+.wtab.active .wtab-title { font-weight: 500; }
+.wtab-close { width: 20px; height: 20px; border-radius: 4px; display: grid; place-items: center; color: var(--text-3); }
+.wtab-close:hover { background: var(--bg-active); color: var(--text); }
+/* A web tab: the site's icon, and a small private mark under it. */
+.wtab.web .wtab-icon { position: relative; }
+.wtab.web .wtab-icon::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--private); box-shadow: 0 0 0 2px var(--bg-sidebar); }
+.wtab.web.active .wtab-icon::after { box-shadow: 0 0 0 2px var(--bg); }
+.wtab.loading .fav { display: none; }
+.spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--accent); animation: spin 800ms linear infinite; display: none; }
+.wtab.loading .spinner { display: block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.tab-new { margin: 0 0 4px 4px; color: var(--text-3); }
+
+/* Favicons drawn as letters for the design (the app stores the site's real icon). */
+.fav { width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; color: #fff; font: 700 10px/1 var(--font); flex: none; }
+.fav.lg { width: 40px; height: 40px; border-radius: 10px; font-size: 18px; }
+.f-blue { background: #2f80d1; } .f-red { background: #e0453a; } .f-green { background: #2f9e6a; }
+.f-amber { background: #d48a1c; } .f-ink { background: #37352f; } .f-purple { background: #7b5cc9; } .f-teal { background: #1f9aa6; }
+
+/* ---------- Page tab bar (as today) ---------- */
+.view-bar { height: 44px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 10px; }
+.crumb { padding: 3px 6px; border-radius: 4px; color: var(--text-2); }
+.crumb:last-child { color: var(--text); }
+
+/* ---------- Web tab bar ---------- */
+.web-bar { height: 44px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--border); }
+.address { flex: 1; min-width: 0; height: 30px; margin: 0 6px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 10px; border-radius: 15px; background: var(--bg-hover); color: var(--text-2); }
+.address:hover { background: var(--bg-active); }
+.address.editing { background: var(--bg); box-shadow: 0 0 0 2px var(--accent); }
+.address .host { color: var(--text); font-weight: 500; }
+.address .path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; color: var(--text-3); }
+.address input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; }
+.address .icon-btn { width: 24px; height: 24px; }
+.private-pill { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 11px; background: var(--private-bg); color: var(--private); font-size: 12px; font-weight: 500; white-space: nowrap; flex: none; }
+.open-in { height: 28px; display: flex; align-items: center; gap: 2px; border-radius: var(--radius); color: var(--text-2); }
+.open-in > button { height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: var(--radius); }
+.open-in > button:hover, .open-in > button.on { background: var(--bg-hover); color: var(--text); }
+.open-in > button + button { padding: 0 4px; }
+
+/* The embedded page sits below the bar; the app cannot draw over it (native view). */
+.web-view { flex: 1; min-height: 0; position: relative; background: #fff; color: #1d1d1f; overflow: hidden; }
+:root[data-theme="dark"] .web-view.site { background: #fff; }
+.progress { position: absolute; left: 0; top: 0; height: 2px; width: 62%; background: var(--accent); }
+
+/* A made-up site, so the design shows a real page inside. */
+.site-head { height: 56px; display: flex; align-items: center; gap: 28px; padding: 0 48px; border-bottom: 1px solid #e6e6e6; font-size: 14px; color: #555; }
+.site-head b { color: #111; font-size: 17px; margin-right: auto; }
+.site-body { max-width: 720px; margin: 0 auto; padding: 40px 32px; }
+.site-body .kicker { color: #2f80d1; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.site-body h1 { font: 700 34px/1.2 Georgia, serif; margin: 8px 0 12px; color: #111; }
+.site-body .by { color: #777; font-size: 13px; margin-bottom: 24px; }
+.site-body .hero { height: 220px; border-radius: 8px; background: linear-gradient(135deg, #cfe3f7, #e9dcf6 60%, #f7e6d0); margin-bottom: 24px; }
+.site-body p { font: 17px/1.7 Georgia, serif; color: #333; margin: 0 0 16px; }
+
+/* ---------- Start page ---------- */
+.start { position: absolute; inset: 0; overflow: auto; background: var(--bg); color: var(--text); }
+.start-inner { max-width: 720px; margin: 0 auto; padding: 12vh 32px 48px; }
+.start h1 { font: 600 26px/1.2 var(--font-display); margin: 0 0 18px; display: flex; align-items: center; gap: 10px; }
+.big-address { height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-radius: 23px; background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--border-strong), 0 2px 8px rgba(15, 15, 15, 0.06); }
+.big-address input { flex: 1; border: 0; outline: 0; background: none; font-size: 15px; }
+.big-address svg { color: var(--text-3); }
+.sites-head { display: flex; align-items: center; margin: 36px 0 10px; font-size: 12px; font-weight: 600; color: var(--text-3); }
+.sites-head button { margin-left: auto; font-weight: 500; color: var(--text-2); padding: 2px 6px; border-radius: 4px; }
+.sites-head button:hover { background: var(--bg-hover); }
+.sites { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; }
+.site { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 8px 12px; border-radius: 10px; text-align: center; }
+.site:hover { background: var(--bg-hover); }
+.site .name { font-size: 13px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.site .more { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; opacity: 0; }
+.site:hover .more { opacity: 1; }
+.site.add .fav { background: var(--bg-active); color: var(--text-2); }
+.site.dragging { box-shadow: var(--shadow-pop); background: var(--bg-elevated); transform: rotate(-2deg); }
+.start-note { margin-top: 40px; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: var(--private-bg); color: var(--text-2); font-size: 13px; }
+.start-note svg { color: var(--private); margin-top: 2px; }
+
+/* ---------- Note page with a mention ---------- */
+.scroller { flex: 1; overflow: auto; }
+.page { max-width: 720px; margin: 0 auto; padding: 48px 72px 120px; }
+.page h1 { font: 700 36px/1.2 var(--font-display); margin: 0 0 20px; }
+.page p { margin: 4px 0; line-height: 1.7; }
+.mention { display: inline-flex; align-items: baseline; gap: 5px; padding: 0 2px; border-radius: 3px; cursor: pointer; }
+.mention:hover, .mention.hl { background: var(--bg-hover); }
+.mention .fav { width: 14px; height: 14px; font-size: 9px; align-self: center; }
+.mention .src { color: var(--text-3); }
+.mention .ttl { border-bottom: 1px solid var(--border-strong); }
+
+/* ---------- Menus and dialogs ---------- */
+.menu { position: absolute; z-index: 30; min-width: 230px; padding: 5px; background: var(--bg-elevated); border-radius: 8px; box-shadow: var(--shadow-pop); animation: menuIn 160ms var(--ease-out); }
+@keyframes menuIn { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
+.menu-item { display: flex; align-items: center; gap: 10px; width: 100%; height: 30px; padding: 0 8px; border-radius: 5px; text-align: left; white-space: nowrap; }
+.menu-item:hover, .menu-item.hl { background: var(--bg-hover); }
+.menu-item svg { color: var(--text-2); }
+.menu-item .kbd { margin-left: auto; }
+.menu-item .chev { margin-left: auto; color: var(--text-3); }
+.menu-item.danger, .menu-item.danger svg { color: var(--danger); }
+.menu-sep { height: 1px; background: var(--border); margin: 5px 4px; }
+.menu-label { font-size: 11.5px; font-weight: 600; color: var(--text-3); padding: 6px 8px 4px; }
+.avatar { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; color: #fff; font: 600 11px/1 var(--font); flex: none; }
+.menu-item .sub { color: var(--text-3); font-size: 12px; margin-left: auto; padding-left: 16px; }
+
+.scrim { position: absolute; inset: 0; z-index: 40; background: var(--scrim); display: grid; place-items: start center; padding-top: 11vh; }
+.dialog { width: min(620px, calc(100% - 32px)); background: var(--bg-elevated); border-radius: 12px; box-shadow: var(--shadow-pop); overflow: hidden; animation: dialogIn 240ms var(--ease-out); }
+@keyframes dialogIn { from { opacity: 0; transform: translateY(-10px) scale(0.98); } }
+.modes { display: flex; gap: 2px; margin: 10px 12px 0; padding: 2px; border-radius: 7px; background: var(--bg-hover); width: max-content; }
+.modes button { height: 26px; padding: 0 12px; border-radius: 5px; display: flex; align-items: center; gap: 6px; color: var(--text-2); font-weight: 500; }
+.modes button[aria-pressed="true"] { background: var(--bg-elevated); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+.search-field { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 52px; border-bottom: 1px solid var(--border); }
+.search-field svg { color: var(--text-3); }
+.search-field input { flex: 1; border: 0; outline: none; background: none; font-size: 16px; }
+.search-field input::placeholder { color: var(--text-3); }
+.results { padding: 6px; }
+.res-group { font-size: 11.5px; font-weight: 600; color: var(--text-3); padding: 8px 10px 4px; }
+.res { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border-radius: 6px; text-align: left; }
+.res:hover, .res.hl { background: var(--bg-hover); }
+.res .r-main { min-width: 0; flex: 1; }
+.res .r-title { font-weight: 500; }
+.res .r-sub { color: var(--text-3); font-size: 12.5px; }
+.res .enter { color: var(--text-3); opacity: 0; }
+.res.hl .enter { opacity: 1; }
+.dialog-foot { display: flex; gap: 14px; align-items: center; padding: 8px 14px; border-top: 1px solid var(--border); color: var(--text-3); font-size: 12px; }
+.dialog-foot span { display: inline-flex; align-items: center; gap: 5px; }
+.dialog-foot .kbd { margin: 0; }
+
+.form { padding: 16px; display: grid; gap: 12px; }
+.form h2 { font: 600 16px/1.3 var(--font-display); margin: 0; }
+.field { display: grid; gap: 4px; font-size: 12.5px; color: var(--text-2); }
+.field input { height: 32px; padding: 0 10px; border-radius: var(--radius); border: 1px solid var(--border-strong); background: var(--bg); font-size: 14px; outline: 0; }
+.field input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.form-row { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+.form-row .left { margin-right: auto; display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: 12.5px; }
+.btn { height: 30px; padding: 0 12px; border-radius: var(--radius); border: 1px solid var(--border-strong); }
+.btn:hover { background: var(--bg-hover); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* Hover card on a mention: copy instead of refresh. */
+.card { position: absolute; z-index: 25; width: 340px; border-radius: 10px; background: var(--bg-elevated); box-shadow: var(--shadow-pop); overflow: hidden; animation: menuIn 160ms var(--ease-out); }
+.card .thumb { aspect-ratio: 16 / 9; background: linear-gradient(135deg, #2b2b2b, #5a3b3b); position: relative; }
+.card .play { position: absolute; inset: 0; margin: auto; width: 56px; height: 40px; border-radius: 10px; background: #e0453a; display: grid; place-items: center; }
+.card .meta { padding: 10px 12px 12px; display: grid; gap: 2px; }
+.card .meta b { font-weight: 600; }
+.card .meta span { color: var(--text-3); font-size: 12.5px; }
+.card .tools { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.card .tool { height: 26px; padding: 0 8px; border-radius: 6px; display: flex; align-items: center; gap: 5px; background: rgba(15, 15, 15, 0.62); color: #fff; font-size: 12px; backdrop-filter: blur(6px); }
+.card .tool.done { background: var(--success); }
+
+/* Error page inside a web tab (drawn by the app, not the site). */
+.web-error { position: absolute; inset: 0; background: var(--bg); color: var(--text); display: grid; place-items: center; }
+.web-error > div { max-width: 440px; text-align: center; padding: 24px; }
+.web-error svg { margin: 0 auto 10px; color: var(--text-3); }
+.web-error h2 { font: 600 20px/1.3 var(--font-display); margin: 0 0 6px; }
+.web-error p { color: var(--text-2); margin: 0 0 18px; }
+.web-error code { font-size: 12.5px; padding: 1px 5px; border-radius: 4px; background: var(--bg-hover); }
+.web-error .row { display: flex; gap: 8px; justify-content: center; }
+
+/* Snapshot shown in place of the native view while an app overlay is open. */
+.frozen .site { filter: none; }
+.frozen-tag { position: absolute; left: 12px; bottom: 12px; z-index: 2; font-size: 12px; color: #fff; background: rgba(15, 15, 15, 0.6); padding: 3px 8px; border-radius: 6px; }
+
+/* ---------- Design controls (not part of the app) ---------- */
+.design { position: fixed; right: 14px; bottom: 14px; z-index: 100; width: 340px; max-height: calc(100vh - 28px); overflow: auto; background: #111; color: #eee; border-radius: 12px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35); font-size: 12.5px; }
+.design header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #2a2a2a; font-weight: 600; }
+.design header button { margin-left: auto; padding: 3px 8px; border-radius: 6px; background: #2a2a2a; color: #eee; }
+.design header button + button { margin-left: 0; }
+.states { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 10px 12px; }
+.states button { text-align: left; padding: 6px 8px; border-radius: 6px; background: #1d1d1d; color: #ccc; }
+.states button[aria-pressed="true"] { background: #2383e2; color: #fff; }
+.notes { padding: 0 14px 12px; color: #bbb; line-height: 1.55; }
+.notes h3 { font-size: 13px; color: #fff; margin: 4px 0 6px; }
+.notes ul { margin: 0; padding-left: 16px; }
+.notes li { margin: 3px 0; }
+.notes b { color: #fff; font-weight: 600; }
+.design.min .states, .design.min .notes { display: none; }
+
+[data-show] { display: none !important; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-back" viewBox="0 0 16 16"><path d="M13 8H3.5M7.5 4L3.5 8l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-fwd" viewBox="0 0 16 16"><path d="M3 8h9.5M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-reload" viewBox="0 0 16 16"><path d="M12.8 7.2A4.8 4.8 0 1 0 11.6 11M13 3v4.2H8.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 8h12M8 2c1.8 1.7 2.7 3.7 2.7 6S9.8 12.3 8 14M8 2C6.2 3.7 5.3 5.7 5.3 8s.9 4.3 2.7 6" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-star" viewBox="0 0 16 16"><path d="M8 2.2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.4l-3.6 1.9.7-4L2.2 6.5l4-.6L8 2.2z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+  <symbol id="i-star-on" viewBox="0 0 16 16"><path d="M8 2.2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.4l-3.6 1.9.7-4L2.2 6.5l4-.6L8 2.2z" fill="currentColor" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-tick" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 16 16"><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-down" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="12.5" cy="8" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 16 16"><path d="M6.3 3.8A6.6 6.6 0 0 1 8 3.5C12 3.5 14.5 8 14.5 8a12 12 0 0 1-1.9 2.4M10.1 10.9A3 3 0 0 1 8 12.5C4 12.5 1.5 8 1.5 8a12.4 12.4 0 0 1 2.6-3.1M2.5 2.5l11 11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-page" viewBox="0 0 16 16"><path d="M4 1.8h5.2L12.5 5v9.2H4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M9 2v3.3h3.3" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-tab" viewBox="0 0 16 16"><path d="M2 13V5.5A1.5 1.5 0 0 1 3.5 4h4A1.5 1.5 0 0 1 9 5.5V7h3.5A1.5 1.5 0 0 1 14 8.5V13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M1 13h14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-user" viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 13.5c.6-2.4 2.6-3.8 5-3.8s4.4 1.4 5 3.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M12.8 7.2A4.8 4.8 0 1 0 11.6 11M13 3v4.2H8.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 16 16"><path d="M3 5.5h9.5M10 3l2.5 2.5L10 8M13 10.5H3.5M6 8l-2.5 2.5L6 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 16 16"><path d="M10.5 2.8l2.7 2.7L6 12.7 3 13l.3-3 7.2-7.2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.2l6.2 11H1.8L8 2.2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 6.5v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.4" r="0.85" fill="currentColor"/></symbol>
+  <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.5 7.5L8 3l5.5 4.5M4 6.5v6.5h3v-3.5h2V13h3V6.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 16 16"><path d="M5.5 3.5v9l7-4.5z" fill="currentColor"/></symbol>
+</svg>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="ws"><span class="ws-avatar">L</span> Life</div>
+    <button class="sb-item"><svg width="16" height="16"><use href="#i-search"/></svg>Search<span class="kbd">Ctrl+K</span></button>
+    <div class="sb-label">Pages</div>
+    <button class="sb-item">📚 Reading list</button>
+    <button class="sb-item">💻 IT</button>
+    <button class="sb-item">🎵 Music</button>
+  </aside>
+
+  <section class="main">
+    <!-- Tab strip: one page tab, and web tabs with the site's icon and the private mark. -->
+    <div class="tabstrip">
+      <div class="tablist">
+        <div class="wtab" data-tab="page"><span class="wtab-icon">📚</span><span class="wtab-title">Reading list</span><button class="wtab-close" aria-label="Close tab"><svg width="12" height="12"><use href="#i-x"/></svg></button></div>
+        <div class="wtab web" data-tab="start"><span class="wtab-icon"><svg width="15" height="15"><use href="#i-home"/></svg></span><span class="wtab-title">Start page</span><button class="wtab-close" aria-label="Close tab"><svg width="12" height="12"><use href="#i-x"/></svg></button></div>
+        <div class="wtab web" data-tab="site"><span class="wtab-icon"><span class="fav f-blue">D</span><span class="spinner"></span></span><span class="wtab-title">How browser caches decide what to keep</span><button class="wtab-close" aria-label="Close tab"><svg width="12" height="12"><use href="#i-x"/></svg></button></div>
+      </div>
+      <button class="icon-btn tab-new" aria-label="New tab (Ctrl+T)" title="New tab (Ctrl+T)"><svg width="15" height="15"><use href="#i-plus"/></svg></button>
+    </div>
+
+    <!-- ===== Page tab (states: new-tab dialog, mention menu, hover card) ===== -->
+    <div class="view-bar" data-in="page">
+      <button class="icon-btn"><svg width="16" height="16"><use href="#i-back"/></svg></button>
+      <button class="icon-btn" disabled><svg width="16" height="16"><use href="#i-fwd"/></svg></button>
+      <span class="crumb">Life</span><span style="color:var(--text-3)">/</span><span class="crumb">📚 Reading list</span>
+    </div>
+    <div class="scroller" data-in="page">
+      <div class="page">
+        <h1>📚 Reading list</h1>
+        <p>Things to read this week.</p>
+        <p>Talk to watch:
+          <span class="mention" id="m-video"><span class="fav f-red"><svg width="8" height="8"><use href="#i-play"/></svg></span><span class="src">Tech Talks</span><span class="ttl">Caching on the web, explained</span></span>
+        </p>
+        <p>And the article:
+          <span class="mention" id="m-article"><span class="fav f-blue">D</span><span class="src">Dev Notes</span><span class="ttl">How browser caches decide what to keep</span></span>
+        </p>
+        <p style="color:var(--text-3)">Click: opens in a web tab. Ctrl+click: opens in the computer's browser. Right-click: every option.</p>
+      </div>
+    </div>
+
+    <!-- ===== Web tab bar ===== -->
+    <div class="web-bar" data-in="web">
+      <button class="icon-btn" aria-label="Back (Alt+←)" title="Back (Alt+←)" data-dis="start"><svg width="16" height="16"><use href="#i-back"/></svg></button>
+      <button class="icon-btn" aria-label="Forward (Alt+→)" title="Forward (Alt+→)" disabled><svg width="16" height="16"><use href="#i-fwd"/></svg></button>
+      <button class="icon-btn" aria-label="Reload (Ctrl+R)" title="Reload (Ctrl+R)"><svg width="16" height="16"><use href="#i-reload"/></svg></button>
+      <button class="icon-btn" aria-label="Start page" title="Start page"><svg width="16" height="16"><use href="#i-home"/></svg></button>
+
+      <div class="address" data-in="site-addr">
+        <svg width="13" height="13" style="color:var(--text-3)"><use href="#i-lock"/></svg>
+        <span class="host">devnotes.example</span><span class="path">/articles/how-browser-caches-decide</span>
+        <span style="flex:1"></span>
+        <button class="icon-btn on" aria-label="Saved to the start page" title="Saved to the start page" data-in="saved"><svg width="14" height="14"><use href="#i-star-on"/></svg></button>
+        <button class="icon-btn" aria-label="Save to the start page" title="Save to the start page" data-in="unsaved"><svg width="14" height="14"><use href="#i-star"/></svg></button>
+        <button class="icon-btn" aria-label="Copy link" title="Copy link"><svg width="14" height="14"><use href="#i-copy"/></svg></button>
+      </div>
+      <div class="address" data-in="start-addr">
+        <svg width="13" height="13" style="color:var(--text-3)"><use href="#i-search"/></svg>
+        <span class="path" style="color:var(--text-3)">Type an address or search</span>
+      </div>
+
+      <span class="private-pill" title="Nothing from web tabs is kept after MyNote closes"><svg width="13" height="13"><use href="#i-eye-off"/></svg>Private</span>
+      <div class="open-in">
+        <button title="Open in the computer's browser"><svg width="14" height="14"><use href="#i-ext"/></svg>Open in Chrome</button>
+        <button aria-label="Open in a Chrome profile" title="Open in a Chrome profile" id="open-in-chev"><svg width="12" height="12"><use href="#i-chev-down"/></svg></button>
+      </div>
+      <button class="icon-btn" aria-label="More" title="More"><svg width="16" height="16"><use href="#i-dots"/></svg></button>
+    </div>
+
+    <!-- ===== Web tab content ===== -->
+    <div class="web-view site" data-in="site-view">
+      <div class="progress" data-in="loading"></div>
+      <span class="frozen-tag" data-in="frozen">Snapshot while a dialog is open</span>
+      <div class="site-head"><b>Dev Notes</b><span>Articles</span><span>Guides</span><span>About</span></div>
+      <div class="site-body">
+        <div class="kicker">Web performance</div>
+        <h1>How browser caches decide what to keep</h1>
+        <div class="by">By the Dev Notes team · 8 min read</div>
+        <div class="hero"></div>
+        <p>Every response a browser receives comes with instructions, written or implied, about how long it may be reused. Reading those instructions well is the difference between a site that feels instant and one that waits on the network for every click.</p>
+        <p>This article walks through the headers that matter, the order in which a browser checks them, and the common mistakes that make a cache keep too little or far too much.</p>
+      </div>
+    </div>
+
+    <div class="web-view" data-in="start-view">
+      <div class="start">
+        <div class="start-inner">
+          <h1><svg width="22" height="22" style="color:var(--text-3)"><use href="#i-globe"/></svg>Start page</h1>
+          <label class="big-address">
+            <svg width="18" height="18"><use href="#i-search"/></svg>
+            <input placeholder="Type an address, or words to search">
+            <span class="kbd">Ctrl+L</span>
+          </label>
+          <div class="sites-head">Saved sites <button>Edit</button></div>
+          <div class="sites">
+            <button class="site"><span class="fav lg f-red">Y</span><span class="name">YouTube</span><span class="icon-btn more"><svg width="14" height="14"><use href="#i-dots"/></svg></span></button>
+            <button class="site"><span class="fav lg f-ink">G</span><span class="name">GitHub</span><span class="icon-btn more"><svg width="14" height="14"><use href="#i-dots"/></svg></span></button>
+            <button class="site"><span class="fav lg f-blue">D</span><span class="name">Dev Notes</span><span class="icon-btn more"><svg width="14" height="14"><use href="#i-dots"/></svg></span></button>
+            <button class="site"><span class="fav lg f-green">M</span><span class="name">Docs (MDN)</span><span class="icon-btn more"><svg width="14" height="14"><use href="#i-dots"/></svg></span></button>
+            <button class="site"><span class="fav lg f-amber">N</span><span class="name">News</span><span class="icon-btn more"><svg width="14" height="14"><use href="#i-dots"/></svg></span></button>
+            <button class="site"><span class="fav lg f-teal">W</span><span class="name">Weather</span><span class="icon-btn more"><svg width="14" height="14"><use href="#i-dots"/></svg></span></button>
+            <button class="site"><span class="fav lg f-purple">T</span><span class="name">Translate</span><span class="icon-btn more"><svg width="14" height="14"><use href="#i-dots"/></svg></span></button>
+            <button class="site add"><span class="fav lg"><svg width="18" height="18"><use href="#i-plus"/></svg></span><span class="name">Add site</span></button>
+          </div>
+          <div class="start-note">
+            <svg width="16" height="16"><use href="#i-eye-off"/></svg>
+            <div>Web tabs are private. Cookies, sign-ins and history are forgotten when MyNote closes, and web tabs are not reopened next time. Saved sites stay.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="web-view" data-in="error-view">
+      <div class="web-error">
+        <div>
+          <svg width="40" height="40"><use href="#i-warn"/></svg>
+          <h2>This page could not be opened</h2>
+          <p>devnotes.example took too long to answer. Check the connection, or open it in your browser.</p>
+          <div class="row"><button class="btn">Try again</button><button class="btn">Open in Chrome</button></div>
+          <p style="margin-top:22px;font-size:12.5px;color:var(--text-3)">Web tabs open <code>http</code> and <code>https</code> pages only. Other links (<code>file:</code>, app links) are refused here.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== Overlays ===== -->
+
+    <!-- New tab (Ctrl+T or +): Pages | Web -->
+    <div class="scrim" data-in="newtab">
+      <div class="dialog">
+        <div class="modes">
+          <button aria-pressed="false"><svg width="14" height="14"><use href="#i-page"/></svg>Pages</button>
+          <button aria-pressed="true"><svg width="14" height="14"><use href="#i-globe"/></svg>Web</button>
+        </div>
+        <div class="search-field">
+          <svg width="18" height="18"><use href="#i-globe"/></svg>
+          <input value="dev" placeholder="Type an address, a saved site, or words to search">
+        </div>
+        <div class="results">
+          <button class="res hl"><svg width="18" height="18" style="color:var(--text-2)"><use href="#i-home"/></svg><span class="r-main"><div class="r-title">Start page</div><div class="r-sub">Saved sites and an address box</div></span><svg class="enter" width="14" height="14"><use href="#i-chev"/></svg></button>
+          <div class="res-group">Saved sites</div>
+          <button class="res"><span class="fav f-blue">D</span><span class="r-main"><div class="r-title">Dev Notes</div><div class="r-sub">devnotes.example</div></span></button>
+          <div class="res-group">Go</div>
+          <button class="res"><svg width="18" height="18" style="color:var(--text-2)"><use href="#i-globe"/></svg><span class="r-main"><div class="r-title">Open dev</div><div class="r-sub">https://dev</div></span></button>
+          <button class="res"><svg width="18" height="18" style="color:var(--text-2)"><use href="#i-search"/></svg><span class="r-main"><div class="r-title">Search the web for “dev”</div><div class="r-sub">Google</div></span></button>
+        </div>
+        <div class="dialog-foot">
+          <span><span class="kbd">↑↓</span> move</span>
+          <span><span class="kbd">Enter</span> open</span>
+          <span><span class="kbd">Ctrl+T</span> Pages / Web</span>
+          <span style="margin-left:auto"><svg width="12" height="12"><use href="#i-eye-off"/></svg>Private, forgotten when MyNote closes</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Save to the start page (star) -->
+    <div class="scrim" data-in="save">
+      <div class="dialog" style="width:min(420px, calc(100% - 32px))">
+        <div class="form">
+          <h2>Save to the start page</h2>
+          <label class="field">Name<input value="Dev Notes"></label>
+          <label class="field">Address<input value="https://devnotes.example/"></label>
+          <div class="form-row">
+            <span class="left"><span class="fav f-blue">D</span>Icon from the site</span>
+            <button class="btn">Cancel</button><button class="btn primary">Save</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Open in Chrome ▾ : profiles -->
+    <div class="menu" data-in="profiles" style="right:52px; top:122px">
+      <div class="menu-label">Open in Chrome as</div>
+      <button class="menu-item hl"><span class="avatar" style="background:#d48a1c">W</span>Work<span class="sub">Profile 1</span></button>
+      <button class="menu-item"><span class="avatar" style="background:#e0453a">P</span>Personal<span class="sub">Default</span></button>
+      <button class="menu-item"><span class="avatar" style="background:#7b5cc9">M</span>Music<span class="sub">Profile 3</span></button>
+      <button class="menu-item"><span class="avatar" style="background:#2f9e6a">S</span>Study<span class="sub">Profile 4</span></button>
+      <div class="menu-sep"></div>
+      <button class="menu-item"><svg width="15" height="15"><use href="#i-eye-off"/></svg>Incognito window</button>
+      <button class="menu-item"><svg width="15" height="15"><use href="#i-ext"/></svg>Default browser</button>
+    </div>
+
+    <!-- Right-click on a mention -->
+    <div class="menu" data-in="mention-menu" style="left:390px; top:270px">
+      <button class="menu-item hl"><svg width="15" height="15"><use href="#i-tab"/></svg>Open in web tab<span class="kbd">Click</span></button>
+      <button class="menu-item"><svg width="15" height="15"><use href="#i-ext"/></svg>Open in Chrome<span class="kbd">Ctrl+click</span></button>
+      <button class="menu-item" id="open-as"><svg width="15" height="15"><use href="#i-user"/></svg>Open link as<svg class="chev" width="12" height="12"><use href="#i-chev"/></svg></button>
+      <button class="menu-item"><svg width="15" height="15"><use href="#i-copy"/></svg>Copy link</button>
+      <div class="menu-sep"></div>
+      <button class="menu-item"><svg width="15" height="15"><use href="#i-refresh"/></svg>Refresh preview</button>
+      <button class="menu-item"><svg width="15" height="15"><use href="#i-swap"/></svg>Show as<svg class="chev" width="12" height="12"><use href="#i-chev"/></svg></button>
+      <button class="menu-item"><svg width="15" height="15"><use href="#i-edit"/></svg>Edit link</button>
+      <button class="menu-item danger"><svg width="15" height="15"><use href="#i-trash"/></svg>Remove link</button>
+    </div>
+    <div class="menu" data-in="mention-menu" style="left:626px; top:331px">
+      <div class="menu-label">Chrome profiles</div>
+      <button class="menu-item hl"><span class="avatar" style="background:#d48a1c">W</span>Work</button>
+      <button class="menu-item"><span class="avatar" style="background:#e0453a">P</span>Personal</button>
+      <button class="menu-item"><span class="avatar" style="background:#7b5cc9">M</span>Music</button>
+      <button class="menu-item"><span class="avatar" style="background:#2f9e6a">S</span>Study</button>
+      <div class="menu-sep"></div>
+      <button class="menu-item"><svg width="15" height="15"><use href="#i-eye-off"/></svg>Incognito window</button>
+    </div>
+
+    <!-- Hover card: copy link replaces refresh -->
+    <div class="card" data-in="card" style="left:330px; top:236px">
+      <div class="thumb">
+        <div class="play"><svg width="18" height="18" style="color:#fff"><use href="#i-play"/></svg></div>
+        <div class="tools">
+          <button class="tool" data-in="copy-idle"><svg width="13" height="13"><use href="#i-copy"/></svg>Copy link</button>
+          <button class="tool done" data-in="copy-done"><svg width="13" height="13"><use href="#i-tick"/></svg>Copied</button>
+        </div>
+      </div>
+      <div class="meta"><b>Caching on the web, explained</b><span>Tech Talks · youtube.com</span></div>
+    </div>
+  </section>
+</div>
+
+<!-- ===== Design controls ===== -->
+<div class="design" id="design">
+  <header>P12 design <button id="theme">Dark</button><button id="min">–</button></header>
+  <div class="states" id="states"></div>
+  <div class="notes" id="notes"></div>
+</div>
+
+<script>
+// Each state: which tab is active, which parts show (data-in names), and the notes.
+const STATES = {
+  newtab: {
+    label: '1 · New tab: Web',
+    tab: 'page',
+    show: ['page', 'newtab'],
+    notes: `<h3>Ctrl+T or + opens “New tab”</h3><ul>
+      <li>Today's dialog gains a <b>Pages | Web</b> switch; it opens on the mode used last. Ctrl+T again while it is open switches.</li>
+      <li><b>Web</b>: the first row is <b>Start page</b> (Enter on an empty box opens it). Typing filters saved sites, offers the address, and a web search.</li>
+      <li>In <b>Pages</b>, typing something that looks like an address also offers “Open in a web tab”.</li>
+      <li>The footer says web tabs are private.</li></ul>`,
+  },
+  start: {
+    label: '2 · Start page',
+    tab: 'start',
+    show: ['web', 'start-addr', 'start-view'],
+    notes: `<h3>The web tab's default page</h3><ul>
+      <li>An address box with the focus (Ctrl+L from anywhere in a web tab), and a grid of <b>saved sites</b> with their icons.</li>
+      <li>Click opens in this tab, Ctrl+click in a new web tab. ⋯ on a tile: Edit, Remove, Open in Chrome. Drag to reorder. “Add site” and the ★ in the address bar both save.</li>
+      <li>Saved sites live in the workspace, so backups and archives keep them. Icons are stored as assets.</li>
+      <li>No history page: the session's back and forward are all there is.</li></ul>`,
+  },
+  site: {
+    label: '3 · Web page',
+    tab: 'site',
+    show: ['web', 'site-addr', 'site-view', 'saved'],
+    notes: `<h3>A page in a web tab</h3><ul>
+      <li>Bar: back, forward, reload, start page; the address (host in full, path faded; click to edit); ★ saved; copy link; <b>Private</b>; <b>Open in Chrome</b> with ▾ for profiles; ⋯ (Clear private data, Open in default browser).</li>
+      <li>The page is a separate in-memory session: no disk, no access to MyNote. Permissions are refused, downloads cancelled, new windows become web tabs.</li>
+      <li>The tab shows the site's icon and title, with a purple dot for private.</li>
+      <li><b>When MyNote closes, web tabs close for good.</b> They are not restored and nothing is kept.</li></ul>`,
+  },
+  loading: {
+    label: '4 · Loading',
+    tab: 'site',
+    show: ['web', 'site-addr', 'site-view', 'unsaved', 'loading'],
+    loading: true,
+    notes: `<h3>Loading</h3><ul>
+      <li>A spinner replaces the tab's icon, and a thin bar runs under the web bar. Reload becomes Stop (Escape) while loading.</li>
+      <li>☆ empty: the page is not saved yet.</li></ul>`,
+  },
+  profiles: {
+    label: '5 · Open in a profile',
+    tab: 'site',
+    show: ['web', 'site-addr', 'site-view', 'saved', 'profiles'],
+    notes: `<h3>Open in Chrome ▾</h3><ul>
+      <li>Chrome's own profiles, read from its <code>Local State</code> on this computer when the menu opens: name, and the Google photo or a coloured letter. Nothing about them is stored.</li>
+      <li>Runs <code>chrome.exe --profile-directory=…</code>; if Chrome is open, the link opens in that profile's window.</li>
+      <li>Incognito window: <code>--incognito</code>. Without Chrome, the item reads “Open in browser” and the ▾ is gone.</li>
+      <li>The menu is drawn by MyNote over the page, so the page shows as a snapshot while it is open (see state 8).</li></ul>`,
+  },
+  menu: {
+    label: '6 · Right-click a mention',
+    tab: 'page',
+    show: ['page', 'mention-menu'],
+    hl: 'm-article',
+    notes: `<h3>Link menu (mentions, bookmarks, plain links)</h3><ul>
+      <li><b>Click</b> opens a web tab; <b>Ctrl+click</b> opens Chrome (or the default browser); middle click opens a web tab in the background.</li>
+      <li><b>Open link as ▸</b> lists the Chrome profiles, as Chrome's own menu does.</li>
+      <li><b>Copy link</b>; <b>Refresh preview</b> moved here from the card; <b>Show as ▸</b> Mention / URL / Bookmark / Embed; Edit link; Remove link (keeps the text).</li>
+      <li>Keyboard: the menu key or Shift+F10 on a selected mention.</li></ul>`,
+  },
+  card: {
+    label: '7 · Hover card: copy',
+    tab: 'page',
+    show: ['page', 'card', 'copy-idle'],
+    hl: 'm-video',
+    copy: true,
+    notes: `<h3>Hover card</h3><ul>
+      <li>↻ is replaced by <b>Copy link</b>. After a click it shows <b>✓ Copied</b> for a moment, and the card stays open.</li>
+      <li>Click the card itself: opens in a web tab (Ctrl+click: Chrome).</li>
+      <li>Bookmark blocks get the same Copy link in their hover tools.</li>
+      <li>Click the button in this design to see “Copied”.</li></ul>`,
+  },
+  frozen: {
+    label: '8 · Dialog over a page',
+    tab: 'site',
+    show: ['web', 'site-addr', 'site-view', 'unsaved', 'save', 'frozen'],
+    notes: `<h3>App dialogs and menus over a web page</h3><ul>
+      <li>The web page is a native view on top of MyNote's own drawing, so nothing MyNote draws can cover it.</li>
+      <li>While a dialog, menu, the command palette or the floating sidebar is open over a web tab, the view is hidden and a snapshot of it is shown in its place; it comes back when they close.</li>
+      <li>Here: ★ opens “Save to the start page”, with the name and icon from the page.</li></ul>`,
+  },
+  error: {
+    label: '9 · Could not open',
+    tab: 'site',
+    show: ['web', 'site-addr', 'error-view', 'unsaved'],
+    notes: `<h3>Errors, drawn by MyNote</h3><ul>
+      <li>No connection, a timeout, a bad certificate (no “continue anyway”), or a refused address: a plain page with Try again and Open in Chrome.</li>
+      <li>Only <code>http</code> and <code>https</code>. <code>file:</code>, <code>mynote-asset:</code> and app links are refused, in the address bar and from links inside pages.</li></ul>`,
+  },
+};
+
+const statesEl = document.getElementById('states');
+const notesEl = document.getElementById('notes');
+const IN_NAMES = ['page', 'web', 'site-addr', 'start-addr', 'site-view', 'start-view', 'error-view', 'newtab', 'save', 'profiles', 'mention-menu', 'card', 'saved', 'unsaved', 'loading', 'frozen', 'copy-idle', 'copy-done'];
+
+function show(key) {
+  const s = STATES[key];
+  for (const el of document.querySelectorAll('[data-in]')) {
+    if (s.show.includes(el.dataset.in)) el.removeAttribute('data-show');
+    else el.setAttribute('data-show', '');
+  }
+  for (const tab of document.querySelectorAll('.wtab')) {
+    tab.classList.toggle('active', tab.dataset.tab === s.tab);
+    tab.classList.toggle('loading', tab.dataset.tab === 'site' && !!s.loading);
+  }
+  for (const m of document.querySelectorAll('.mention')) m.classList.toggle('hl', m.id === s.hl);
+  document.getElementById('open-in-chev').classList.toggle('on', key === 'profiles');
+  for (const b of statesEl.children) b.setAttribute('aria-pressed', String(b.dataset.key === key));
+  notesEl.innerHTML = s.notes;
+  place();
+  location.hash = key;
+}
+
+// Anchor the menus and the card to what opens them (the layout depends on the window's width).
+function place() {
+  const main = document.querySelector('.main').getBoundingClientRect();
+  const at = (id) => {
+    const r = document.getElementById(id).getBoundingClientRect();
+    return { x: r.left - main.left, y: r.bottom - main.top, right: main.right - r.right };
+  };
+  const card = document.querySelector('.card');
+  const video = at('m-video');
+  card.style.left = video.x + 'px';
+  card.style.top = video.y + 6 + 'px';
+  const [menu, sub] = document.querySelectorAll('[data-in="mention-menu"]');
+  const article = at('m-article');
+  menu.style.left = article.x + 40 + 'px';
+  menu.style.top = article.y + 4 + 'px';
+  const openAs = document.getElementById('open-as').getBoundingClientRect();
+  sub.style.left = openAs.right - main.left + 6 + 'px';
+  sub.style.top = openAs.top - main.top - 5 + 'px';
+  const chev = at('open-in-chev');
+  const profiles = document.querySelector('[data-in="profiles"]');
+  profiles.style.right = chev.right + 'px';
+  profiles.style.top = chev.y + 4 + 'px';
+}
+addEventListener('resize', place);
+
+for (const [key, s] of Object.entries(STATES)) {
+  const b = document.createElement('button');
+  b.textContent = s.label;
+  b.dataset.key = key;
+  b.addEventListener('click', () => show(key));
+  statesEl.append(b);
+}
+
+// Copy link in the card: show "Copied" for a moment.
+document.querySelector('[data-in="copy-idle"]').addEventListener('click', () => {
+  const idle = document.querySelector('[data-in="copy-idle"]');
+  const done = document.querySelector('[data-in="copy-done"]');
+  idle.setAttribute('data-show', '');
+  done.removeAttribute('data-show');
+  setTimeout(() => { done.setAttribute('data-show', ''); idle.removeAttribute('data-show'); }, 1400);
+});
+
+document.getElementById('theme').addEventListener('click', (e) => {
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  e.target.textContent = dark ? 'Light' : 'Dark';
+});
+document.getElementById('min').addEventListener('click', () => document.getElementById('design').classList.toggle('min'));
+
+show(STATES[location.hash.slice(1)] ? location.hash.slice(1) : 'newtab');
+</script>
+</body>
+</html>

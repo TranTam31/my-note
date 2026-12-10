@@ -5,7 +5,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 ## How to use this file
 
 - **Quality bar.** MyNote is meant to be published as open source, so every task is held to release quality (§1 goal 8): tests that pass, migrations that keep data, security boundaries kept, license-compatible dependencies. No throwaway code on the main branch.
-- Phases run in order: P1 → P11. P11 (Notion parity) comes before everything after it: MyNote must hold the user's Notion workspace as well as Notion does before new features start. P12–P14 come after the first release; P13 and P14 start with research, and their tasks are written once the research is done.
+- Phases run in order: P1 → P11. P11 (Notion parity) comes before everything after it: MyNote must hold the user's Notion workspace as well as Notion does before new features start. P12–P15 come after the first release; P14 and P15 start with research, and their tasks are written once the research is done.
 - A phase starts when the previous one is done, unless a task says otherwise.
 - Each task is a checkbox. Tick it only when its code is merged and its tests pass.
 - A phase is **done** when every task is ticked, every check under **Done when** passes, and its **Evidence** is filled in.
@@ -28,9 +28,10 @@ The order of work, what "done" means for each phase, and progress. The design it
 | P9 | Password lock | Optional encryption on disk, password screen, change password, recovery key, automatic lock | In progress: P9.1–P9.4 done locally; CI not yet run |
 | P10 | Release validation | All acceptance scenarios, manual Windows checks, budgets, installer | In progress: P10.3 and P10.5 done; automated parts of P10.1, P10.2 and P10.4 done; the manual checklist, the 2,000-block first paint, a clipboard-blocked E2E rerun and P10.6 (low disk space) open |
 | P11 | Notion parity | Every block the user's Notion workspace uses shows and edits in MyNote, column layouts included, and blocks selected with the mouse as in Notion | In progress: P11.1–P11.11 done, P11.13 for the types it can convert |
-| P12 | Journal | Days with real dates, topics, timeline and topic views, Notion journal conversion | Not started |
-| P13 | AI access (research first) | Read tools, read-only MCP server, then in-app chat | Not started |
-| P14 | User-defined blocks (research first) | Declarative block definitions and sandboxed widgets | Not started |
+| P12 | Links and web tabs | A menu on every link (copy, open in a Chrome profile), and private web tabs with a start page of saved sites | In progress: P12.1 done |
+| P13 | Journal | Days with real dates, topics, timeline and topic views, Notion journal conversion | Not started |
+| P14 | AI access (research first) | Read tools, read-only MCP server, then in-app chat | Not started |
+| P15 | User-defined blocks (research first) | Declarative block definitions and sandboxed widgets | Not started |
 
 The UI redesign (matching `design/ui-prototype.html`) has its own staged plan in [docs/UI-REDESIGN.md](docs/UI-REDESIGN.md). Status: all ten stages (0–9) done locally; CI not yet run.
 
@@ -44,8 +45,8 @@ The UI redesign (matching `design/ui-prototype.html`) has its own staged plan in
 | Per-block `created_time` from Notion: settled in P8, not available from the export or the connector's page reads; pages and records keep theirs (§6.8, §15.5) | Done |
 | Web version: whether and how (§15.6) | After the first release |
 | License for MyNote itself (§15.10) | Before the repository is made public |
-| AI model for in-app chat; whether semantic search is needed (§15.7, §15.8) | P13 |
-| Trust model for user-defined blocks (§15.9) | P14 |
+| AI model for in-app chat; whether semantic search is needed (§15.7, §15.8) | P14 |
+| Trust model for user-defined blocks (§15.9) | P15 |
 
 ---
 
@@ -745,17 +746,57 @@ BlockNote 0.57 already ships a code block, a divider and a quote; MyNote's schem
 - **P11.11 link mentions** (2026-12-10): **Why imported links are URLs**: the user's export has 1,762 links to the web; 1,448 (538 YouTube) show their address as their text and 311 have words of their own. Notion's HTML export writes a link mention exactly like a pasted address (`<a href="X">X</a>`, no class or attribute; checked over the whole export), so the import cannot know which were mentions. **Turn links into mentions** takes a link whose text is its own address (as written, decoded, or without a final slash) for one: on the open page from the page menu (previews fetched, then one editor transaction, so one Ctrl+Z gives them all back), and on the whole workspace from the Import menu (counted outside the trash first, a backup offered, previews fetched 4 at a time and written in batches of 25, one transaction each, open pages patched; Cancel keeps what is done; failed addresses stay URLs, are listed, and are all a second run finds). Not built as planned: a per-host pace (4 at a time overall is gentle enough for 1,448 links) and the faint spinner beside a loading link (the menu shows "Loading preview…", and a key closes it while the fetch goes on and applies). **Look**: the site's icon, the author or site in grey, the title underlined, the pointing hand; YouTube's mark is drawn by the app instead of fetched, so every video mention, old ones included, shows it. Icons: the first non-SVG icon the page names, else `/favicon.ico`, stored as an asset (ICO is now an image type); the main process keeps icon bytes by origin while it runs, so a site's icon is fetched once (bytes, not IDs: an asset ID belongs to one workspace). `webMention` gains `description` and `iconAssetId`. **Card**: half a second on a mention opens a card from stored data only (the embed's look for a video, the bookmark's for a page), with ↻; a key, scroll, press elsewhere or leaving closes it; not while a mouse button is down (box selection, block drag). **Paste menu**: Mention, Embed video (YouTube), Bookmark, URL, Mention highlighted; ↑/↓, Enter, Escape, other keys type. A Notion paste builds web mentions from `lm` records (address, title, author, site, description) with no fetch; one with a non-web address keeps its title as text. **Handle**: `grab` over ⋮⋮, `grabbing` everywhere while dragging (`data-block-dragging` on the root). Found while testing: a click on a mention opened the link with `shell.openExternal` even in hidden test windows, so a test helper that clicked the middle of a line opened the real browser on the computer running the tests (that happened during this work). Hidden test windows now record web links (`__mynote.openedLinks`) instead; the menu opens a frame after the paste, so tests wait for it before Enter. Tests: bare links, replacing, mentions with icon and description through the codec and Markdown, ICO, Notion `lm` (unit); icons named by the page, SVG skipped, `/favicon.ico`, once per site with the cache, none for bookmarks (integration, `fetcher.test.ts`); counting outside the trash, converting with real code and words-of-their-own links left, search text, a second run (integration, `link-mentions.test.ts`); and E2E (`link-mentions.spec.ts`): menu order, highlight and keys, the mention's icon, channel and title, the pointer, the card for a video and a page, ↻, a click on the card and on the mention opening the link (recorded), Escape and typing keeping a URL, ↓ Enter a bookmark, a failed preview, offline after a restart; a Notion link mention with no fetch; the page command with one undo and redo; the workspace dialog's count, conversion, report and second run; `grab` and `grabbing`.
 ---
 
-## P12 — Journal
+## P12 — Links and web tabs
+
+Goal: a link in a note opens the way the user means it, fast: a quick look inside MyNote in a private web tab (a plain click), the computer's browser (Ctrl+click), or one of the user's Chrome profiles, where their accounts are signed in (from a menu, as Chrome's own "Open link as"). Design: `design/web-tabs.html` (separate from the UI prototype; pick a state in its panel).
+
+A web tab is deliberately small for now: a place that sends the request and shows the page, like an incognito tab, with no sign-ins kept, no downloads, no extensions and no history page. It may grow later (P12 leaves room for that; nothing here should make a fuller browser harder), but only what is listed below is built now.
+
+P12.1 needs nothing from P11 and may start before P11 is finished.
+
+### Tasks
+
+- [x] **P12.1 Link menu, copy link, open in a Chrome profile.** For web mentions, bookmarks and plain links in text.
+  - **Hover card.** The ↻ in the mention's card is replaced by **Copy link**; after a click it shows "Copied" for a moment and the card stays open. Bookmark blocks get the same Copy link among their hover tools.
+  - **Right-click menu.** Open in web tab (once P12.2 lands; until then the first item is Open in browser), Open in Chrome (or the default browser), **Open link as ▸** Chrome's profiles and an incognito window, Copy link; then Refresh preview (moved here from the card), Show as ▸ Mention / URL / Bookmark / Embed (where it applies), Edit link, Remove link (keeps the text). The menu key and Shift+F10 open it on a selected mention.
+  - **Chrome profiles.** The main process reads Chrome's `Local State` (`%LOCALAPPDATA%\Google\Chrome\User Data`) each time the menu opens: each profile's folder, name and picture (the Google photo in the profile folder, else a coloured letter). The renderer gets names, pictures and opaque tokens, never paths or emails; nothing about the profiles is stored. Opening runs `chrome.exe --profile-directory=<folder> <url>` (the executable from the registry's App Paths) with an http(s) address checked by zod; a running Chrome opens it in that profile's window. Edge and Brave use the same layout and are added if they are installed. When Chrome cannot be found or `Local State` cannot be read, "Open link as" is not shown and nothing else changes.
+  - **Tests.** Reading `Local State` samples (written by hand, no real profile data), missing or malformed files, the command line built for a profile and for incognito (unit); in hidden test windows the main process records the profile and address instead of starting Chrome (as `openedLinks` does), so E2E checks the menu, the submenu, Copy link (by pasting), "Copied" in the card, Refresh preview and Show as, and that nothing was launched.
+- [ ] **P12.2 Web tabs.** A new kind of tab in the existing tab strip.
+  - **Opening.** A plain click on a mention, a bookmark or a link in text opens it in a new web tab in front; Ctrl+click opens the computer's browser; a middle click opens a web tab behind. Ctrl+T and the + button open today's "Open in new tab" dialog with a **Pages | Web** switch (it opens on the mode used last; Ctrl+T again switches); in Web, the first row is the start page (P12.3), typing filters saved sites and offers the typed address or a web search; in Pages, text that looks like an address also offers "Open in a web tab".
+  - **The bar.** Back, forward, reload (Stop while loading), start page; the address (host in full, path faded; Ctrl+L or a click to edit; Enter goes, words search the web); ★ save to the start page; copy link; a **Private** mark; **Open in Chrome** with ▾ for profiles (P12.1); ⋯ with Clear private data and Open in default browser. The tab shows the site's icon and title, a spinner while loading, and a small private dot.
+  - **Private and closed with the app.** All web tabs share one in-memory session (no `persist:` partition), so cookies, storage and the cache live only while MyNote runs. **When MyNote closes, web tabs close for good**: `ui-state.json` keeps page tabs only, so nothing starts again with the app and nothing about browsing is saved. No history beyond each tab's back and forward.
+  - **Locked down.** The page runs in a `WebContentsView` with `sandbox`, `contextIsolation`, no preload and no Node; it cannot reach MyNote's session, protocol or bridge. Every permission request is refused (camera, microphone, location, notifications, ...), downloads are cancelled, `window.open` and target-blank links open a web tab, and only `http`/`https` load (`file:`, `mynote-asset:`, `javascript:` and app links are refused, typed or followed). Certificate errors show MyNote's error page with no way past. The user agent is Chrome's, without "Electron".
+  - **Drawing over it.** The view is native and covers anything the renderer draws, so while a dialog, menu, the command palette or the floating sidebar opens over a web tab, the view is hidden and a snapshot of it (`capturePage`) shown instead, until they close. The view follows the tab area's size and hides when another tab is shown.
+  - **Memory.** At most a few web tabs stay loaded (number decided while building, around 4); older background ones are unloaded and load again when shown.
+  - **Errors.** No connection, a timeout, a refused address or a bad certificate show a page drawn by MyNote with Try again and Open in Chrome.
+  - **Design rule.** ARCHITECTURE.md changes with this task: the app itself still makes no remote requests except previews; web tabs are a separate, isolated session that loads only what the user opens. `url-policy.ts` keeps guarding the app's own session.
+  - **Tests.** Address parsing (address or search, refused schemes) and the tab model without restore (unit); E2E against the local fake web server only (`MYNOTE_E2E_FAKE_WEB`): a click on a mention opens a web tab with the page's title and icon, Ctrl+click records an external open, back/forward/reload, typing an address and words, refused schemes and a certificate error page, a permission request refused, a download cancelled, `window.open` becoming a tab, the snapshot under a dialog, and after a restart no web tab and no cookie from the last run. Never the real web, and never the user's own browser.
+- [ ] **P12.3 Start page and saved sites.** The page a new web tab opens on: an address box with the focus and a grid of saved sites with their icons (click opens here, Ctrl+click in a new web tab, ⋯ to edit, remove or open in Chrome, drag to reorder, Add site), and a line saying web tabs are private. ★ in the bar saves the current page with its title and icon. Saved sites live in the workspace (a small table, kept by archives and backups; icons as assets), not in the private session. Tests: the store operations and an archive round trip (integration); adding from ★ and from Add site, editing, removing, reordering, opening, and the sites still there after a restart (E2E).
+
+### Done when
+
+- A click on a link in a note shows the page in a web tab within MyNote, Ctrl+click opens the computer's browser, and every link has a menu with Copy link and Open link as for each Chrome profile.
+- Closing and reopening MyNote leaves no web tab open and no cookie, storage or history from the web tabs; saved sites remain.
+- The web session cannot reach MyNote's data, bridge or protocols, refuses permissions and downloads, and loads only http and https (each covered by a test).
+- `pnpm check` and all three test layers pass.
+
+### Evidence
+
+- **P12.1 link menu** (2026-12-10): right-click on a web mention, a bookmark, an embed or a web link in text opens the link menu: Open in browser, Open link as ▸ each profile of Chrome, Edge and Brave (whichever are installed) and their private window, Copy link; a mention adds Refresh preview (moved from its card), Show as ▸ URL / Bookmark / Embed video (below the line, or in its place when the mention was alone) and Remove link (keeps the title), one undo step each, with the focus back in the page. The mention's card has Copy link in place of ↻ ("Copied" for 1.4 s, the card stays open); bookmarks and embeds have it beside ↻. Profiles come from `Local State` each time the menu opens (`src/main/browser-profiles.ts`, plain Node): the name as Chrome's menus show it (given name, then the profile's own; never the email), the highlight colour or a palette colour, the Google photo when it is a small PNG; folder names that could be paths are skipped. The renderer gets one-time tokens; a new listing voids the old ones. The browser starts with `--profile-directory=<folder>` (or `--incognito` / `--inprivate`) and the address as its own argument, no shell; the executable comes from Program Files, `%LOCALAPPDATA%` or the registry's App Paths. The shared menu (`ui/menu/Menu.tsx`) gained submenus (hover, → or Enter; ← back), round avatars, hints and headings. Found while building: React's enter events never reached a menu portaled out of an editor's inline node view (the mention), so submenus open on mouse moves; a portaled menu or card also passed its clicks to the mention through React (a click on the card opened the link twice), so both stop them. Not built: Edit link for a mention (Show as URL, then BlockNote's link toolbar, does it) and the menu key / Shift+F10 on a selected mention. Test builds never read the computer's browsers: hidden windows read `MYNOTE_E2E_BROWSERS` or nothing, and record what would open. Tests: names, colours, `Local State` parsing (hidden, guest and path-like entries, broken files), the command line, pictures, tokens voided by a new listing, non-web addresses refused (unit, `browser-profiles.test.ts`); and E2E (`link-actions.spec.ts`): the menu's items, profiles by mouse and keyboard, the incognito window, Open in browser and Escape, no Open link as without browsers, Copy link from the menu and the card checked by pasting, "Copied", Show as URL and Bookmark with one undo each (Embed video needs a YouTube address, which E2E tests no longer use, so it has no E2E test), Remove link, the bookmark's and a text link's menus; Refresh preview from the menu in `link-mentions.spec.ts`. Afterwards (2026-12-10, from the user's use): links turned into mentions could no longer be found by pasting their address into Ctrl+K, since only the title is the block's text. `search_text` now adds each web mention's address after the text (`blockSearchText`; version 3 rewrites older rows once at open), and search checks candidates against the text followed by those hidden terms, while snippets still show the text alone. Tests: the hidden terms from paragraphs and table cells (unit), finding by a whole or partial address and the refresh at open (integration), Ctrl+K with a pasted address (E2E). `pnpm check` passes; unit 352, integration 174, E2E 104 (without the five tests that use YouTube addresses: A10 and four in `link-mentions.spec.ts`, not run by request).
+
+---
+
+## P13 — Journal
 
 Goal: daily writing with real dates and topics, readable by date and by topic, without rebuilding the month/week structure by hand (§14.3).
 
 ### Tasks
 
-- [ ] **P12.1 Reusable pieces.** A typed date field on a block, a "label column + children" layout, a topic list scoped to an ancestor, a date-grouped view, a create-from-template action. Built for the Journal, but kept generic (§14.3, §14.5).
-- [ ] **P12.2 Journal, week page and `journalDay`.** Registry entries (model and editor halves), containment, Today (button and Ctrl+J).
-- [ ] **P12.3 Topics.** Topic list on the Journal; `#` picker and handle menu listing only that Journal's topics; worker validation; rename and recolor.
-- [ ] **P12.4 Views.** Timeline and by-topic views; single-day editor rooted at a `journalDay`; month calendar and year heatmap if time allows.
-- [ ] **P12.5 Conversion.** Command that turns Notion-style week tables into `journalDay` blocks and entries, with a review list for uncertain dates.
+- [ ] **P13.1 Reusable pieces.** A typed date field on a block, a "label column + children" layout, a topic list scoped to an ancestor, a date-grouped view, a create-from-template action. Built for the Journal, but kept generic (§14.3, §14.5).
+- [ ] **P13.2 Journal, week page and `journalDay`.** Registry entries (model and editor halves), containment, Today (button and Ctrl+J).
+- [ ] **P13.3 Topics.** Topic list on the Journal; `#` picker and handle menu listing only that Journal's topics; worker validation; rename and recolor.
+- [ ] **P13.4 Views.** Timeline and by-topic views; single-day editor rooted at a `journalDay`; month calendar and year heatmap if time allows.
+- [ ] **P13.5 Conversion.** Command that turns Notion-style week tables into `journalDay` blocks and entries, with a review list for uncertain dates.
 
 ### Done when
 
@@ -767,24 +808,24 @@ _(not started)_
 
 ---
 
-## P13 — AI access (research first)
+## P14 — AI access (research first)
 
-Goal: an AI agent answers questions about the notes in few steps, through tools shared by an MCP server and an in-app chat (§14.4). Tasks below are an outline; they are rewritten after R13.
+Goal: an AI agent answers questions about the notes in few steps, through tools shared by an MCP server and an in-app chat (§14.4). Tasks below are an outline; they are rewritten after R14.
 
 ### Research
 
-- [ ] **R13** On a copy of real data: tool shapes and token budgets, Vietnamese keyword recall with FTS, whether semantic search is needed, MCP specification and client support, cloud versus local model for the in-app chat. Record the findings and decisions in ARCHITECTURE.md §14.4 and §15.
+- [ ] **R14** On a copy of real data: tool shapes and token budgets, Vietnamese keyword recall with FTS, whether semantic search is needed, MCP specification and client support, cloud versus local model for the in-app chat. Record the findings and decisions in ARCHITECTURE.md §14.4 and §15.
 
 ### Tasks (outline)
 
-- [ ] **P13.1 Read API.** `search`, `timeline`, `day`/`week`, `read` (Markdown with block anchors), `outline` in `packages/store`; `aiExcluded` respected everywhere.
-- [ ] **P13.2 `mynote-mcp`.** Read-only MCP server over stdio using the read API.
-- [ ] **P13.3 In-app chat.** Chat panel with page context, citations that open blocks, consent before sending content to a cloud model.
-- [ ] **P13.4 Semantic search** (only if R13 shows it is needed). Rebuildable `block_embeddings`, local model, hybrid ranking.
+- [ ] **P14.1 Read API.** `search`, `timeline`, `day`/`week`, `read` (Markdown with block anchors), `outline` in `packages/store`; `aiExcluded` respected everywhere.
+- [ ] **P14.2 `mynote-mcp`.** Read-only MCP server over stdio using the read API.
+- [ ] **P14.3 In-app chat.** Chat panel with page context, citations that open blocks, consent before sending content to a cloud model.
+- [ ] **P14.4 Semantic search** (only if R14 shows it is needed). Rebuildable `block_embeddings`, local model, hybrid ranking.
 
 ### Done when
 
-- To be defined after R13.
+- To be defined after R14.
 
 ### Evidence
 
@@ -792,24 +833,24 @@ _(not started)_
 
 ---
 
-## P14 — User-defined blocks (research first)
+## P15 — User-defined blocks (research first)
 
-Goal: users, or an AI from their description, add block types while the app runs, without changing the source (§14.5). Tasks below are an outline; they are rewritten after R14.
+Goal: users, or an AI from their description, add block types while the app runs, without changing the source (§14.5). Tasks below are an outline; they are rewritten after R15.
 
 ### Research
 
-- [ ] **R14** Iframe sandboxing in Electron (sandbox attribute, CSP, dedicated protocol), the message API, the permission prompt, definition versioning, and how generated code is shown before it runs. Decide which levels of §14.5 to offer. Record the findings in ARCHITECTURE.md §14.5 and §15.
+- [ ] **R15** Iframe sandboxing in Electron (sandbox attribute, CSP, dedicated protocol), the message API, the permission prompt, definition versioning, and how generated code is shown before it runs. Decide which levels of §14.5 to offer. Record the findings in ARCHITECTURE.md §14.5 and §15.
 
 ### Tasks (outline)
 
-- [ ] **P14.1 Generic `custom` block and `blockDefinition`.** Storage and registry entries (§14.5).
-- [ ] **P14.2 Declarative definitions.** Built on the reusable pieces from P12.1.
-- [ ] **P14.3 Sandboxed widgets.** Iframe without network, narrow message API, user-approved permissions.
-- [ ] **P14.4 Create from a description.** AI drafts a definition, the app previews it, the user approves it.
+- [ ] **P15.1 Generic `custom` block and `blockDefinition`.** Storage and registry entries (§14.5).
+- [ ] **P15.2 Declarative definitions.** Built on the reusable pieces from P13.1.
+- [ ] **P15.3 Sandboxed widgets.** Iframe without network, narrow message API, user-approved permissions.
+- [ ] **P15.4 Create from a description.** AI drafts a definition, the app previews it, the user approves it.
 
 ### Done when
 
-- To be defined after R14.
+- To be defined after R15.
 
 ### Evidence
 
