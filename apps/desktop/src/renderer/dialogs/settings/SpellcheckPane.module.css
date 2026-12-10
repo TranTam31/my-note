@@ -1,0 +1,59 @@
+/* Settings › Spellcheck (PLAN.md P13.6): the languages and the personal dictionary. */
+.list {
+  margin: 0 0 10px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  list-style: none;
+}
+
+.list:empty {
+  display: none;
+}
+
+.item {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 34px;
+  padding: 2px 4px 2px 12px;
+}
+
+.item + .item {
+  border-top: 1px solid var(--border);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.unavailable {
+  color: var(--c-amber-tx);
+  font-size: 12.5px;
+}
+
+.add {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font: inherit;
+}
+
+.hint {
+  max-width: 520px;
+  margin: 10px 0 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+}

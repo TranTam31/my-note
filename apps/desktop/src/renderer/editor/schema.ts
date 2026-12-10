@@ -7,6 +7,7 @@ import {
   createHeadingBlockSpec,
   defaultBlockSpecs,
   defaultInlineContentSpecs,
+  defaultStyleSpecs,
 } from '@blocknote/core';
 import { calloutBlockSpec } from '../blocks/callout/CalloutBlock';
 import { columnBlockSpec, columnListBlockSpec } from '../blocks/columns/ColumnBlocks';
@@ -23,6 +24,11 @@ import { webMentionSpec } from '../blocks/media/WebMention';
 import { mentionSpec } from '../blocks/mention/Mention';
 import { pageBlockSpec } from '../blocks/page/PageBlock';
 import { supportedLanguages } from './code-highlighting';
+import {
+  blockWithoutSpellcheck,
+  inlineWithoutSpellcheck,
+  markWithoutSpellcheck,
+} from './no-spellcheck';
 
 /**
  * BlockNote's code block with one more prop, `wrap` (Notion's "Wrap code", on by default: long
@@ -53,10 +59,17 @@ export const schema = BlockNoteSchema.create({
     // Without BlockNote's `---` shortcut, which replaced the whole line: see divider-caret.ts.
     divider: { ...defaultBlockSpecs.divider, extensions: [] },
     // MyNote's languages; highlighting is the `codeHighlighter` extension (code-highlighting.ts).
-    codeBlock: withWrapProp(
-      createCodeBlockSpec({ supportedLanguages, defaultLanguage: 'text', indentLineWithTab: true }),
+    // Code and TeX are not prose: no spellcheck (PLAN.md P13.6).
+    codeBlock: blockWithoutSpellcheck(
+      withWrapProp(
+        createCodeBlockSpec({
+          supportedLanguages,
+          defaultLanguage: 'text',
+          indentLineWithTab: true,
+        }),
+      ),
     ),
-    equation: equationBlockSpec(),
+    equation: blockWithoutSpellcheck(equationBlockSpec()),
     table: defaultBlockSpecs.table,
     columnList: columnListBlockSpec(),
     column: columnBlockSpec(),
@@ -72,7 +85,11 @@ export const schema = BlockNoteSchema.create({
     ...defaultInlineContentSpecs,
     mention: mentionSpec,
     webMention: webMentionSpec,
-    inlineEquation: inlineEquationSpec,
+    inlineEquation: inlineWithoutSpellcheck(inlineEquationSpec),
+  },
+  styleSpecs: {
+    ...defaultStyleSpecs,
+    code: markWithoutSpellcheck(defaultStyleSpecs.code),
   },
 });
 

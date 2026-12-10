@@ -61,6 +61,9 @@ export const DEEP_LINK_CHANNEL = 'mynote:deep-link';
 export const LOCK_PROGRESS_CHANNEL = 'mynote:lock-progress';
 /** Main → renderer: what a web tab shows, a page asking for a new tab, or a key it passed on. */
 export const WEB_TAB_CHANNEL = 'mynote:web-tab';
+/** Main → renderer: a right-click the page left alone, with what Chromium knows of the spot
+ * (spelling, editing), for MyNote's own menu (PLAN.md P13.6). */
+export const TEXT_MENU_CHANNEL = 'mynote:text-menu';
 
 /** A failure the user can be told about in plain words (ARCHITECTURE.md §1 goal 8). */
 export interface BridgeError {
@@ -566,6 +569,19 @@ export interface Operations {
   /** The toggles of Ctrl+F and Ctrl+K for this device (PLAN.md P13.5b). */
   'findOptions.get': { payload: Record<string, never>; result: FindOptions };
   'findOptions.set': { payload: { options: FindOptions }; result: null };
+  /** Spellcheck on this device (PLAN.md P13.6): the setting, the languages Windows can check and
+   * the personal dictionary. */
+  'spellcheck.get': { payload: Record<string, never>; result: SpellcheckState };
+  'spellcheck.set': {
+    payload: { enabled?: boolean; languages?: string[] };
+    result: SpellcheckState;
+  };
+  'spellcheck.addWord': { payload: { word: string }; result: null };
+  'spellcheck.removeWord': { payload: { word: string }; result: null };
+  /** Replaces the misspelt word at the caret (the one the right-click menu was opened on). */
+  'spellcheck.replace': { payload: { word: string }; result: null };
+  /** An editing command on the focused text, as the browser's own menu runs it. */
+  'edit.run': { payload: { command: EditCommand }; result: null };
   /** Copy link to block (§9.1): the main process writes the `mynote://` link to the clipboard. */
   'clipboard.copyBlockLink': { payload: { blockId: string }; result: { link: string } };
   /** Plain text to the clipboard (a code block's Copy): written by the main process, which works
@@ -674,6 +690,12 @@ export const OPERATION_NAMES = [
   'pageZoom.set',
   'findOptions.get',
   'findOptions.set',
+  'spellcheck.get',
+  'spellcheck.set',
+  'spellcheck.addWord',
+  'spellcheck.removeWord',
+  'spellcheck.replace',
+  'edit.run',
   'clipboard.copyBlockLink',
   'clipboard.writeText',
   'deepLinks.ready',
@@ -696,6 +718,12 @@ export const MAIN_OPERATIONS = [
   'pageZoom.set',
   'findOptions.get',
   'findOptions.set',
+  'spellcheck.get',
+  'spellcheck.set',
+  'spellcheck.addWord',
+  'spellcheck.removeWord',
+  'spellcheck.replace',
+  'edit.run',
   'clipboard.copyBlockLink',
   'clipboard.writeText',
   'deepLinks.ready',
@@ -793,6 +821,45 @@ export const NO_FIND_OPTIONS: FindOptions = {
   wholeWord: false,
   matchAccents: false,
 };
+
+/** Spellcheck on this device (PLAN.md P13.6), kept in `settings.json`. */
+export interface SpellcheckSettings {
+  enabled: boolean;
+  /** Language codes from Electron's list, in the order chosen. */
+  languages: string[];
+}
+
+/** Whether Windows can check a language: `loading` until Chromium says. */
+export type SpellcheckLanguageStatus = 'ready' | 'unavailable' | 'loading';
+
+export interface SpellcheckState extends SpellcheckSettings {
+  /** Every language code Electron knows. Windows checks those it has installed; the others would
+   * need a download, which MyNote never makes. */
+  available: string[];
+  status: Record<string, SpellcheckLanguageStatus>;
+  /** The personal dictionary, sorted. */
+  words: string[];
+}
+
+/** At most this many spellcheck languages at once. */
+export const MAX_SPELLCHECK_LANGUAGES = 8;
+
+export const EDIT_COMMANDS = ['cut', 'copy', 'paste', 'pasteAndMatchStyle', 'selectAll'] as const;
+export type EditCommand = (typeof EDIT_COMMANDS)[number];
+
+/** A right-click the page did not handle itself (PLAN.md P13.6), from Chromium's context menu
+ * parameters. Coordinates are the window's CSS pixels. */
+export interface TextMenuEvent {
+  x: number;
+  y: number;
+  editable: boolean;
+  /** The misspelt word under the pointer, or empty. */
+  misspelledWord: string;
+  suggestions: string[];
+  /** Some text is selected. */
+  selection: boolean;
+  can: Record<EditCommand, boolean>;
+}
 
 export type WebTabEvent =
   | { kind: 'status'; status: WebTabStatus }
@@ -931,6 +998,8 @@ export interface MyNoteBridge {
   onLockProgress(handler: (progress: LockProgress) => void): void;
   /** Registers the handler for web tab events (PLAN.md P12.2). */
   onWebTab(handler: (event: WebTabEvent) => void): void;
+  /** Registers the handler for right-clicks the page left to MyNote's text menu (PLAN.md P13.6). */
+  onTextMenu(handler: (event: TextMenuEvent) => void): void;
 }
 
 /** Messages between the main process and the data worker (structured clone). */

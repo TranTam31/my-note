@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './shell/App';
+import { TextMenu } from './shell/text-menu/TextMenu';
 import './styles/tokens.css';
 import './styles/base.css';
 
@@ -10,5 +11,6 @@ if (!root) throw new Error('Missing #root element');
 createRoot(root).render(
   <StrictMode>
     <App />
+    <TextMenu />
   </StrictMode>,
 );

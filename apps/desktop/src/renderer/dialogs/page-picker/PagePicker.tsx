@@ -70,6 +70,7 @@ function PickerDialog({ request }: { request: PickRequest }) {
           aria-label={request.title}
           value={query}
           data-testid="page-picker-input"
+          spellCheck={false}
           onChange={(event) => {
             setQuery(event.target.value);
             setSelected(0);

@@ -26,6 +26,7 @@ import type { DeepLinkRouter } from './deep-links';
 import { chooseAsset, openPlayer, openWebLink, saveAssetCopy, showAssetInFolder } from './media';
 import { fetchPreview, PreviewError, type PreviewDeps } from './previews';
 import type { RecoveryStore } from './recovery';
+import type { Spellcheck } from './spellcheck';
 import { applyTheme } from './theme';
 import type { UiStateStore } from './ui-state';
 import type { NativeMenus } from './native-menu';
@@ -65,6 +66,8 @@ export interface BridgeOptions {
   webTabs: WebTabs;
   /** Native menus, drawn above web tabs. */
   menus: NativeMenus;
+  /** Spellcheck (PLAN.md P13.6). */
+  spellcheck: Spellcheck;
 }
 
 const isMainOperation = (op: OperationName): op is MainOperationName =>
@@ -135,6 +138,30 @@ async function handleMain(
         const { theme } = payload as Payload<'theme.set'>;
         options.uiState.saveTheme(theme);
         applyTheme(theme);
+        return { ok: true, value: null };
+      }
+      case 'spellcheck.get':
+        return { ok: true, value: await options.spellcheck.state() };
+      case 'spellcheck.set':
+        options.spellcheck.set(payload as Payload<'spellcheck.set'>);
+        return { ok: true, value: await options.spellcheck.state() };
+      case 'spellcheck.addWord':
+        options.spellcheck.addWord((payload as Payload<'spellcheck.addWord'>).word);
+        return { ok: true, value: null };
+      case 'spellcheck.removeWord':
+        options.spellcheck.removeWord((payload as Payload<'spellcheck.removeWord'>).word);
+        return { ok: true, value: null };
+      case 'spellcheck.replace':
+        options
+          .window()
+          ?.webContents.replaceMisspelling((payload as Payload<'spellcheck.replace'>).word);
+        return { ok: true, value: null };
+      case 'edit.run': {
+        const contents = options.window()?.webContents;
+        if (contents) {
+          const command = (payload as Payload<'edit.run'>).command;
+          contents[command]();
+        }
         return { ok: true, value: null };
       }
       case 'findOptions.get':

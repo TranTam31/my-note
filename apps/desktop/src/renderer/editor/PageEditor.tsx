@@ -76,6 +76,7 @@ import { codeBlockInputExtension } from './code-block-input';
 import { codeHighlighter } from './code-highlighting';
 import { dividerCaretExtension } from './divider-caret';
 import { islandEventsExtension } from './island-events';
+import { spellcheckClickExtension } from './spellcheck-click';
 import { mentionLinksOnPage } from '../dialogs/link-mentions/LinkMentions';
 import {
   equationInputExtension,
@@ -263,6 +264,7 @@ export function PageEditor({
       initialContent,
       extensions: [
         islandEventsExtension,
+        spellcheckClickExtension,
         pageContainmentExtension,
         dividerCaretExtension,
         codeBlockInputExtension,

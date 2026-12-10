@@ -2,7 +2,9 @@ import { applyChangesRequestSchema, MAX_ASSET_BYTES, parseWebUrl } from '@mynote
 import { z } from 'zod';
 import {
   CSV_COLUMN_TYPES,
+  EDIT_COMMANDS,
   LOCK_IDLE_CHOICES,
+  MAX_SPELLCHECK_LANGUAGES,
   THEME_CHOICES,
   WEB_TAB_COMMANDS,
   type BridgeResult,
@@ -15,6 +17,13 @@ const empty = z.object({}).strict();
 export const findOptions = z
   .object({ matchCase: z.boolean(), wholeWord: z.boolean(), matchAccents: z.boolean() })
   .strict();
+/** A spellcheck language code as Electron lists them (`en-US`, `vi`, `en-GB-oxendict`). */
+export const spellcheckLanguage = z
+  .string()
+  .max(32)
+  .regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/);
+/** One word for the personal dictionary or a replacement: no spaces or line breaks. */
+export const spellcheckWord = z.string().min(1).max(100).regex(/^\S+$/u);
 const id = z.uuid();
 const position = z
   .object({ before: id.optional(), after: id.optional() })
@@ -362,6 +371,26 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'pageZoom.set': z.object({ zoom: z.number().finite().refine(isZoomStep) }).strict(),
   'findOptions.get': empty,
   'findOptions.set': z.object({ options: findOptions }).strict(),
+  'spellcheck.get': empty,
+  'spellcheck.set': z
+    .object({
+      enabled: z.boolean().optional(),
+      languages: z.array(spellcheckLanguage).min(1).max(MAX_SPELLCHECK_LANGUAGES).optional(),
+    })
+    .strict(),
+  'spellcheck.addWord': z.object({ word: spellcheckWord }).strict(),
+  'spellcheck.removeWord': z.object({ word: spellcheckWord }).strict(),
+  // A suggestion may be two words ("hệ ló"): spaces allowed, line breaks not.
+  'spellcheck.replace': z
+    .object({
+      word: z
+        .string()
+        .min(1)
+        .max(200)
+        .regex(/^[^\r\n]+$/u),
+    })
+    .strict(),
+  'edit.run': z.object({ command: z.enum(EDIT_COMMANDS) }).strict(),
   'clipboard.copyBlockLink': z.object({ blockId: id }).strict(),
   'clipboard.writeText': z.object({ text: z.string().max(1_000_000) }).strict(),
   'deepLinks.ready': empty,

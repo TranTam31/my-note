@@ -241,6 +241,7 @@ function SearchPanel({ request }: { request: SearchRequest }) {
           aria-label={title}
           value={query}
           data-testid="search-input"
+          spellCheck={false}
           onChange={(event) => {
             setQuery(event.target.value);
             setSelected(0);

@@ -53,7 +53,8 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
       nodeIntegration: false,
       sandbox: true,
       webviewTag: false,
-      spellcheck: false,
+      // Spellcheck follows the setting through the session (PLAN.md P13.6, main/spellcheck.ts).
+      spellcheck: true,
       backgroundThrottling: !hidden,
     },
   });

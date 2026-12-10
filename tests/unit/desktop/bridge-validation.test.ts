@@ -76,4 +76,35 @@ describe('bridge request validation', () => {
       });
     }
   });
+
+  it('checks spellcheck settings, words and editing commands (PLAN.md P13.6)', () => {
+    expect(validateRequest('spellcheck.get', {})).toMatchObject({ ok: true });
+    expect(validateRequest('spellcheck.set', { enabled: false })).toMatchObject({ ok: true });
+    expect(
+      validateRequest('spellcheck.set', { languages: ['en-US', 'vi', 'en-GB-oxendict'] }),
+    ).toMatchObject({ ok: true });
+    for (const bad of [
+      { languages: [] },
+      { languages: ['../../x'] },
+      { languages: ['EN'] },
+      { languages: Array.from({ length: 9 }, () => 'en') },
+      { enabled: 'yes' },
+      { extra: true },
+    ]) {
+      expect(validateRequest('spellcheck.set', bad)).toMatchObject({ ok: false });
+    }
+    expect(validateRequest('spellcheck.addWord', { word: 'MyNote' })).toMatchObject({ ok: true });
+    expect(validateRequest('spellcheck.removeWord', { word: 'thế' })).toMatchObject({ ok: true });
+    for (const word of ['', 'two words', 'line\nbreak', 'x'.repeat(101)]) {
+      expect(validateRequest('spellcheck.addWord', { word })).toMatchObject({ ok: false });
+    }
+    expect(validateRequest('spellcheck.replace', { word: 'hệ ló' })).toMatchObject({ ok: true });
+    expect(validateRequest('spellcheck.replace', { word: 'a\nb' })).toMatchObject({ ok: false });
+    for (const command of ['cut', 'copy', 'paste', 'pasteAndMatchStyle', 'selectAll']) {
+      expect(validateRequest('edit.run', { command })).toMatchObject({ ok: true });
+    }
+    for (const command of ['undo', 'replaceMisspelling', 'delete']) {
+      expect(validateRequest('edit.run', { command })).toMatchObject({ ok: false });
+    }
+  });
 });

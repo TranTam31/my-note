@@ -8,10 +8,12 @@ import {
   FLUSHED_CHANNEL,
   LOCK_PROGRESS_CHANNEL,
   OPERATION_NAMES,
+  TEXT_MENU_CHANNEL,
   WEB_TAB_CHANNEL,
   type DeepLinkEvent,
   type LockProgress,
   type MyNoteBridge,
+  type TextMenuEvent,
   type WebTabEvent,
 } from '../shared/bridge';
 
@@ -45,6 +47,11 @@ ipcRenderer.on(WEB_TAB_CHANNEL, (_event, payload: WebTabEvent) => {
   webTabHandler?.(payload);
 });
 
+let textMenuHandler: ((event: TextMenuEvent) => void) | null = null;
+ipcRenderer.on(TEXT_MENU_CHANNEL, (_event, payload: TextMenuEvent) => {
+  textMenuHandler?.(payload);
+});
+
 const bridge: MyNoteBridge = {
   call: (op, payload) => {
     if (typeof op !== 'string' || !allowed.has(op)) {
@@ -66,6 +73,9 @@ const bridge: MyNoteBridge = {
   },
   onWebTab: (handler) => {
     webTabHandler = handler;
+  },
+  onTextMenu: (handler) => {
+    textMenuHandler = handler;
   },
 };
 

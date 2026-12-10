@@ -82,11 +82,14 @@ export function linkMenuItems(
 export function LinkActionsMenu({
   at,
   url,
+  before = [],
   extra,
   onClose,
 }: {
   at: { x: number; y: number };
   url: string;
+  /** Items above the link's own (spelling suggestions, PLAN.md P13.6). */
+  before?: readonly MenuItem[];
   extra?: readonly MenuItem[];
   onClose(): void;
 }) {
@@ -115,13 +118,20 @@ export function LinkActionsMenu({
     >
       <MenuPopup
         at={at}
-        items={linkMenuItems(url, browsers, extra)}
+        items={withBefore(before, linkMenuItems(url, browsers, extra))}
         onClose={onClose}
         testId="link-actions"
       />
     </div>,
     document.body,
   );
+}
+
+/** `before`, then `items` below a separator. */
+function withBefore(before: readonly MenuItem[], items: MenuItem[]): MenuItem[] {
+  if (before.length === 0) return items;
+  const [first, ...rest] = items;
+  return first ? [...before, { ...first, separated: true }, ...rest] : [...before];
 }
 
 /** Copy link, then "Copied" for a moment. */

@@ -359,6 +359,7 @@ function PageHeader({
       <input
         className={styles.title}
         data-testid="page-title"
+        spellCheck
         placeholder="Untitled"
         value={title}
         maxLength={10_000}

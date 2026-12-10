@@ -1,7 +1,8 @@
 import { join } from 'node:path';
-import { app, dialog, Menu, type BrowserWindow } from 'electron';
+import { app, dialog, Menu, session, type BrowserWindow } from 'electron';
 import {
   DEEP_LINK_CHANNEL,
+  TEXT_MENU_CHANNEL,
   WEB_TAB_CHANNEL,
   type BridgeResult,
   type PingResult,
@@ -23,6 +24,7 @@ import {
 } from './paths';
 import { RecoveryStore } from './recovery';
 import { blockedRequests, installSecurity } from './security';
+import { Spellcheck, textMenuEvent } from './spellcheck';
 import { applyTheme } from './theme';
 import { UiStateStore } from './ui-state';
 import { createUrlPolicy } from './url-policy';
@@ -266,6 +268,15 @@ function start(): void {
     testIdleMs: testIdle && testIdle > 0 ? testIdle : undefined,
   });
   lock.watch();
+  // Before the window: its first page must not start a dictionary download (PLAN.md P13.6).
+  const spellcheck = new Spellcheck({
+    session: session.defaultSession,
+    userData: app.getPath('userData'),
+    stored: () => readSettings().spellcheck,
+    save: (value) => updateSettings({ spellcheck: value }),
+    preferred: app.getPreferredSystemLanguages(),
+  });
+  spellcheck.start();
   registerBridge({
     host,
     policy,
@@ -295,6 +306,7 @@ function start(): void {
       window: () => mainWindow,
       test: hiddenWindowsRequested() ? nativeMenuRecords : null,
     }),
+    spellcheck,
   });
   const window = createMainWindow({
     preload: join(here, '../preload/index.cjs'),
@@ -305,6 +317,12 @@ function start(): void {
   });
   mainWindow = window;
   window.webContents.on('before-input-event', () => lock?.noteInput());
+  // A right-click the page left alone opens MyNote's own text menu, with Chromium's spelling
+  // suggestions (PLAN.md P13.6). Menus the page draws itself cancel the event, so none arrives.
+  window.webContents.on('context-menu', (_event, params) => {
+    const menu = textMenuEvent(params);
+    if (menu && !window.isDestroyed()) window.webContents.send(TEXT_MENU_CHANNEL, menu);
+  });
   if (!app.isPackaged) {
     // Developer tools stay reachable in development without the default menu.
     window.webContents.on('before-input-event', (_event, input) => {
