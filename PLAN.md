@@ -5,7 +5,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 ## How to use this file
 
 - **Quality bar.** MyNote is meant to be published as open source, so every task is held to release quality (§1 goal 8): tests that pass, migrations that keep data, security boundaries kept, license-compatible dependencies. No throwaway code on the main branch.
-- Phases run in order: P1 → P11. P11 (Notion parity) comes before everything after it: MyNote must hold the user's Notion workspace as well as Notion does before new features start. P12–P15 come after the first release; P14 and P15 start with research, and their tasks are written once the research is done.
+- Phases run in order: P1 → P11. P11 (Notion parity) comes before everything after it: MyNote must hold the user's Notion workspace as well as Notion does before new features start. P12–P16 come after the first release; P15 and P16 start with research, and their tasks are written once the research is done.
 - A phase starts when the previous one is done, unless a task says otherwise.
 - Each task is a checkbox. Tick it only when its code is merged and its tests pass.
 - A phase is **done** when every task is ticked, every check under **Done when** passes, and its **Evidence** is filled in.
@@ -29,9 +29,10 @@ The order of work, what "done" means for each phase, and progress. The design it
 | P10 | Release validation | All acceptance scenarios, manual Windows checks, budgets, installer | In progress: P10.3 and P10.5 done; automated parts of P10.1, P10.2 and P10.4 done; the manual checklist, the 2,000-block first paint, a clipboard-blocked E2E rerun and P10.6 (low disk space) open |
 | P11 | Notion parity | Every block the user's Notion workspace uses shows and edits in MyNote, column layouts included, and blocks selected with the mouse as in Notion | In progress: P11.1–P11.11 done, P11.13 for the types it can convert |
 | P12 | Links and web tabs | A menu on every link (copy, open in a Chrome profile), and private web tabs with a start page of saved sites | In progress: P12.1–P12.3 done locally; CI not yet run |
-| P13 | Journal | Days with real dates, topics, timeline and topic views, Notion journal conversion | Not started |
-| P14 | AI access (research first) | Read tools, read-only MCP server, then in-app chat | Not started |
-| P15 | User-defined blocks (research first) | Declarative block definitions and sandboxed widgets | Not started |
+| P13 | Desktop app basics | Tabs in the title bar, instant tab switching, zoom and pinch zoom of the page area, find in page, spellcheck | Not started |
+| P14 | Journal | Days with real dates, topics, timeline and topic views, Notion journal conversion | Not started |
+| P15 | AI access (research first) | Read tools, read-only MCP server, then in-app chat | Not started |
+| P16 | User-defined blocks (research first) | Declarative block definitions and sandboxed widgets | Not started |
 
 The UI redesign (matching `design/ui-prototype.html`) has its own staged plan in [docs/UI-REDESIGN.md](docs/UI-REDESIGN.md). Status: all ten stages (0–9) done locally; CI not yet run.
 
@@ -45,8 +46,8 @@ The UI redesign (matching `design/ui-prototype.html`) has its own staged plan in
 | Per-block `created_time` from Notion: settled in P8, not available from the export or the connector's page reads; pages and records keep theirs (§6.8, §15.5) | Done |
 | Web version: whether and how (§15.6) | After the first release |
 | License for MyNote itself (§15.10) | Before the repository is made public |
-| AI model for in-app chat; whether semantic search is needed (§15.7, §15.8) | P14 |
-| Trust model for user-defined blocks (§15.9) | P15 |
+| AI model for in-app chat; whether semantic search is needed (§15.7, §15.8) | P15 |
+| Trust model for user-defined blocks (§15.9) | P16 |
 
 ---
 
@@ -788,17 +789,77 @@ P12.1 needs nothing from P11 and may start before P11 is finished.
 
 ---
 
-## P13 — Journal
+## P13 — Desktop app basics
+
+Goal: MyNote behaves like the desktop apps people use every day (Chrome, Claude, Notion): tabs in the window's title bar, tabs that switch back instantly, zoom (Ctrl +/−, Ctrl+scroll, pinch on a touchpad) with Chrome's indicator, find in page with Ctrl+F, and spellcheck. Planned 2026-12-10 from the user's comparison with Chrome.
+
+Zoom and find act on the **page area only** (decided 2026-12-10): the sidebar, the tab strip and the bars keep their size, as Chrome's toolbar does. Note pages and web tabs work alike, though they are built differently (a note page is part of MyNote's renderer; a web tab is its own `WebContentsView`).
+
+P13 needs nothing from P12 beyond what is built, and may start before P11 is finished.
+
+### Tasks
+
+- [ ] **P13.1 Tabs in the title bar.** Windows' own title bar ("MyNote") goes; the sidebar button and the tabs sit in the top row, as in Chrome.
+  - **Window.** `titleBarStyle: 'hidden'` with `titleBarOverlay`: Windows still draws minimize, maximize and close (with Windows 11's snap layouts on maximize), the rounded corners and the shadow. The overlay's colours follow the theme (`setTitleBarOverlay`). The tab row keeps clear of the buttons with `env(titlebar-area-*)`.
+  - **Dragging the window.** Empty space in the top row is a drag region (`-webkit-app-region: drag`): drag moves the window, a double-click maximizes, a right-click opens the system menu. Tabs, the + button and the sidebar button are `no-drag`, so they keep every mouse event: clicks, the middle button, right-click and dragging a tab to reorder it work as today. (A drag region only takes the mouse where it is set; Chrome does the same with its own hit-testing.) Not built: dragging a tab out into a new window (MyNote has one window).
+  - **Layout** (decided 2026-12-10). The sidebar runs the full height of the window, as in Notion and Claude; its top row lines up with the tab row and its empty space is a drag region too. The tab row spans the rest of the width, up to the window buttons.
+  - **Window state.** Size, position and maximized state are remembered per device (`settings.json`) and restored at start, kept on a screen that still exists.
+  - **Web tabs.** The `WebContentsView` follows the tab area as it does now; menus from the top row draw over it as P12.2 does.
+  - **Tests.** E2E: the top row's regions (`no-drag` on tabs and buttons, drag on the gap), tab reorder by drag still works, the window state restored after a restart (bounds read from the main process). Hidden test windows stay frameless.
+- [ ] **P13.2 Tabs that switch back instantly.** Today a tab switch unmounts the editor, loads the page from the worker again ("Loading…"), rebuilds the document and then sets the scroll position, which jumps once content that loads late (images, code colours, equations, database views) changes the height (§9.2 "Only the active tab is live").
+  - **Kept tabs.** The last few page tabs used (number decided while building, around 4) stay mounted but hidden (React's `<Activity mode="hidden">`, `inert`, `content-visibility: hidden`), so switching back shows them as they were, scroll and caret included. Very large pages are not kept (limit decided by measuring memory). A hidden editor is flushed when it is hidden.
+  - **One page, one editor.** §9.2 and §8.5 change: at most one *shown* editor per page. Opening a page that a hidden tab holds drops that tab's editor first. Patches from outside the editor (§8.5) reach hidden editors too, or drop them.
+  - **Tabs not kept.** The scroll position is saved as an anchor (the top block's ID and an offset), not pixels, and the page stays invisible until it is restored, so no jump shows. Images record their size so space is held before they load.
+  - **Tests.** E2E: switching away and back shows no "Loading…" and the same scroll position and caret; a page open in a hidden tab opened in another one; edits in a tab then hidden are saved; an anchor restored on a page whose images load late. A timing check: switching back to a kept tab under a set budget (measured, then written down).
+- [ ] **P13.3 Zoom with Ctrl +/−, Ctrl+scroll and Ctrl+0.**
+  - **Note pages.** CSS `zoom` on the page area (the main view and the side peek), so text reflows to the width as in Chrome. Chrome's steps: 25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500 %. One level for every note page, kept per device. Ctrl+scroll is caught in the page area (`wheel` with `ctrlKey`, not passive).
+  - **Web tabs.** `setZoomLevel` on the tab's own page, kept per site as Chrome does; Ctrl+scroll arrives as Electron's `zoom-changed`.
+  - **Indicator, like Chrome.** While zoom is not 100 %, a magnifier pill in the view bar (or the web tab's address) shows it; each change shows a bubble "110 %  [−] [+]  Reset" that hides after about 1.5 s; a click on the pill opens it. The page menu has the same controls.
+  - **Checks while building.** The caret, clicks, selection, block selection, block drag and BlockNote's menus land in the right place under `zoom` (Chromium has treated `zoom` as a standard since version 128); the web tab's view bounds stay right.
+  - **Tests.** Unit: the zoom steps. E2E: keys and Ctrl+scroll change the level, the sidebar and tab strip keep their size, the indicator and its bubble, Reset, the level after a restart, a web tab's level by site; clicking text and selecting under 150 %.
+- [ ] **P13.4 Pinch to zoom on a touchpad.** Pinch magnifies the view without reflowing the layout (visual zoom), as Chrome does, and only the page area.
+  - **Web tabs.** Chromium's own pinch zoom, turned on for the tab's page only (`setVisualZoomLevelLimits(1, 3)`; Electron turns it off by default).
+  - **Note pages.** Built by MyNote: a pinch arrives as `wheel` events with `ctrlKey` and small fractional `deltaY` (a mouse notch gives ±100 or 120), so the page area scales its content with `transform: scale()` around the pointer; two fingers pan; Ctrl+0 or pinching back to 100 % resets it. No indicator bubble, as in Chrome.
+  - **Spike first.** On a real precision touchpad: telling a pinch from Ctrl+scroll, and ProseMirror's caret, clicks and BlockNote's menus under a transform. If the spike fails, pinch on note pages falls back to the page zoom of P13.3, and the evidence says so.
+  - **Tests.** Unit: telling pinch from a mouse notch from the events' values. E2E: synthetic pinch `wheel` events scale the page area and not the sidebar; Ctrl+scroll still changes the page zoom; reset. A manual check on a real touchpad (release checklist).
+- [ ] **P13.5 Find in page (Ctrl+F).** A bar in the page area's top-right corner, like Chrome's: the box, "3/12", ↑, ↓ and ×.
+  - **Keys.** Enter and Shift+Enter, F3 and Shift+F3, Ctrl+G and Ctrl+Shift+G step through matches; the selected text fills the box when it opens; Escape closes it and selects the current match.
+  - **Note pages.** MyNote's own search over the editor's text, drawn with the CSS Custom Highlight API (`CSS.highlights`): every match yellow, the current one orange, scrolled into view. It never changes BlockNote's DOM (CLAUDE.md, Known traps). Matches follow the search rules for accents (`packages/model/src/search.ts`). A match inside a closed toggle opens it when it becomes current. Database views and the side peek: decided while building (at least the main page's text).
+  - **Web tabs.** Chromium's own find (`webContents.findInPage`, `found-in-page`, `stopFindInPage`) on the tab's page. The bar lives in MyNote's renderer, a different page, so its own box is never found.
+  - **Tests.** Unit: the matcher (accents, case, overlaps). E2E: counts, stepping and wrapping, the highlight, a match in a closed toggle, Escape selecting the match, typing in the page while the bar is open updating the count; in a web tab, counts and stepping against the local stand-in.
+- [ ] **P13.6 Spellcheck.** Misspelt words underlined while writing, with suggestions on right-click, turned on and set up in Settings.
+  - **Research first.** Which spellchecker Electron 45 uses on Windows: the Windows spell checking API (no downloads, the languages Windows has) or Hunspell dictionaries, which Chromium downloads from Google by default and so break the rule on remote requests unless MyNote ships them or points `setSpellCheckerDictionaryDownloadURL` at a local copy. Whether a Vietnamese dictionary exists, and its license (`pnpm check:licenses` rules: no GPL). Record the outcome in ARCHITECTURE.md.
+  - **Settings.** A Spellcheck section: on or off, and the languages (English and Vietnamese at least, from what is available); kept per device. A personal dictionary: words added from the menu, listed with Remove.
+  - **Right-click menu in text.** Suggestions first, then Add to dictionary, then Cut, Copy, Paste, Paste as plain text and Select all; the same menu without suggestions in inputs (search, address, dialogs). Links keep the P12.1 link menu, with suggestions on top when the word is misspelt.
+  - **Where it checks.** Paragraphs, headings, lists, quotes, callouts, toggles, table cells and titles. Not in code blocks, equations, URLs or the address bar (`spellcheck="false"` set through the block specs, never on BlockNote's DOM afterwards). Web tabs: off (decided while building whether to offer it).
+  - **Tests.** Unit: the menu's items for a word, a link and an input. E2E: turning it on in Settings reaches the session (read from the main process), Add to dictionary and Remove, the right-click menu in an input (Cut/Copy/Paste by pasting, see Known traps), no checking in a code block. Whether a word is underlined is a manual check (release checklist): hidden windows do not draw the underline reliably.
+- [ ] **P13.7 Smaller things.** Tab right-click menu: Close, Close other tabs, Close tabs to the right, Duplicate (exists), Reopen closed tab. Optional, if it looks right with the new title bar: the Windows 11 Mica background (`backgroundMaterial: 'mica'`) behind the sidebar and top row. Tests: the tab menu's items (E2E).
+
+### Done when
+
+- The top row holds the sidebar button and the tabs; the window can be moved, maximized and snapped from it; tabs still reorder by drag; the window comes back where it was.
+- Switching back to a recently used tab shows it at once, with no "Loading…" and no jump.
+- Ctrl +/−, Ctrl+scroll and pinch zoom only the page area, with Chrome's indicator for the first two; Ctrl+F finds and steps through matches on note pages and in web tabs.
+- Spellcheck can be turned on in Settings, makes no request MyNote's rules do not allow, and offers suggestions and a personal dictionary.
+- `pnpm check` and all three test layers pass.
+
+### Evidence
+
+_(not started)_
+
+---
+
+## P14 — Journal
 
 Goal: daily writing with real dates and topics, readable by date and by topic, without rebuilding the month/week structure by hand (§14.3).
 
 ### Tasks
 
-- [ ] **P13.1 Reusable pieces.** A typed date field on a block, a "label column + children" layout, a topic list scoped to an ancestor, a date-grouped view, a create-from-template action. Built for the Journal, but kept generic (§14.3, §14.5).
-- [ ] **P13.2 Journal, week page and `journalDay`.** Registry entries (model and editor halves), containment, Today (button and Ctrl+J).
-- [ ] **P13.3 Topics.** Topic list on the Journal; `#` picker and handle menu listing only that Journal's topics; worker validation; rename and recolor.
-- [ ] **P13.4 Views.** Timeline and by-topic views; single-day editor rooted at a `journalDay`; month calendar and year heatmap if time allows.
-- [ ] **P13.5 Conversion.** Command that turns Notion-style week tables into `journalDay` blocks and entries, with a review list for uncertain dates.
+- [ ] **P14.1 Reusable pieces.** A typed date field on a block, a "label column + children" layout, a topic list scoped to an ancestor, a date-grouped view, a create-from-template action. Built for the Journal, but kept generic (§14.3, §14.5).
+- [ ] **P14.2 Journal, week page and `journalDay`.** Registry entries (model and editor halves), containment, Today (button and Ctrl+J).
+- [ ] **P14.3 Topics.** Topic list on the Journal; `#` picker and handle menu listing only that Journal's topics; worker validation; rename and recolor.
+- [ ] **P14.4 Views.** Timeline and by-topic views; single-day editor rooted at a `journalDay`; month calendar and year heatmap if time allows.
+- [ ] **P14.5 Conversion.** Command that turns Notion-style week tables into `journalDay` blocks and entries, with a review list for uncertain dates.
 
 ### Done when
 
@@ -810,24 +871,24 @@ _(not started)_
 
 ---
 
-## P14 — AI access (research first)
+## P15 — AI access (research first)
 
-Goal: an AI agent answers questions about the notes in few steps, through tools shared by an MCP server and an in-app chat (§14.4). Tasks below are an outline; they are rewritten after R14.
+Goal: an AI agent answers questions about the notes in few steps, through tools shared by an MCP server and an in-app chat (§14.4). Tasks below are an outline; they are rewritten after R15.
 
 ### Research
 
-- [ ] **R14** On a copy of real data: tool shapes and token budgets, Vietnamese keyword recall with FTS, whether semantic search is needed, MCP specification and client support, cloud versus local model for the in-app chat. Record the findings and decisions in ARCHITECTURE.md §14.4 and §15.
+- [ ] **R15** On a copy of real data: tool shapes and token budgets, Vietnamese keyword recall with FTS, whether semantic search is needed, MCP specification and client support, cloud versus local model for the in-app chat. Record the findings and decisions in ARCHITECTURE.md §14.4 and §15.
 
 ### Tasks (outline)
 
-- [ ] **P14.1 Read API.** `search`, `timeline`, `day`/`week`, `read` (Markdown with block anchors), `outline` in `packages/store`; `aiExcluded` respected everywhere.
-- [ ] **P14.2 `mynote-mcp`.** Read-only MCP server over stdio using the read API.
-- [ ] **P14.3 In-app chat.** Chat panel with page context, citations that open blocks, consent before sending content to a cloud model.
-- [ ] **P14.4 Semantic search** (only if R14 shows it is needed). Rebuildable `block_embeddings`, local model, hybrid ranking.
+- [ ] **P15.1 Read API.** `search`, `timeline`, `day`/`week`, `read` (Markdown with block anchors), `outline` in `packages/store`; `aiExcluded` respected everywhere.
+- [ ] **P15.2 `mynote-mcp`.** Read-only MCP server over stdio using the read API.
+- [ ] **P15.3 In-app chat.** Chat panel with page context, citations that open blocks, consent before sending content to a cloud model.
+- [ ] **P15.4 Semantic search** (only if R15 shows it is needed). Rebuildable `block_embeddings`, local model, hybrid ranking.
 
 ### Done when
 
-- To be defined after R14.
+- To be defined after R15.
 
 ### Evidence
 
@@ -835,24 +896,24 @@ _(not started)_
 
 ---
 
-## P15 — User-defined blocks (research first)
+## P16 — User-defined blocks (research first)
 
-Goal: users, or an AI from their description, add block types while the app runs, without changing the source (§14.5). Tasks below are an outline; they are rewritten after R15.
+Goal: users, or an AI from their description, add block types while the app runs, without changing the source (§14.5). Tasks below are an outline; they are rewritten after R16.
 
 ### Research
 
-- [ ] **R15** Iframe sandboxing in Electron (sandbox attribute, CSP, dedicated protocol), the message API, the permission prompt, definition versioning, and how generated code is shown before it runs. Decide which levels of §14.5 to offer. Record the findings in ARCHITECTURE.md §14.5 and §15.
+- [ ] **R16** Iframe sandboxing in Electron (sandbox attribute, CSP, dedicated protocol), the message API, the permission prompt, definition versioning, and how generated code is shown before it runs. Decide which levels of §14.5 to offer. Record the findings in ARCHITECTURE.md §14.5 and §15.
 
 ### Tasks (outline)
 
-- [ ] **P15.1 Generic `custom` block and `blockDefinition`.** Storage and registry entries (§14.5).
-- [ ] **P15.2 Declarative definitions.** Built on the reusable pieces from P13.1.
-- [ ] **P15.3 Sandboxed widgets.** Iframe without network, narrow message API, user-approved permissions.
-- [ ] **P15.4 Create from a description.** AI drafts a definition, the app previews it, the user approves it.
+- [ ] **P16.1 Generic `custom` block and `blockDefinition`.** Storage and registry entries (§14.5).
+- [ ] **P16.2 Declarative definitions.** Built on the reusable pieces from P14.1.
+- [ ] **P16.3 Sandboxed widgets.** Iframe without network, narrow message API, user-approved permissions.
+- [ ] **P16.4 Create from a description.** AI drafts a definition, the app previews it, the user approves it.
 
 ### Done when
 
-- To be defined after R15.
+- To be defined after R16.
 
 ### Evidence
 

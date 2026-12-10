@@ -1029,7 +1029,7 @@ As measured (P10.2): the store rows by `pnpm bench`, the in-app rows by `pnpm be
 
 ## 13. Order of work
 
-The work is split into phases P1–P15 (bootstrap, block store core, pages and links, editing parity, databases, media, search, import/export/backup, password lock, release validation, Notion parity, then links and web tabs, the Journal, AI access and user-defined blocks). The phases, their tasks, completion criteria and progress are tracked in [PLAN.md](../PLAN.md), not here.
+The work is split into phases P1–P16 (bootstrap, block store core, pages and links, editing parity, databases, media, search, import/export/backup, password lock, release validation, Notion parity, then links and web tabs, desktop app basics, the Journal, AI access and user-defined blocks). The phases, their tasks, completion criteria and progress are tracked in [PLAN.md](../PLAN.md), not here.
 
 ---
 
@@ -1207,6 +1207,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-12-10: Web tabs (P12.2): a click on a link opens a private web tab in the tab strip (Ctrl+click: the browser); one in-memory `WebContentsView` session for all web tabs, refusing permissions, downloads and non-web schemes; a snapshot stands in for the page under dialogs and menus; web tabs are never saved and close with the app. The rule on remote requests (§4.1) now names web tabs as a separate, isolated session. New bridge operations `web.*` and the `mynote:web-tab` event; the new-tab dialog gains a Start page row above the pages.
 - 2026-12-10: The web tab bar's menus are native (`menu.popup`), so the page is no longer hidden behind a snapshot when they open; Open in browser is one button that lists the browser profiles; the Private mark is gone.
 - 2026-12-10: Saved sites (P12.3): a `saved_sites` table in the workspace (migration `0006_saved_sites`, icons as assets with source `site`), `sites.*` bridge operations, the start page's grid and ★ in the web bar. The archive format moves to version 2 with `sites.json`; version 1 archives still open.
+- 2026-12-10: Desktop app basics planned as P13 (the Journal becomes P14, AI access P15, user-defined blocks P16): tabs in the window's title bar, page tabs kept alive so switching back is instant (this will change "Only the active tab is live", §9.2, when built), zoom and pinch zoom of the page area only, find in page, and spellcheck with its settings.
 
 ---
 
