@@ -1,10 +1,12 @@
-// What every web link offers (PLAN.md P12.1): the right-click menu (open in the browser, Open
-// link as ▸ a browser profile, Copy link, plus what the kind of link adds) and the Copy link
-// button that shows "Copied" for a moment. Mentions, bookmarks, embeds and links in text use it.
+// What every web link offers (PLAN.md P12.1, P12.2): the right-click menu (open in a web tab or
+// the browser, Open link as ▸ a browser profile, Copy link, plus what the kind of link adds) and
+// the Copy link button that shows "Copied" for a moment. Mentions, bookmarks, embeds and links in
+// text use it.
 import { useEffect, useState, type SyntheticEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { BrowserChoice } from '../../../shared/bridge';
 import { copyLink, loadBrowsers, openLink, openLinkIn } from '../../services/links';
+import { nav } from '../../services/navigation';
 import { Icon } from '../../ui/icon/Icon';
 import { MenuPopup, type MenuItem } from '../../ui/menu/Menu';
 import styles from './media.module.css';
@@ -12,13 +14,9 @@ import styles from './media.module.css';
 /** How long "Copied" stays after Copy link. */
 export const COPIED_MS = 1400;
 
-/** The items for a link: open, open as each browser profile, copy, then `extra`. */
-export function linkMenuItems(
-  url: string,
-  browsers: readonly BrowserChoice[],
-  extra: readonly MenuItem[] = [],
-): MenuItem[] {
-  const profiles: MenuItem[] = browsers.flatMap((browser, index) => [
+/** Each browser profile, then the browser's private window (Open link as ▸). */
+export function browserProfileItems(url: string, browsers: readonly BrowserChoice[]): MenuItem[] {
+  return browsers.flatMap((browser, index) => [
     ...browser.profiles.map((profile, profileIndex): MenuItem => ({
       label: profile.name,
       avatar: { color: profile.color, ...(profile.picture ? { picture: profile.picture } : {}) },
@@ -36,11 +34,27 @@ export function linkMenuItems(
       ...(browsers.length === 1 ? { separated: true } : {}),
     },
   ]);
+}
+
+/** The items for a link: open, open as each browser profile, copy, then `extra`. */
+export function linkMenuItems(
+  url: string,
+  browsers: readonly BrowserChoice[],
+  extra: readonly MenuItem[] = [],
+): MenuItem[] {
+  const profiles = browserProfileItems(url, browsers);
   const items: MenuItem[] = [
+    {
+      label: 'Open in web tab',
+      icon: 'globe',
+      hint: 'Click',
+      run: () => nav.openWeb(url, true),
+      testId: 'link-actions-web-tab',
+    },
     {
       label: 'Open in browser',
       icon: 'external',
-      hint: 'Click',
+      hint: 'Ctrl+click',
       run: () => openLink(url),
       testId: 'link-actions-open',
     },

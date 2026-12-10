@@ -23,6 +23,7 @@ import {
   fragmentFromEditorBlocks,
   newId,
   ORDINARY_PASTE,
+  parseWebUrl,
   preparePaste,
   rowToEditorBlock,
   validateFragment,
@@ -51,6 +52,7 @@ import { encodePayload, MYNOTE_BLOCKS_MIME } from './clipboard/clipboard';
 import { registerFlush } from './saving/flush-registry';
 import { insertFragment, type InsertAnchor, type InsertContext } from './clipboard/fragment-insert';
 import { inIsland } from '../ui/islands';
+import { openLinkByClick } from '../services/links';
 import { insertMediaBlocks } from './clipboard/media-insert';
 import {
   BlockActionItem,
@@ -107,6 +109,17 @@ const subscribe = (onChange: () => void) => {
 
 /** BlockNote keeps whether a toggle is open in localStorage under this key (its default state store). */
 const toggleStateKey = (id: string) => `toggle-${id}`;
+
+/** A click on a link in text (BlockNote calls it for the left button only). */
+function onTextLinkClick(event: MouseEvent): boolean {
+  const link =
+    event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null;
+  const url = link ? parseWebUrl(link.getAttribute('href') ?? '') : null;
+  if (!url) return false;
+  event.preventDefault();
+  openLinkByClick(url.href, event);
+  return true;
+}
 const HIGHLIGHT_MS = 2_000;
 
 /** Runs `fn` as a User Timing measure, so performance checks can see MyNote's share of the work. */
@@ -256,6 +269,8 @@ export function PageEditor({
         codeHighlighter,
       ],
       tables: { headers: true, cellBackgroundColor: true, cellTextColor: true },
+      // A click on a web link in text opens a web tab; Ctrl+click, the browser (PLAN.md P12.2).
+      links: { onClick: onTextLinkClick },
       pasteHandler: ({ event, defaultPasteHandler }) =>
         pasteRef.current?.(event) ? true : defaultPasteHandler(),
     },

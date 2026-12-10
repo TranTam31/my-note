@@ -8,9 +8,11 @@ import {
   FLUSHED_CHANNEL,
   LOCK_PROGRESS_CHANNEL,
   OPERATION_NAMES,
+  WEB_TAB_CHANNEL,
   type DeepLinkEvent,
   type LockProgress,
   type MyNoteBridge,
+  type WebTabEvent,
 } from '../shared/bridge';
 
 const allowed = new Set<string>(OPERATION_NAMES);
@@ -38,6 +40,11 @@ ipcRenderer.on(LOCK_PROGRESS_CHANNEL, (_event, payload: LockProgress) => {
   lockProgressHandler?.(payload);
 });
 
+let webTabHandler: ((event: WebTabEvent) => void) | null = null;
+ipcRenderer.on(WEB_TAB_CHANNEL, (_event, payload: WebTabEvent) => {
+  webTabHandler?.(payload);
+});
+
 const bridge: MyNoteBridge = {
   call: (op, payload) => {
     if (typeof op !== 'string' || !allowed.has(op)) {
@@ -56,6 +63,9 @@ const bridge: MyNoteBridge = {
   },
   onLockProgress: (handler) => {
     lockProgressHandler = handler;
+  },
+  onWebTab: (handler) => {
+    webTabHandler = handler;
   },
 };
 

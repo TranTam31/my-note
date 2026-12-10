@@ -2,6 +2,8 @@
 // a new tab. Searches page titles and block text as you type; a result opens its page scrolled to
 // the block, which is briefly highlighted. With nothing typed it lists pages, like the picker.
 // Results are grouped into Pages and Blocks, with the keys in the footer (design/ui-prototype.html).
+// The new-tab dialog (Ctrl+T) also lists the web start page first (PLAN.md P12.2): an address is
+// typed there, in the web tab, not here.
 import {
   Fragment,
   useEffect,
@@ -25,6 +27,51 @@ export function SearchDialog() {
   const request = useSearchRequest();
   if (!request) return null;
   return <SearchPanel key={request.serial} request={request} />;
+}
+
+/**
+ * The start page row shows while nothing is typed, or while the text names it ("sta…", "web"), so
+ * that a page's name typed in is seldom behind it.
+ */
+function offersStartPage(query: string): boolean {
+  const typed = query.trim().toLowerCase().replace(/\s+/g, ' ');
+  return typed === '' || typed === 'web' || (typed.length >= 3 && 'start page'.startsWith(typed));
+}
+
+/** The new-tab dialog's row that opens a new web tab on its start page. */
+function StartPageRow({
+  selected,
+  onSelect,
+  onChoose,
+}: {
+  selected: boolean;
+  onSelect(): void;
+  onChoose(): void;
+}) {
+  return (
+    <li role="presentation">
+      <button
+        type="button"
+        role="option"
+        aria-selected={selected}
+        data-testid="search-web-start"
+        className={`${styles.option} ${selected ? styles.selected : ''}`}
+        onMouseEnter={onSelect}
+        onClick={onChoose}
+      >
+        <span className={styles.optionIcon} aria-hidden="true">
+          <Icon name="globe" size={16} />
+        </span>
+        <span className={styles.optionMain}>
+          <span className={styles.optionTitle}>Start page</span>
+          <span className={styles.path}>A new private web tab</span>
+        </span>
+        <span className={styles.enter} aria-hidden="true">
+          <Icon name="enter" size={14} />
+        </span>
+      </button>
+    </li>
+  );
 }
 
 /** One row of the list: a search result, or a page while nothing is typed. */
@@ -120,13 +167,22 @@ function SearchPanel({ request }: { request: SearchRequest }) {
     return [...found.filter((item) => item.isPage), ...found.filter((item) => !item.isPage)];
   }, [typed, pages, hits]);
   const loading = typed ? hits === null : pages === null;
+  /** The new-tab dialog's first row: a web tab on its start page. */
+  const startRow = request.newTab && offersStartPage(query);
+  const offset = startRow ? 1 : 0;
+  const rowCount = items.length + offset;
   const stale = typed && hits !== null && hits.query !== query;
 
   useEffect(() => {
     listRef.current
-      ?.querySelector<HTMLElement>(`[data-index="${selected}"]`)
+      ?.querySelector<HTMLElement>(`[data-index="${selected - offset}"]`)
       ?.scrollIntoView({ block: 'nearest' });
-  }, [selected]);
+  }, [selected, offset]);
+
+  const chooseStart = () => {
+    closeSearch();
+    nav.openWeb(null, true);
+  };
 
   const choose = (item: Item | undefined, how: OpenHow) => {
     if (!item) return;
@@ -140,7 +196,7 @@ function SearchPanel({ request }: { request: SearchRequest }) {
     if (event.nativeEvent.isComposing) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      setSelected((s) => Math.min(s + 1, items.length - 1));
+      setSelected((s) => Math.min(s + 1, rowCount - 1));
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       setSelected((s) => Math.max(s - 1, 0));
@@ -154,7 +210,8 @@ function SearchPanel({ request }: { request: SearchRequest }) {
         : event.shiftKey
           ? 'peek'
           : 'replace';
-      choose(items[selected], how);
+      if (startRow && selected === 0) chooseStart();
+      else choose(items[selected - offset], how);
     }
   };
 
@@ -185,8 +242,20 @@ function SearchPanel({ request }: { request: SearchRequest }) {
         data-testid="search-results"
         data-query={typed ? (hits?.query ?? '') : ''}
       >
+        {startRow && (
+          <>
+            <li className={styles.group} role="presentation" data-testid="search-group">
+              Web
+            </li>
+            <StartPageRow
+              selected={selected === 0}
+              onSelect={() => setSelected(0)}
+              onChoose={chooseStart}
+            />
+          </>
+        )}
         {loading && <li className={styles.empty}>Searching…</li>}
-        {!loading && items.length === 0 && (
+        {!loading && items.length === 0 && !startRow && (
           <li className={styles.empty} data-testid="search-empty">
             {typed ? `No results for “${query.trim()}”` : 'No pages yet'}
           </li>
@@ -207,13 +276,13 @@ function SearchPanel({ request }: { request: SearchRequest }) {
               <button
                 type="button"
                 role="option"
-                aria-selected={index === selected}
+                aria-selected={index + offset === selected}
                 data-index={index}
                 data-testid="search-result"
                 data-kind={item.isPage ? 'page' : 'block'}
                 data-block-id={item.id}
-                className={`${styles.option} ${index === selected ? styles.selected : ''}`}
-                onMouseEnter={() => setSelected(index)}
+                className={`${styles.option} ${index + offset === selected ? styles.selected : ''}`}
+                onMouseEnter={() => setSelected(index + offset)}
                 onClick={(event) => choose(item, howFromEvent(event))}
                 onAuxClick={(event) => {
                   if (event.button === 1) choose(item, 'newTab');

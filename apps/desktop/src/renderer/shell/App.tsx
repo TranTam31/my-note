@@ -1,13 +1,7 @@
 // App shell (ARCHITECTURE.md §9, design/ui-prototype.html): sidebar, tab strip, the main view
 // with its bar, and the side peek.
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import type {
-  BridgeError,
-  LockStatus,
-  RecoveryEntry,
-  TabSession,
-  WorkspaceInfo,
-} from '../../shared/bridge';
+import type { BridgeError, LockStatus, RecoveryEntry, WorkspaceInfo } from '../../shared/bridge';
 import { flushAll, registerFlush } from '../editor/saving/flush-registry';
 import { editorFor, flushEditors } from '../editor/saving/open-editors';
 import { bridge, call, errorMessage, request } from '../services/bridge';
@@ -34,12 +28,19 @@ import { Sidebar } from './sidebar/Sidebar';
 import { useSidebar } from './sidebar/useSidebar';
 import { TabStrip } from './tabs/TabStrip';
 import { ViewBar } from './view/ViewBar';
+import { FOCUS_ADDRESS_EVENT, WebTabView } from './web/WebTabView';
+import { listenToWebTabs, webTabs } from '../services/web-tabs';
 import { IconButton } from '../ui/button/IconButton';
 import {
+  activePageTab,
   activeTab,
   initialTabs,
+  isWebTab,
+  newWebTab,
   pagesInSession,
+  savedSession,
   tabsReducer,
+  type ShellSession,
   type TabsAction,
   type TabsState,
 } from './tabs/tabs';
@@ -198,7 +199,9 @@ function Workbench({
   const toggleSidebar = sidebar.toggle;
   const session = tabs.session;
   const tab = activeTab(session);
-  const view = tab.current;
+  /** The active tab when it shows pages; null for a web tab. */
+  const pageTab = isWebTab(tab) ? null : tab;
+  const view = pageTab?.current;
   const latest = useRef(tabs);
   useEffect(() => {
     latest.current = tabs;
@@ -210,9 +213,13 @@ function Workbench({
     dispatch(action);
   }, []);
 
-  // The tab session is saved debounced, and at once when the window closes (§9.2).
+  // The tab session is saved debounced, and at once when the window closes (§9.2). Web tabs are
+  // left out: they close for good with the app (PLAN.md P12.2).
   const saveSession = useCallback(
-    (value: TabSession) => request('uiState.save', { workspaceId, session: value }),
+    async (value: ShellSession) => {
+      const saved = savedSession(value);
+      if (saved) await request('uiState.save', { workspaceId, session: saved });
+    },
     [workspaceId],
   );
   useEffect(() => {
@@ -230,7 +237,10 @@ function Workbench({
   // Navigation for the whole renderer (sidebar, page blocks, mentions, backlinks, deep links).
   useEffect(() => {
     const openPage = (pageId: string, how: OpenHow) => {
-      const current = activeTab(latest.current.session).current;
+      const active = activePageTab(latest.current.session);
+      // A web tab shows only the web: a page opens beside it.
+      if (!active && (how === 'replace' || how === 'peek')) how = 'newTabFront';
+      const current = active?.current ?? { main: '' };
       switch (how) {
         case 'replace':
           // One page in at most one editor (§8.5): focus the editor that already shows it.
@@ -257,6 +267,16 @@ function Workbench({
     };
     setNavigator({
       openPage,
+      openWeb: (url, front) => {
+        const tab = newWebTab(url);
+        if (front || url === null) {
+          void go({ type: 'newWebTab', tab, front: true });
+        } else {
+          dispatch({ type: 'newWebTab', tab, front: false });
+          // Behind: it starts loading now, like a browser's background tab.
+          webTabs.navigate(tab.id, url);
+        }
+      },
       openBlock: (blockId, how) =>
         void (async () => {
           const location = await call('blocks.locate', { id: blockId }).catch(() => null);
@@ -300,15 +320,40 @@ function Workbench({
   const closeTab = useCallback(
     async (tabId: string) => {
       const fallbackPageId = await firstPage(rootId).catch(
-        () => activeTab(latest.current.session).current.main,
+        () => activePageTab(latest.current.session)?.current.main ?? '',
       );
       await go({ type: 'closeTab', tabId, fallbackPageId });
     },
     [go, rootId],
   );
 
+  // A web tab that left the strip closes its page for good (PLAN.md P12.2); Ctrl+Shift+T opens
+  // its address again in a new page.
+  const webTabIds = useRef(new Set<string>());
+  useEffect(() => {
+    const now = new Set(session.tabs.filter(isWebTab).map((t) => t.id));
+    for (const id of webTabIds.current) if (!now.has(id)) webTabs.close(id);
+    webTabIds.current = now;
+  }, [session.tabs]);
+  useEffect(() => {
+    listenToWebTabs({ open: (url, front) => nav.openWeb(url, front) });
+    return () => listenToWebTabs(null);
+  }, []);
+  const onWebUrl = useCallback(
+    (url: string | null) =>
+      dispatch({ type: 'webUrl', tabId: latest.current.session.activeTabId, url }),
+    [],
+  );
+
   // Keyboard and mouse shortcuts for tabs and history (§9.2).
   useEffect(() => {
+    /** Back and forward: the page tab's views, or the web tab's page. */
+    const historyStep = (step: 'back' | 'forward') => {
+      const active = activeTab(latest.current.session);
+      if (isWebTab(active)) {
+        if (active.url !== null) webTabs.command(active.id, step);
+      } else void go({ type: step });
+    };
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing) return;
       const ctrl = event.ctrlKey || event.metaKey;
@@ -330,14 +375,16 @@ function Workbench({
       } else if (ctrl && !event.altKey && !event.shiftKey && event.key === '\\') {
         toggleSidebar();
       } else if (ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'l') {
-        // Ignored by the main process when the lock is off.
-        lockNow();
+        // In a web tab, the address bar (as in browsers); elsewhere the lock, which the main
+        // process ignores when it is off.
+        if (isWebTab(activeTab(current))) window.dispatchEvent(new Event(FOCUS_ADDRESS_EVENT));
+        else lockNow();
       } else if (ctrl && !event.altKey && !event.shiftKey && event.key === ',') {
         openSettings();
       } else if (event.altKey && !ctrl && event.key === 'ArrowLeft') {
-        void go({ type: 'back' });
+        historyStep('back');
       } else if (event.altKey && !ctrl && event.key === 'ArrowRight') {
-        void go({ type: 'forward' });
+        historyStep('forward');
       } else {
         handled = false;
       }
@@ -347,8 +394,8 @@ function Workbench({
       }
     };
     const onMouse = (event: MouseEvent) => {
-      if (event.button === 3) void go({ type: 'back' });
-      else if (event.button === 4) void go({ type: 'forward' });
+      if (event.button === 3) historyStep('back');
+      else if (event.button === 4) historyStep('forward');
       else return;
       event.preventDefault();
     };
@@ -377,7 +424,7 @@ function Workbench({
     <div className={styles.shell} data-sidebar={sidebar.open ? 'open' : 'closed'}>
       <Sidebar
         rootId={rootId}
-        activePageId={view.main}
+        activePageId={view?.main}
         onOpenTrash={() => setTrashOpen(true)}
         state={sidebar}
       />
@@ -414,27 +461,34 @@ function Workbench({
           />
         </div>
         <div className={styles.views}>
-          <div className={styles.mainColumn}>
-            <ViewBar
-              pageId={view.main}
-              canGoBack={tab.back.length > 0}
-              canGoForward={tab.forward.length > 0}
-              onBack={goBack}
-              onForward={goForward}
-            />
-            <PageView
-              key={`${tab.id}:${view.main}`}
-              pageId={view.main}
-              role="main"
-              initialScroll={view.scroll?.main ?? 0}
-              onScroll={(top) => dispatch({ type: 'scroll', which: 'main', top })}
-              recoveries={recoveries}
-              onRecoveryHandled={onRecoveryHandled}
-              onBack={tab.back.length > 0 ? goBack : undefined}
-              onCloseTab={closeActiveTab}
-            />
-          </div>
-          {view.peek !== undefined && (
+          {isWebTab(tab) && (
+            <div className={styles.mainColumn}>
+              <WebTabView key={tab.id} tab={tab} onUrl={onWebUrl} />
+            </div>
+          )}
+          {pageTab && view && (
+            <div className={styles.mainColumn}>
+              <ViewBar
+                pageId={view.main}
+                canGoBack={pageTab.back.length > 0}
+                canGoForward={pageTab.forward.length > 0}
+                onBack={goBack}
+                onForward={goForward}
+              />
+              <PageView
+                key={`${pageTab.id}:${view.main}`}
+                pageId={view.main}
+                role="main"
+                initialScroll={view.scroll?.main ?? 0}
+                onScroll={(top) => dispatch({ type: 'scroll', which: 'main', top })}
+                recoveries={recoveries}
+                onRecoveryHandled={onRecoveryHandled}
+                onBack={pageTab.back.length > 0 ? goBack : undefined}
+                onCloseTab={closeActiveTab}
+              />
+            </div>
+          )}
+          {pageTab && view?.peek !== undefined && (
             <SidePeek
               pageId={view.peek}
               width={session.peekWidth}

@@ -57,6 +57,8 @@ export const FLUSHED_CHANNEL = 'mynote:flushed';
 export const DEEP_LINK_CHANNEL = 'mynote:deep-link';
 /** Main → renderer: how far turning the password lock on or off has got (§4.3). */
 export const LOCK_PROGRESS_CHANNEL = 'mynote:lock-progress';
+/** Main → renderer: what a web tab shows, a page asking for a new tab, or a key it passed on. */
+export const WEB_TAB_CHANNEL = 'mynote:web-tab';
 
 /** A failure the user can be told about in plain words (ARCHITECTURE.md §1 goal 8). */
 export interface BridgeError {
@@ -464,6 +466,24 @@ export interface Operations {
   /** Opens a web link in a browser profile named by a token from `links.browsers`. */
   'links.openIn': { payload: { token: string; url: string }; result: null };
   /**
+   * Web tabs (PLAN.md P12.2): shows one tab's page at `bounds` (window coordinates, CSS pixels)
+   * and hides the others; `tabId: null` hides them all. A tab the main process does not hold (new,
+   * unloaded or duplicated) loads `url`. `focus` gives the page the keyboard.
+   */
+  'web.show': {
+    payload: { tabId: string | null; url?: string; bounds?: WebTabBounds; focus?: boolean };
+    result: null;
+  };
+  /** Loads an http(s) address in a web tab, creating its page when needed. */
+  'web.navigate': { payload: { tabId: string; url: string }; result: null };
+  'web.command': { payload: { tabId: string; command: WebTabCommand }; result: null };
+  /** Closes a web tab's page for good. */
+  'web.close': { payload: { tabId: string }; result: null };
+  /** A picture of the tab's page (a JPEG data URL), shown while something covers it. */
+  'web.snapshot': { payload: { tabId: string }; result: string | null };
+  /** Clear private data: cookies, storage and the cache of every web tab. */
+  'web.clearData': { payload: Record<string, never>; result: null };
+  /**
    * Turn links into mentions (PLAN.md P11.11): the workspace's links whose text is their own
    * address, counted before anything is fetched.
    */
@@ -556,6 +576,12 @@ export const OPERATION_NAMES = [
   'links.open',
   'links.browsers',
   'links.openIn',
+  'web.show',
+  'web.navigate',
+  'web.command',
+  'web.close',
+  'web.snapshot',
+  'web.clearData',
   'databases.create',
   'databases.update',
   'databases.query',
@@ -626,9 +652,47 @@ export const MAIN_OPERATIONS = [
   'links.open',
   'links.browsers',
   'links.openIn',
+  'web.show',
+  'web.navigate',
+  'web.command',
+  'web.close',
+  'web.snapshot',
+  'web.clearData',
 ] as const;
 export type MainOperationName = (typeof MAIN_OPERATIONS)[number];
 export type WorkerOperationName = Exclude<OperationName, MainOperationName>;
+
+export const WEB_TAB_COMMANDS = ['back', 'forward', 'reload', 'stop'] as const;
+export type WebTabCommand = (typeof WEB_TAB_COMMANDS)[number];
+
+/** Where a web tab's page is drawn, in the window's CSS pixels. */
+export interface WebTabBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** What a web tab shows (PLAN.md P12.2), sent whenever it changes. */
+export interface WebTabStatus {
+  tabId: string;
+  url: string;
+  title: string;
+  /** The site's icon as a data URL (the app's own page loads nothing from the web). */
+  favicon?: string;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  /** The page could not be opened; MyNote draws its own error page. */
+  error?: { code: number; description: string; url: string };
+}
+
+export type WebTabEvent =
+  | { kind: 'status'; status: WebTabStatus }
+  /** A page asked for a new window (`window.open`, a target-blank link): a web tab instead. */
+  | { kind: 'open'; url: string; front: boolean }
+  /** A key for MyNote pressed while a web page had the keyboard (Ctrl+T, Ctrl+W, …). */
+  | { kind: 'key'; key: string; ctrl: boolean; shift: boolean; alt: boolean; meta: boolean };
 
 /** A browser that can open links as one of its profiles (PLAN.md P12.1). */
 export interface BrowserChoice {
@@ -740,6 +804,8 @@ export interface MyNoteBridge {
   onDeepLink(handler: (event: DeepLinkEvent) => void): void;
   /** Registers the handler for progress while the password lock is turned on or off. */
   onLockProgress(handler: (progress: LockProgress) => void): void;
+  /** Registers the handler for web tab events (PLAN.md P12.2). */
+  onWebTab(handler: (event: WebTabEvent) => void): void;
 }
 
 /** Messages between the main process and the data worker (structured clone). */

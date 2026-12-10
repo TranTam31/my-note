@@ -22,6 +22,9 @@
   --border-strong: rgba(55, 53, 47, 0.18);
   --accent: #2383e2;
   --accent-soft: rgba(35, 131, 226, 0.12);
+  /* Web tabs are private (PLAN.md P12.2). */
+  --private: #7a4f99;
+  --private-bg: rgba(144, 101, 176, 0.12);
   --accent-text: #ffffff;
   --danger: #d44c47;
   --success: #448361;
@@ -85,6 +88,8 @@
     --border-strong: rgba(255, 255, 255, 0.15);
     --accent: #3b93ea;
     --accent-soft: rgba(59, 147, 234, 0.18);
+    --private: #c7a2e3;
+    --private-bg: rgba(165, 120, 200, 0.18);
     --shadow-pop:
       0 0 0 1px rgba(255, 255, 255, 0.06), 0 4px 10px rgba(0, 0, 0, 0.35),
       0 12px 32px rgba(0, 0, 0, 0.45);

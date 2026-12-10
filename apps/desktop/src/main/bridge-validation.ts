@@ -4,6 +4,7 @@ import {
   CSV_COLUMN_TYPES,
   LOCK_IDLE_CHOICES,
   THEME_CHOICES,
+  WEB_TAB_COMMANDS,
   type BridgeResult,
   type OperationName,
 } from '../shared/bridge';
@@ -221,6 +222,27 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'links.open': z.object({ url: webUrl }).strict(),
   'links.browsers': empty,
   'links.openIn': z.object({ token: z.string().uuid(), url: webUrl }).strict(),
+  'web.show': z
+    .object({
+      tabId: id.nullable(),
+      url: webUrl.optional(),
+      bounds: z
+        .object({
+          x: z.number().finite().min(-100_000).max(100_000),
+          y: z.number().finite().min(-100_000).max(100_000),
+          width: z.number().finite().min(0).max(100_000),
+          height: z.number().finite().min(0).max(100_000),
+        })
+        .strict()
+        .optional(),
+      focus: z.boolean().optional(),
+    })
+    .strict(),
+  'web.navigate': z.object({ tabId: id, url: webUrl }).strict(),
+  'web.command': z.object({ tabId: id, command: z.enum(WEB_TAB_COMMANDS) }).strict(),
+  'web.close': z.object({ tabId: id }).strict(),
+  'web.snapshot': z.object({ tabId: id }).strict(),
+  'web.clearData': empty,
   'links.findBare': empty,
   'links.mention': z
     .object({

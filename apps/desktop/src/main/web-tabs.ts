@@ -1,0 +1,427 @@
+// Web tabs (PLAN.md P12.2, ARCHITECTURE.md §10): one sandboxed WebContentsView per tab, in one
+// in-memory session shared by every web tab and by nothing else. Nothing about browsing is written
+// to disk, and every view closes with the window. The renderer draws the tab strip, the bar, the
+// start page and the error page; this module only holds the pages and reports what they show.
+import { isWebTabUrl } from '@mynote/model';
+import {
+  app,
+  session,
+  WebContentsView,
+  type BrowserWindow,
+  type Input,
+  type Session,
+  type WebContents,
+} from 'electron';
+import type { WebTabBounds, WebTabCommand, WebTabEvent, WebTabStatus } from '../shared/bridge';
+import { chromeUserAgent, isAppShortcut, isWebTabRequest, LOOPBACK } from './web-tab-rules';
+
+/** At most this many web tabs keep a live page; older hidden ones are unloaded. */
+export const MAX_LOADED = 4;
+/** No `persist:` prefix: the session lives in memory and is gone when MyNote quits. */
+export const WEB_PARTITION = 'mynote-web';
+/** Site icons larger than this are not shown. */
+const MAX_ICON_BYTES = 256 * 1024;
+
+/** What test builds read back (`__mynote.webTabs`). */
+export interface WebTabRecords {
+  refusedPermissions: string[];
+  cancelledDownloads: string[];
+  refusedNavigations: string[];
+}
+
+export interface WebTabsOptions {
+  window(): BrowserWindow | null;
+  send(event: WebTabEvent): void;
+  /** Keyboard input in a web page (the idle lock counts it like input in the window). */
+  onInput?(): void;
+  /**
+   * Test builds: every http(s) request of web tabs goes to this local stand-in for the web (the
+   * original URL arrives URL-encoded in the path), and nothing else is reached. `null` in a test
+   * build refuses every request.
+   */
+  testWeb?: { origin: string | null };
+  records?: WebTabRecords;
+}
+
+interface TabRecord {
+  view: WebContentsView | null;
+  url: string;
+  title: string;
+  favicon?: string | undefined;
+  /** Icons already fetched for pages of this tab, by page address (back and forward). */
+  icons: Map<string, string>;
+  error?: WebTabStatus['error'];
+  lastShown: number;
+}
+
+export class WebTabs {
+  private ses: Session | null = null;
+  private readonly tabs = new Map<string, TabRecord>();
+  private shown: string | null = null;
+  private bounds: WebTabBounds = { x: 0, y: 0, width: 0, height: 0 };
+  private clock = 0;
+
+  constructor(private readonly options: WebTabsOptions) {}
+
+  /** The shared private session, set up on first use. */
+  private session(): Session {
+    if (this.ses) return this.ses;
+    const ses = session.fromPartition(WEB_PARTITION);
+    const records = this.options.records;
+    ses.setUserAgent(chromeUserAgent(app.userAgentFallback));
+    ses.setPermissionRequestHandler((_contents, permission, callback) => {
+      records?.refusedPermissions.push(permission);
+      callback(false);
+    });
+    ses.setPermissionCheckHandler(() => false);
+    ses.setDevicePermissionHandler(() => false);
+    ses.on('will-download', (event, item) => {
+      records?.cancelledDownloads.push(item.getURL());
+      event.preventDefault();
+    });
+    const test = this.options.testWeb;
+    ses.webRequest.onBeforeRequest((details, callback) => {
+      let allowed = isWebTabRequest(details.url);
+      // Test builds never reach the web: sockets only to this computer.
+      if (allowed && test && /^wss?:/.test(details.url)) {
+        allowed = LOOPBACK.has(new URL(details.url).hostname);
+      }
+      callback({ cancel: !allowed });
+    });
+    if (test) {
+      for (const scheme of ['http', 'https']) {
+        ses.protocol.handle(scheme, (request) => fakeWebFetch(request, test.origin));
+      }
+    }
+    this.ses = ses;
+    return ses;
+  }
+
+  private record(tabId: string, url: string): TabRecord {
+    let record = this.tabs.get(tabId);
+    if (!record) {
+      record = { view: null, url, title: '', icons: new Map(), lastShown: 0 };
+      this.tabs.set(tabId, record);
+    }
+    return record;
+  }
+
+  private status(tabId: string, record: TabRecord): WebTabStatus {
+    const contents = record.view?.webContents;
+    const live = contents && !contents.isDestroyed() ? contents : null;
+    return {
+      tabId,
+      url: record.url,
+      title: record.title,
+      ...(record.favicon ? { favicon: record.favicon } : {}),
+      loading: live?.isLoading() ?? false,
+      canGoBack: live?.navigationHistory.canGoBack() ?? false,
+      canGoForward: live?.navigationHistory.canGoForward() ?? false,
+      ...(record.error ? { error: record.error } : {}),
+    };
+  }
+
+  private report(tabId: string): void {
+    const record = this.tabs.get(tabId);
+    if (record) this.options.send({ kind: 'status', status: this.status(tabId, record) });
+  }
+
+  /** Creates the tab's page in the window, hidden, and loads its address. */
+  private load(tabId: string, record: TabRecord): WebContentsView | null {
+    const window = this.options.window();
+    if (!window || window.isDestroyed()) return null;
+    const view = new WebContentsView({
+      webPreferences: {
+        session: this.session(),
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        webviewTag: false,
+        spellcheck: false,
+        safeDialogs: true,
+      },
+    });
+    view.setVisible(false);
+    view.setBackgroundColor('#ffffff');
+    window.contentView.addChildView(view);
+    record.view = view;
+    this.watch(tabId, record, view.webContents);
+    void view.webContents.loadURL(record.url).catch(() => {
+      // Reported by did-fail-load.
+    });
+    return view;
+  }
+
+  private watch(tabId: string, record: TabRecord, contents: WebContents): void {
+    const report = () => this.report(tabId);
+    const records = this.options.records;
+    contents.setWindowOpenHandler(({ url, disposition }) => {
+      if (isWebTabUrl(url)) {
+        this.options.send({ kind: 'open', url, front: disposition !== 'background-tab' });
+      } else {
+        records?.refusedNavigations.push(url);
+      }
+      return { action: 'deny' };
+    });
+    const guard = (event: Electron.Event, url: string) => {
+      if (isWebTabUrl(url)) return;
+      records?.refusedNavigations.push(url);
+      event.preventDefault();
+    };
+    contents.on('will-navigate', guard);
+    contents.on('will-redirect', guard);
+    contents.on('will-attach-webview', (event) => event.preventDefault());
+    contents.on('did-start-navigation', (details) => {
+      if (!details.isMainFrame || details.isSameDocument) return;
+      record.error = undefined;
+      report();
+    });
+    contents.on('did-navigate', (_event, url) => {
+      // A new document: its own title and icon come with it.
+      record.url = url;
+      record.title = pageTitle(contents);
+      record.favicon = record.icons.get(url);
+      report();
+    });
+    contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
+      if (!isMainFrame) return;
+      record.url = url;
+      report();
+    });
+    contents.on('page-title-updated', (_event, title) => {
+      record.title = title;
+      report();
+    });
+    contents.on('page-favicon-updated', (_event, icons) => {
+      const icon = icons.find(isWebTabUrl);
+      if (!icon) return;
+      const page = contents.getURL();
+      void this.fetchIcon(icon).then((dataUrl) => {
+        if (!dataUrl || record.view?.webContents !== contents) return;
+        record.icons.set(page, dataUrl);
+        if (contents.getURL() === page) record.favicon = dataUrl;
+        report();
+      });
+    });
+    contents.on('did-start-loading', () => {
+      // A new page's icon comes with it; the last site's would be wrong meanwhile.
+      report();
+    });
+    contents.on('did-stop-loading', () => {
+      // A page shown again from the cache may not announce its title.
+      record.title ||= pageTitle(contents);
+      report();
+    });
+    contents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
+      // -3: aborted (a new navigation replaced this one, or Stop).
+      if (!isMainFrame || code === -3) return;
+      record.error = { code, description, url };
+      if (url) record.url = url;
+      record.title = '';
+      record.favicon = undefined;
+      report();
+    });
+    contents.on('render-process-gone', () => {
+      record.error = { code: -1, description: 'PAGE_CRASHED', url: record.url };
+      this.unload(record);
+      report();
+    });
+    contents.on('before-input-event', (event, input) => this.onKey(tabId, contents, event, input));
+  }
+
+  private onKey(tabId: string, contents: WebContents, event: Electron.Event, input: Input): void {
+    if (input.type !== 'keyDown') return;
+    this.options.onInput?.();
+    const ctrl = input.control || input.meta;
+    const key = input.key;
+    let command: WebTabCommand | null = null;
+    if (input.alt && !ctrl && key === 'ArrowLeft') command = 'back';
+    else if (input.alt && !ctrl && key === 'ArrowRight') command = 'forward';
+    else if (key === 'F5' || (ctrl && !input.alt && key.toLowerCase() === 'r')) command = 'reload';
+    else if (key === 'Escape' && contents.isLoading()) command = 'stop';
+    if (command) {
+      event.preventDefault();
+      this.command(tabId, command);
+      return;
+    }
+    if (!isAppShortcut(input)) return;
+    event.preventDefault();
+    const window = this.options.window();
+    if (window && !window.isDestroyed()) window.webContents.focus();
+    this.options.send({
+      kind: 'key',
+      key,
+      ctrl: input.control,
+      shift: input.shift,
+      alt: input.alt,
+      meta: input.meta,
+    });
+  }
+
+  /** A site's icon through the private session, as a data URL. */
+  private async fetchIcon(url: string): Promise<string | null> {
+    try {
+      const response = await this.session().fetch(url, { credentials: 'omit' } as RequestInit);
+      const type = response.headers.get('content-type')?.split(';')[0]?.trim() ?? '';
+      if (!response.ok || !type.startsWith('image/')) return null;
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.byteLength === 0 || bytes.byteLength > MAX_ICON_BYTES) return null;
+      return `data:${type};base64,${bytes.toString('base64')}`;
+    } catch {
+      return null;
+    }
+  }
+
+  private unload(record: TabRecord): void {
+    const view = record.view;
+    record.view = null;
+    if (!view) return;
+    const window = this.options.window();
+    if (window && !window.isDestroyed()) window.contentView.removeChildView(view);
+    if (!view.webContents.isDestroyed()) view.webContents.close();
+  }
+
+  /** Unloads the least recently shown pages beyond `MAX_LOADED` (never the one shown). */
+  private trim(): void {
+    const loaded = [...this.tabs.entries()]
+      .filter(([, record]) => record.view)
+      .sort(([, a], [, b]) => b.lastShown - a.lastShown);
+    for (const [tabId, record] of loaded.slice(MAX_LOADED)) {
+      if (tabId === this.shown) continue;
+      this.unload(record);
+      this.report(tabId);
+    }
+  }
+
+  private place(view: WebContentsView): void {
+    const window = this.options.window();
+    const zoom = window && !window.isDestroyed() ? window.webContents.getZoomFactor() : 1;
+    view.setBounds({
+      x: Math.round(this.bounds.x * zoom),
+      y: Math.round(this.bounds.y * zoom),
+      width: Math.max(0, Math.round(this.bounds.width * zoom)),
+      height: Math.max(0, Math.round(this.bounds.height * zoom)),
+    });
+  }
+
+  show(tabId: string | null, options: { url?: string; bounds?: WebTabBounds; focus?: boolean }) {
+    if (options.bounds) this.bounds = options.bounds;
+    const record =
+      tabId === null
+        ? null
+        : (this.tabs.get(tabId) ?? (options.url ? this.record(tabId, options.url) : null));
+    const previous = this.shown;
+    this.shown = record ? tabId : null;
+    for (const [id, other] of this.tabs) {
+      if (id !== this.shown) other.view?.setVisible(false);
+    }
+    if (!record || tabId === null) {
+      // The keyboard goes back to MyNote when no page is shown.
+      const window = this.options.window();
+      if (previous && window && !window.isDestroyed()) window.webContents.focus();
+      return;
+    }
+    const view = record.view ?? this.load(tabId, record);
+    if (!view) return;
+    this.place(view);
+    view.setVisible(true);
+    record.lastShown = ++this.clock;
+    if (options.focus) view.webContents.focus();
+    if (previous !== tabId) this.report(tabId);
+    this.trim();
+  }
+
+  navigate(tabId: string, url: string): void {
+    const record = this.record(tabId, url);
+    record.url = url;
+    record.error = undefined;
+    if (!record.view) {
+      this.load(tabId, record);
+    } else {
+      void record.view.webContents.loadURL(url).catch(() => {
+        // Reported by did-fail-load.
+      });
+    }
+    record.lastShown = ++this.clock;
+    this.report(tabId);
+    this.trim();
+  }
+
+  command(tabId: string, command: WebTabCommand): void {
+    const record = this.tabs.get(tabId);
+    if (!record) return;
+    const contents = record.view?.webContents;
+    if (!contents || contents.isDestroyed()) {
+      if (command === 'reload') this.navigate(tabId, record.url);
+      return;
+    }
+    const history = contents.navigationHistory;
+    if (command === 'back' && history.canGoBack()) history.goBack();
+    else if (command === 'forward' && history.canGoForward()) history.goForward();
+    else if (command === 'stop') contents.stop();
+    else if (command === 'reload') {
+      record.error = undefined;
+      // After a failed first load there is no entry to reload.
+      if (contents.getURL() === '' || contents.getURL() !== record.url) {
+        void contents.loadURL(record.url).catch(() => {});
+      } else contents.reload();
+    }
+  }
+
+  close(tabId: string): void {
+    const record = this.tabs.get(tabId);
+    if (!record) return;
+    this.tabs.delete(tabId);
+    if (this.shown === tabId) this.shown = null;
+    this.unload(record);
+  }
+
+  /** Every web tab closes (the window reloads: locking, switching workspaces, quitting). */
+  closeAll(): void {
+    for (const tabId of [...this.tabs.keys()]) this.close(tabId);
+  }
+
+  async snapshot(tabId: string): Promise<string | null> {
+    const contents = this.tabs.get(tabId)?.view?.webContents;
+    if (!contents || contents.isDestroyed()) return null;
+    const image = await contents.capturePage();
+    if (image.isEmpty()) return null;
+    return `data:image/jpeg;base64,${image.toJPEG(85).toString('base64')}`;
+  }
+
+  async clearData(): Promise<void> {
+    const ses = this.session();
+    await ses.clearStorageData();
+    await ses.clearCache();
+    await ses.clearAuthCache();
+  }
+
+  /** For tests: whether the session keeps anything on disk. */
+  isPersistent(): boolean {
+    return this.session().isPersistent();
+  }
+}
+
+/** The page's own title; empty while Chromium shows the address in its place. */
+function pageTitle(contents: WebContents): string {
+  const title = contents.getTitle();
+  return title === contents.getURL() ? '' : title;
+}
+
+/** Test builds: a request answered by the local stand-in for the web, never the web itself. */
+async function fakeWebFetch(request: Request, origin: string | null): Promise<Response> {
+  if (!origin) return Response.error();
+  const target = new URL(`/${encodeURIComponent(request.url)}`, origin);
+  const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
+  const answer = await fetch(target, {
+    method: request.method,
+    headers: request.headers,
+    redirect: 'manual',
+    ...(hasBody ? { body: request.body, duplex: 'half' } : {}),
+  } as RequestInit);
+  const headers = new Headers(answer.headers);
+  // Node's fetch has already decoded the body.
+  headers.delete('content-encoding');
+  headers.delete('content-length');
+  return new Response(answer.body, { status: answer.status, headers });
+}

@@ -16,6 +16,7 @@ import {
   type ReactNode,
 } from 'react';
 import { request } from '../../services/bridge';
+import { linkClickHandlers } from '../../services/links';
 import { notify } from '../../services/notices';
 import { useAssetInfo } from './assets';
 import { CopyLinkButton, LinkActionsMenu } from './LinkActions';
@@ -363,10 +364,6 @@ function RefreshButton({
   );
 }
 
-function openLink(url: string) {
-  void run(() => request('links.open', { url }));
-}
-
 /** A bookmark's or embed's frame: Copy link and its own tools on hover, the link menu on right-click. */
 function Card({
   children,
@@ -435,7 +432,7 @@ export const bookmarkBlockSpec = createReactBlockSpec(
             role="link"
             tabIndex={-1}
             onMouseDown={keepSelection}
-            onClick={() => openLink(url)}
+            {...linkClickHandlers(url)}
           >
             <div className={styles.cardTitle} data-testid="bookmark-title">
               {title || url}
@@ -502,7 +499,7 @@ export const embedBlockSpec = createReactBlockSpec(
               role="link"
               tabIndex={-1}
               onMouseDown={keepSelection}
-              onClick={() => openLink(url)}
+              {...linkClickHandlers(url)}
             >
               <div className={styles.cardTitle} data-testid="embed-title">
                 {title || url}

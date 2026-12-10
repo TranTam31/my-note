@@ -694,6 +694,54 @@ export const ICONS = {
       />
     </>
   ),
+  // Web tabs (design/web-tabs.html).
+  page: (
+    <>
+      <path
+        d="M4 1.8h5.2L12.5 5v9.2H4z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path d="M9 2v3.3h3.3" fill="none" stroke="currentColor" strokeWidth="1.4" />
+    </>
+  ),
+  reload: (
+    <>
+      <path
+        d="M12.8 7.2A4.8 4.8 0 1 0 11.6 11M13 3v4.2H8.8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  home: (
+    <>
+      <path
+        d="M2.5 7.5L8 3l5.5 4.5M4 6.5v6.5h3v-3.5h2V13h3V6.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  globe: (
+    <>
+      <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <path
+        d="M2 8h12M8 2c1.8 1.7 2.7 3.7 2.7 6S9.8 12.3 8 14M8 2C6.2 3.7 5.3 5.7 5.3 8s.9 4.3 2.7 6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;

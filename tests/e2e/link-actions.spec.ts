@@ -162,6 +162,7 @@ test('right-click on a mention opens the link menu with each browser profile', a
   const lesson = mention(page, 'Bài giảng');
   const menu = await openMenu(lesson.getByTestId('web-mention-title'));
   await expect(ownItems(menu)).toHaveText([
+    /Open in web tab/,
     /Open in browser/,
     'Open link as',
     'Copy link',
@@ -184,8 +185,9 @@ test('right-click on a mention opens the link menu with each browser profile', a
     .poll(() => recorded('openedInBrowsers'))
     .toEqual([{ browser: 'chrome', profile: 'Work', url: LESSON }]);
 
-  // From the keyboard: ↓ to Open link as, → into it, Enter on the first profile.
+  // From the keyboard: ↓ ↓ to Open link as, → into it, Enter on the first profile.
   const again = await openMenu(lesson.getByTestId('web-mention-title'));
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowRight');
   await expect(again.getByTestId('link-actions-profile').first()).toBeFocused();
@@ -299,7 +301,12 @@ test('a bookmark and a link in text have the link menu too', async () => {
 
   const bookmark = view.getByTestId('bookmark-block');
   const menu = await openMenu(bookmark.getByTestId('bookmark-title'));
-  await expect(ownItems(menu)).toHaveText([/Open in browser/, 'Open link as', 'Copy link']);
+  await expect(ownItems(menu)).toHaveText([
+    /Open in web tab/,
+    /Open in browser/,
+    'Open link as',
+    'Copy link',
+  ]);
   await menu.getByTestId('link-actions-open-as').hover();
   await menu.getByTestId('link-actions-profile').filter({ hasText: 'Personal' }).click();
   await expect
@@ -312,7 +319,12 @@ test('a bookmark and a link in text have the link menu too', async () => {
 
   const link = view.locator(`a[href="${ARTICLE}"]`);
   const textMenu = await openMenu(link);
-  await expect(ownItems(textMenu)).toHaveText([/Open in browser/, 'Open link as', 'Copy link']);
+  await expect(ownItems(textMenu)).toHaveText([
+    /Open in web tab/,
+    /Open in browser/,
+    'Open link as',
+    'Copy link',
+  ]);
   await textMenu.getByTestId('link-actions-open').click();
   await expect.poll(() => recorded('openedLinks')).toEqual([ARTICLE]);
 });

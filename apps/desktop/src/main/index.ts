@@ -1,6 +1,11 @@
 import { join } from 'node:path';
 import { app, dialog, Menu, type BrowserWindow } from 'electron';
-import { DEEP_LINK_CHANNEL, type BridgeResult, type PingResult } from '../shared/bridge';
+import {
+  DEEP_LINK_CHANNEL,
+  WEB_TAB_CHANNEL,
+  type BridgeResult,
+  type PingResult,
+} from '../shared/bridge';
 import { DeepLinkRouter } from './deep-links';
 import { requestFlush } from './flush';
 import { ClipboardSampleStore } from './clipboard-samples';
@@ -21,6 +26,7 @@ import { blockedRequests, installSecurity } from './security';
 import { applyTheme } from './theme';
 import { UiStateStore } from './ui-state';
 import { createUrlPolicy } from './url-policy';
+import { WebTabs, type WebTabRecords } from './web-tabs';
 import { createMainWindow, hiddenWindowsRequested } from './window';
 import { WorkerHost } from './worker-host';
 import { defaultWorkspaceDir, rememberWorkspace } from './workspaces';
@@ -36,11 +42,18 @@ const policy = createUrlPolicy({ rendererDir, devServerUrl, packaged: app.isPack
 // Exposed for end-to-end tests, which read it through Playwright's main-process evaluate.
 /** Links test builds were asked to open in a browser profile, instead of opening them. */
 const openedInBrowsers: OpenedInBrowser[] = [];
+/** What web tabs refused (permissions, downloads, addresses), for tests. */
+const webTabRecords: WebTabRecords = {
+  refusedPermissions: [],
+  cancelledDownloads: [],
+  refusedNavigations: [],
+};
 (globalThis as { __mynote?: unknown }).__mynote = {
   blockedRequests,
   openedPlayers,
   openedLinks,
   openedInBrowsers,
+  webTabs: webTabRecords,
 };
 
 /**
@@ -80,6 +93,22 @@ let windowFlushed = false;
 let flushing: Promise<void> | null = null;
 let workspaceId: Promise<string | null> | null = null;
 let lock: LockController | null = null;
+
+/**
+ * Web tabs (PLAN.md P12.2). Test builds (hidden windows) never reach the web: their requests go to
+ * the local stand-in (`MYNOTE_E2E_FAKE_WEB`), or nowhere.
+ */
+const webTabs = new WebTabs({
+  window: () => mainWindow,
+  send: (event) => {
+    if (mainWindow && !mainWindow.isDestroyed())
+      mainWindow.webContents.send(WEB_TAB_CHANNEL, event);
+  },
+  onInput: () => lock?.noteInput(),
+  ...(hiddenWindowsRequested() ? { testWeb: { origin: fakeWeb ?? null } } : {}),
+  records: webTabRecords,
+});
+(globalThis as { __mynoteWebTabs?: WebTabs }).__mynoteWebTabs = webTabs;
 
 /**
  * The open workspace's ID, asked of the worker once (deep links name a workspace, §9.1). The
@@ -257,6 +286,7 @@ function start(): void {
       : {},
     offlinePlayer: hiddenWindowsRequested(),
     browsers: browserProfiles(),
+    webTabs,
   });
   const window = createMainWindow({
     preload: join(here, '../preload/index.cjs'),
@@ -278,6 +308,10 @@ function start(): void {
   }
   // A reload drops the renderer's handler: queue links until it registers again.
   window.webContents.on('did-start-loading', () => deepLinks.markNotReady());
+  // A reload (locking, switching workspaces) starts the renderer without tabs: web tabs close.
+  window.webContents.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) webTabs.closeAll();
+  });
   // The close waits until the renderer has saved what is pending (§8.3).
   window.on('close', (event) => {
     if (windowFlushed) return;

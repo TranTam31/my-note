@@ -11,7 +11,7 @@ import { createReactInlineContentSpec } from '@blocknote/react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { request } from '../../services/bridge';
-import { openLink } from '../../services/links';
+import { openLinkByClick } from '../../services/links';
 import { notify } from '../../services/notices';
 import { Icon } from '../../ui/icon/Icon';
 import type { MenuItem } from '../../ui/menu/Menu';
@@ -280,7 +280,7 @@ function MentionCard({
       onClick={(event) => {
         // The card is portaled: its click would also reach the mention through React.
         event.stopPropagation();
-        openLink(props.url);
+        openLinkByClick(props.url, event);
       }}
     >
       {video ? (
@@ -381,7 +381,14 @@ function WebMentionLabel({
           event.preventDefault();
           cancel();
           setOpen(null);
-          openLink(props.url);
+          openLinkByClick(props.url, event);
+        }}
+        onAuxClick={(event) => {
+          if (event.button !== 1) return;
+          event.preventDefault();
+          cancel();
+          setOpen(null);
+          openLinkByClick(props.url, event);
         }}
         onContextMenu={(event) => {
           event.preventDefault();

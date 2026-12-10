@@ -1,14 +1,18 @@
 // Tab strip (ARCHITECTURE.md §9.2): titles from the store, drag to reorder, middle-click closes,
-// right-click for Duplicate tab.
-import { useRef, useState } from 'react';
+// right-click for Duplicate tab. Web tabs (PLAN.md P12.2) show the site's icon and title, a spinner
+// while loading, and a small private mark.
+import { displayAddress } from '@mynote/model';
+import { useRef, useState, type ReactNode } from 'react';
 import type { Tab } from '../../../shared/bridge';
+import { useWebTabStatus } from '../../services/web-tabs';
+import { isWebTab, type ShellTab, type WebTab } from './tabs';
 import { MenuPopup, type MenuItem } from '../../ui/menu/Menu';
 import styles from './TabStrip.module.css';
 import { displayTitle, useTarget } from '../../services/targets';
 import { Icon } from '../../ui/icon/Icon';
 
 export interface TabStripProps {
-  tabs: Tab[];
+  tabs: ShellTab[];
   activeTabId: string;
   onActivate(tabId: string): void;
   onClose(tabId: string): void;
@@ -61,17 +65,7 @@ export function TabStrip(props: TabStripProps) {
   );
 }
 
-function TabButton({
-  tab,
-  active,
-  opening,
-  onClick,
-  onClose,
-  onContextMenu,
-  onDragStart,
-  onDrop,
-}: {
-  tab: Tab;
+interface TabButtonProps {
   active: boolean;
   /** Opened while the app runs: it grows in. */
   opening: boolean;
@@ -80,10 +74,77 @@ function TabButton({
   onContextMenu(x: number, y: number): void;
   onDragStart(): void;
   onDrop(): void;
-}) {
+}
+
+function TabButton({ tab, ...rest }: TabButtonProps & { tab: ShellTab }) {
+  return isWebTab(tab) ? (
+    <WebTabButton tab={tab} {...rest} />
+  ) : (
+    <PageTabButton tab={tab} {...rest} />
+  );
+}
+
+function PageTabButton({ tab, ...rest }: TabButtonProps & { tab: Tab }) {
   const target = useTarget(tab.current.main);
   const title = target === undefined ? '' : displayTitle(target);
   const gone = target !== undefined && target.state !== 'live';
+  return (
+    <TabFrame {...rest} tabId={tab.id} title={title} gone={gone} pageId={tab.current.main}>
+      <span className={styles.icon} aria-hidden="true">
+        {target?.icon ?? '📄'}
+      </span>
+      <span className={styles.title}>{title}</span>
+      {tab.current.peek !== undefined && <PeekBadge pageId={tab.current.peek} />}
+    </TabFrame>
+  );
+}
+
+/** A web tab: the site's icon (a spinner while loading) with the private mark, and its title. */
+function WebTabButton({ tab, ...rest }: TabButtonProps & { tab: WebTab }) {
+  const status = useWebTabStatus(tab.id);
+  const onStart = tab.url === null;
+  const loading = !onStart && status?.loading === true;
+  const title = onStart
+    ? 'New web tab'
+    : status?.title || displayAddress(status?.url || tab.url || '').host;
+  return (
+    <TabFrame {...rest} tabId={tab.id} title={title} web>
+      <span className={`${styles.icon} ${styles.webIcon}`} aria-hidden="true">
+        {loading ? (
+          <span className={styles.spinner} data-testid="tab-spinner" />
+        ) : status?.favicon && !onStart ? (
+          <img className={styles.favicon} src={status.favicon} alt="" data-testid="tab-favicon" />
+        ) : (
+          <Icon name="globe" size={14} />
+        )}
+      </span>
+      <span className={styles.title}>{title}</span>
+    </TabFrame>
+  );
+}
+
+function TabFrame({
+  tabId,
+  title,
+  gone = false,
+  web = false,
+  pageId,
+  active,
+  opening,
+  onClick,
+  onClose,
+  onContextMenu,
+  onDragStart,
+  onDrop,
+  children,
+}: TabButtonProps & {
+  tabId: string;
+  title: string;
+  gone?: boolean;
+  web?: boolean;
+  pageId?: string;
+  children: ReactNode;
+}) {
   return (
     <div
       role="tab"
@@ -97,13 +158,14 @@ function TabButton({
         .filter(Boolean)
         .join(' ')}
       data-testid="tab"
-      data-tab-id={tab.id}
-      data-page-id={tab.current.main}
+      data-tab-id={tabId}
+      data-kind={web ? 'web' : 'page'}
+      data-page-id={pageId}
       title={title}
       draggable
       onDragStart={(event) => {
         event.dataTransfer.effectAllowed = 'move';
-        event.dataTransfer.setData('application/x-mynote-tab', tab.id);
+        event.dataTransfer.setData('application/x-mynote-tab', tabId);
         onDragStart();
       }}
       onDragOver={(event) => event.preventDefault()}
@@ -123,11 +185,7 @@ function TabButton({
         onContextMenu(event.clientX, event.clientY);
       }}
     >
-      <span className={styles.icon} aria-hidden="true">
-        {target?.icon ?? '📄'}
-      </span>
-      <span className={styles.title}>{title}</span>
-      {tab.current.peek !== undefined && <PeekBadge pageId={tab.current.peek} />}
+      {children}
       <button
         type="button"
         className={styles.close}

@@ -1,7 +1,29 @@
 // Tabs and views (ARCHITECTURE.md §9.2) as a pure reducer: a tab is one view with back/forward
-// history; opening or closing the side peek replaces the view instead of adding a step.
+// history; opening or closing the side peek replaces the view instead of adding a step. Web tabs
+// (PLAN.md P12.2) sit in the same strip; their history lives in the main process, and they are
+// never saved: `savedSession` leaves them out.
 import { newId } from '@mynote/model';
 import type { Tab, TabSession, View } from '../../../shared/bridge';
+
+/** A web tab: its address, or null while it shows the start page. */
+export interface WebTab {
+  id: string;
+  kind: 'web';
+  url: string | null;
+}
+
+/** A tab in the strip: a page tab (saved) or a web tab (closed for good with the app). */
+export type ShellTab = Tab | WebTab;
+
+export interface ShellSession {
+  tabs: ShellTab[];
+  activeTabId: string;
+  peekWidth: number;
+}
+
+export function isWebTab(tab: ShellTab): tab is WebTab {
+  return 'kind' in tab && tab.kind === 'web';
+}
 
 export const MAX_HISTORY = 50;
 export const MAX_CLOSED = 10;
@@ -10,9 +32,9 @@ export const MIN_PEEK_WIDTH = 280;
 export const MAX_PEEK_WIDTH = 1600;
 
 export interface TabsState {
-  session: TabSession;
+  session: ShellSession;
   /** Recently closed tabs, newest last (Ctrl+Shift+T). Not persisted. */
-  closed: Tab[];
+  closed: ShellTab[];
 }
 
 export type TabsAction =
@@ -24,6 +46,10 @@ export type TabsAction =
   | { type: 'back' }
   | { type: 'forward' }
   | { type: 'newTab'; pageId: string; front: boolean }
+  /** A web tab (from `newWebTab`) after the active one. */
+  | { type: 'newWebTab'; tab: WebTab; front: boolean }
+  /** A web tab's address changed (or it went to the start page). */
+  | { type: 'webUrl'; tabId: string; url: string | null }
   | { type: 'closeTab'; tabId: string; fallbackPageId: string }
   | { type: 'reopenClosed' }
   | { type: 'activate'; tabId: string }
@@ -49,14 +75,46 @@ export function initialTabs(pageId: string): TabsState {
   };
 }
 
-export function activeTab(session: TabSession): Tab {
+export function newWebTab(url: string | null): WebTab {
+  return { id: newId(), kind: 'web', url };
+}
+
+export function activeTab(session: ShellSession): ShellTab {
   return session.tabs.find((t) => t.id === session.activeTabId) ?? session.tabs[0]!;
+}
+
+/** The active tab when it is a page tab, else null. */
+export function activePageTab(session: ShellSession): Tab | null {
+  const tab = activeTab(session);
+  return isWebTab(tab) ? null : tab;
+}
+
+/**
+ * The session as `ui-state.json` keeps it: page tabs only (web tabs close for good with the app,
+ * PLAN.md P12.2). Null when no page tab is open; the last saved session then stays.
+ */
+export function savedSession(session: ShellSession): TabSession | null {
+  const tabs = session.tabs.filter((tab): tab is Tab => !isWebTab(tab));
+  if (tabs.length === 0) return null;
+  let activeTabId = session.activeTabId;
+  if (!tabs.some((tab) => tab.id === activeTabId)) {
+    // The nearest page tab before the active web tab, else the first.
+    const at = session.tabs.findIndex((tab) => tab.id === activeTabId);
+    const before = session.tabs
+      .slice(0, Math.max(0, at))
+      .reverse()
+      .find((tab): tab is Tab => !isWebTab(tab));
+    activeTabId = (before ?? tabs[0]!).id;
+  }
+  return { tabs, activeTabId, peekWidth: session.peekWidth };
 }
 
 const capped = (views: View[]) => views.slice(-MAX_HISTORY);
 
+/** Changes the active page tab; a web tab is left as it is. */
 function withActive(state: TabsState, update: (tab: Tab) => Tab): TabsState {
   const active = activeTab(state.session);
+  if (isWebTab(active)) return state;
   const next = update(active);
   if (next === active) return state;
   return {
@@ -147,6 +205,23 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
         session: { ...session, tabs, activeTabId: action.front ? tab.id : session.activeTabId },
       };
     }
+    case 'newWebTab': {
+      const tab = action.tab;
+      const tabs = [...session.tabs];
+      tabs.splice(index + 1, 0, tab);
+      return {
+        ...state,
+        session: { ...session, tabs, activeTabId: action.front ? tab.id : session.activeTabId },
+      };
+    }
+    case 'webUrl': {
+      const at = session.tabs.findIndex((t) => t.id === action.tabId);
+      const tab = session.tabs[at];
+      if (!tab || !isWebTab(tab) || tab.url === action.url) return state;
+      const tabs = [...session.tabs];
+      tabs[at] = { ...tab, url: action.url };
+      return { ...state, session: { ...session, tabs } };
+    }
     case 'closeTab': {
       const closing = session.tabs.findIndex((t) => t.id === action.tabId);
       if (closing < 0) return state;
@@ -200,7 +275,7 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
       const at = session.tabs.findIndex((t) => t.id === action.tabId);
       if (at < 0) return state;
       const source = session.tabs[at]!;
-      const copy: Tab = { ...structuredClone(source), id: newId() };
+      const copy: ShellTab = { ...structuredClone(source), id: newId() };
       const tabs = [...session.tabs];
       tabs.splice(at + 1, 0, copy);
       return { ...state, session: { ...session, tabs, activeTabId: copy.id } };
@@ -229,26 +304,31 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
       const keep = (view: View) => !action.missing.has(view.main);
       const clean = (view: View): View =>
         view.peek !== undefined && action.missing.has(view.peek) ? withoutPeek(view) : view;
-      const tabs = session.tabs.map((tab) => ({
-        ...tab,
-        back: tab.back.filter(keep).map(clean),
-        forward: tab.forward.filter(keep).map(clean),
-        // The current page stays even when gone: its tab shows the notice instead (§9.2).
-        current: clean(tab.current),
-      }));
+      const tabs = session.tabs.map((tab) =>
+        isWebTab(tab)
+          ? tab
+          : {
+              ...tab,
+              back: tab.back.filter(keep).map(clean),
+              forward: tab.forward.filter(keep).map(clean),
+              // The current page stays even when gone: its tab shows the notice instead (§9.2).
+              current: clean(tab.current),
+            },
+      );
       return { ...state, session: { ...session, tabs } };
     }
   }
 }
 
 /** Every page a session mentions (to check which still exist). */
-export function pagesInSession(session: TabSession): Set<string> {
+export function pagesInSession(session: ShellSession): Set<string> {
   const out = new Set<string>();
   const add = (view: View) => {
     out.add(view.main);
     if (view.peek) out.add(view.peek);
   };
   for (const tab of session.tabs) {
+    if (isWebTab(tab)) continue;
     tab.back.forEach(add);
     add(tab.current);
     tab.forward.forEach(add);

@@ -1,5 +1,6 @@
 // Whether the search dialog is open, and how a chosen result opens (ARCHITECTURE.md §6.9, §9.2).
-// Ctrl+P / Ctrl+K and the sidebar open it in the current view; Ctrl+T opens the result in a new tab.
+// Ctrl+P / Ctrl+K and the sidebar open it in the current view; Ctrl+T opens the result in a new tab,
+// and lists the web start page first (PLAN.md P12.2).
 import { useSyncExternalStore } from 'react';
 
 export interface SearchRequest {
@@ -17,8 +18,11 @@ const emit = () => {
 };
 
 export function openSearch(options: { newTab?: boolean } = {}): void {
+  const newTab = options.newTab === true;
+  // Ctrl+T while the new-tab dialog is open keeps it as it is.
+  if (newTab && current?.newTab) return;
   serial += 1;
-  current = { newTab: options.newTab === true, serial };
+  current = { newTab, serial };
   emit();
 }
 

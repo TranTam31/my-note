@@ -29,6 +29,7 @@ import type { RecoveryStore } from './recovery';
 import { applyTheme } from './theme';
 import type { UiStateStore } from './ui-state';
 import type { UrlPolicy } from './url-policy';
+import type { WebTabs } from './web-tabs';
 import type { WorkerHost } from './worker-host';
 import { listWorkspaces, takeWorkspace } from './workspaces';
 
@@ -59,6 +60,8 @@ export interface BridgeOptions {
   lock: LockController;
   /** Browser profiles for Open link as (PLAN.md P12.1). */
   browsers: BrowserProfiles;
+  /** Web tabs (PLAN.md P12.2). */
+  webTabs: WebTabs;
 }
 
 const isMainOperation = (op: OperationName): op is MainOperationName =>
@@ -271,6 +274,32 @@ async function handleMain(
         const { token, url } = payload as Payload<'links.openIn'>;
         return options.browsers.open(token, url);
       }
+      case 'web.show': {
+        const { tabId, ...rest } = payload as Payload<'web.show'>;
+        options.webTabs.show(tabId, rest);
+        return { ok: true, value: null };
+      }
+      case 'web.navigate': {
+        const { tabId, url } = payload as Payload<'web.navigate'>;
+        options.webTabs.navigate(tabId, url);
+        return { ok: true, value: null };
+      }
+      case 'web.command': {
+        const { tabId, command } = payload as Payload<'web.command'>;
+        options.webTabs.command(tabId, command);
+        return { ok: true, value: null };
+      }
+      case 'web.close':
+        options.webTabs.close((payload as Payload<'web.close'>).tabId);
+        return { ok: true, value: null };
+      case 'web.snapshot':
+        return {
+          ok: true,
+          value: await options.webTabs.snapshot((payload as Payload<'web.snapshot'>).tabId),
+        };
+      case 'web.clearData':
+        await options.webTabs.clearData();
+        return { ok: true, value: null };
       case 'dev.saveClipboardSample': {
         if (!options.clipboardSamples) {
           return {

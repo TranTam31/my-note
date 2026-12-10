@@ -1,0 +1,295 @@
+/* A web tab (design/web-tabs.html: `.web-bar`, `.address`, `.start`, `.web-error`). */
+.webTab {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.bar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  height: 44px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.nav {
+  display: flex;
+  gap: 2px;
+}
+
+.address,
+.addressSpacer {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  height: 30px;
+  margin: 0 6px;
+}
+
+.address {
+  padding: 0 4px 0 12px;
+  border-radius: 15px;
+  background: var(--bg-hover);
+  color: var(--text-2);
+}
+
+.address:hover {
+  background: var(--bg-active);
+}
+
+.address.editing {
+  background: var(--bg);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.address input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+}
+
+.addressText {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.host {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.path {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+}
+
+.private {
+  display: inline-flex;
+  flex: none;
+  gap: 5px;
+  align-items: center;
+  height: 22px;
+  margin: 0 4px;
+  padding: 0 8px;
+  border-radius: 11px;
+  background: var(--private-bg);
+  color: var(--private);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.openIn {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 28px;
+  color: var(--text-2);
+}
+
+.openInMain,
+.openInMore {
+  display: flex;
+  font-size: 13px;
+  gap: 6px;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.openInMore {
+  padding: 0 4px;
+}
+
+.openInMain:hover,
+.openInMore:hover,
+.openInMore[aria-expanded='true'] {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* The native page is drawn over this box by the main process. */
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 40%;
+  height: 2px;
+  background: var(--accent);
+  animation: progress 1.4s var(--ease-out) infinite;
+}
+
+@keyframes progress {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(260%);
+  }
+}
+
+.snapshot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+}
+
+.start {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: var(--bg);
+}
+
+.startInner {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 12vh 32px 48px;
+}
+
+.startTitle {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 0 0 18px;
+  font: 600 26px/1.2 var(--font-display, inherit);
+}
+
+.bigAddress {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  height: 46px;
+  padding: 0 16px;
+  border-radius: 23px;
+  background: var(--bg-elevated);
+  box-shadow:
+    0 0 0 1px var(--border-strong),
+    0 2px 8px rgb(15 15 15 / 6%);
+  color: var(--text-3);
+}
+
+.bigAddress:focus-within {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.bigAddress input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+}
+
+.startNote {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 40px 0 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--private-bg);
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.startNote svg {
+  margin-top: 2px;
+  color: var(--private);
+}
+
+.error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.error > div {
+  max-width: 440px;
+  padding: 24px;
+  text-align: center;
+}
+
+.error svg {
+  margin: 0 auto 10px;
+  color: var(--text-3);
+}
+
+.error h2 {
+  margin: 0 0 6px;
+  font: 600 20px/1.3 var(--font-display, inherit);
+}
+
+.error p {
+  margin: 0 0 12px;
+  color: var(--text-2);
+}
+
+.errorCode code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-hover);
+  font-size: 12.5px;
+}
+
+.errorRow {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 18px;
+}
