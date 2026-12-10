@@ -61,7 +61,9 @@ export function encodeInline(content: unknown): Inline[] {
           title: String(props.title ?? ''),
           ...optional('author'),
           ...optional('provider'),
+          ...optional('description'),
           ...optional('thumbnailAssetId'),
+          ...optional('iconAssetId'),
         } as Inline;
       }
       case 'inlineEquation': {
@@ -116,7 +118,9 @@ export function decodeInline(content: readonly Inline[]): unknown[] {
             title: item.title,
             author: item.author ?? '',
             provider: item.provider ?? '',
+            description: item.description ?? '',
             thumbnailAssetId: item.thumbnailAssetId ?? '',
+            iconAssetId: item.iconAssetId ?? '',
           },
         };
     }

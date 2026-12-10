@@ -51,7 +51,8 @@ export interface BridgeOptions {
   switchWorkspace(dir: string): Promise<BridgeResult<null>>;
   /** Network rules for link previews; tests swap the web for a local stand-in. */
   previews: Omit<PreviewDeps, 'storeImage'>;
-  /** Test builds: player windows make no requests. */
+  /** Test builds (hidden windows): player windows make no requests, and web links are recorded
+   * instead of opened in the browser. */
   offlinePlayer: boolean;
   /** The password lock (§4.3). */
   lock: LockController;
@@ -61,6 +62,9 @@ const isMainOperation = (op: OperationName): op is MainOperationName =>
   (MAIN_OPERATIONS as readonly string[]).includes(op);
 
 /** Routes bridge calls from the app's own top-level page, after validation (§4.1). */
+/** Site icons for web mentions, fetched once per site while the app runs (PLAN.md P11.11). */
+const iconCache = new Map<string, Uint8Array | null>();
+
 export function registerBridge(options: BridgeOptions): void {
   ipcMain.handle(
     BRIDGE_CHANNEL,
@@ -233,6 +237,7 @@ async function handleMain(
         try {
           const value = await fetchPreview(url, kind, {
             ...options.previews,
+            iconCache,
             storeImage: async (bytes) => {
               const stored = await options.host.requestInternal('assets.store', {
                 bytes,
@@ -254,7 +259,9 @@ async function handleMain(
           offline: options.offlinePlayer,
         });
       case 'links.open':
-        return await openWebLink((payload as Payload<'links.open'>).url);
+        return await openWebLink((payload as Payload<'links.open'>).url, {
+          record: options.offlinePlayer,
+        });
       case 'dev.saveClipboardSample': {
         if (!options.clipboardSamples) {
           return {

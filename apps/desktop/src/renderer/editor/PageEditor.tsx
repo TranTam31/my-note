@@ -73,6 +73,7 @@ import { codeBlockInputExtension } from './code-block-input';
 import { codeHighlighter } from './code-highlighting';
 import { dividerCaretExtension } from './divider-caret';
 import { islandEventsExtension } from './island-events';
+import { mentionLinksOnPage } from '../dialogs/link-mentions/LinkMentions';
 import {
   equationInputExtension,
   inlineEquationFromSelection,
@@ -689,6 +690,7 @@ export function PageEditor({
       flush: () => queue.flush(),
       reveal,
       focus: () => editor.focus(),
+      mentionLinks: () => mentionLinksOnPage(editor),
     };
 
     commandsRef.current = {

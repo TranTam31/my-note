@@ -134,14 +134,15 @@ describe('Notion clipboard fixtures', () => {
     expect(grid.rows[1]!.cells[1]!.content).toEqual([{ type: 'mention', targetId: newToggle }]);
   });
 
-  it('turns a YouTube link mention into a link with its title', () => {
+  it('turns a YouTube link mention into a web mention with what Notion stored (P11.11)', () => {
     const { validated } = pasted('youtube-mention');
     expect(validated.blocks[0]!.content).toEqual([
       { type: 'text', text: 'Watch ', styles: {} },
       {
-        type: 'link',
-        href: 'https://www.youtube.com/watch?v=aaaaaaaaaaa',
-        content: [{ type: 'text', text: 'A talk about notes', styles: {} }],
+        type: 'webMention',
+        url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa',
+        title: 'A talk about notes',
+        description: 'Channel name',
       },
     ]);
   });

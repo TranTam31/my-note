@@ -300,6 +300,61 @@ describe('previews', () => {
     expect(Buffer.from(stored[0]!)).toEqual(JPEG);
   });
 
+  it('stores the site icon a page names for mentions only, never SVG (P11.11)', async () => {
+    routes.set(
+      '/article',
+      page(
+        html(
+          '<title>A</title><link rel="mask-icon" href="/mask.png">' +
+            '<link rel="icon" type="image/svg+xml" href="/icon.svg">' +
+            '<link rel="apple-touch-icon" href="/touch.png">' +
+            '<link rel="shortcut icon" sizes="32x32" href="/icon-32.png">',
+        ),
+      ),
+    );
+    const image =
+      (bytes: Buffer): Route =>
+      (_q, r) =>
+        r.writeHead(200, { 'Content-Type': 'image/png' }).end(bytes);
+    routes.set('/icon-32.png', image(PNG));
+    routes.set('/touch.png', image(JPEG));
+    routes.set('/icon.svg', image(PNG));
+    const mention = await fetchPreview(site('/article'), 'mention', deps());
+    expect(mention.iconAssetId).toBeDefined();
+    expect(Buffer.from(stored.at(-1)!)).toEqual(PNG);
+    expect(seen.map((r) => r.url)).toEqual(['/article', '/icon-32.png']);
+
+    const bookmark = await fetchPreview(site('/article'), 'bookmark', deps());
+    expect(bookmark.iconAssetId).toBeUndefined();
+    expect(seen.map((r) => r.url).slice(2)).toEqual(['/article']);
+  });
+
+  it('falls back to /favicon.ico, and fetches a site icon once with a cache (P11.11)', async () => {
+    const ICO = Buffer.from([0, 0, 1, 0, 1, 0, 16, 16, 0, 0]);
+    routes.set('/a', page(html('<title>A</title>')));
+    routes.set('/b', page(html('<title>B</title>')));
+    routes.set('/favicon.ico', (_q, r) =>
+      r.writeHead(200, { 'Content-Type': 'image/x-icon' }).end(ICO),
+    );
+    const iconCache = new Map<string, Uint8Array | null>();
+    const first = await fetchPreview(site('/a'), 'mention', deps({}, { iconCache }));
+    const second = await fetchPreview(site('/b'), 'mention', deps({}, { iconCache }));
+    expect(first.iconAssetId).toBeDefined();
+    expect(second.iconAssetId).toBeDefined();
+    expect(seen.map((r) => r.url)).toEqual(['/a', '/favicon.ico', '/b']);
+    // The same bytes are stored again for each preview (an ID belongs to one workspace).
+    expect(stored.map((bytes) => Buffer.from(bytes))).toEqual([ICO, ICO]);
+
+    // A site without an icon is remembered too.
+    routes.delete('/favicon.ico');
+    const elsewhere = `http://other.example:${port}/a`;
+    expect((await fetchPreview(elsewhere, 'mention', deps({}, { iconCache }))).iconAssetId).toBe(
+      undefined,
+    );
+    await fetchPreview(elsewhere, 'mention', deps({}, { iconCache }));
+    expect(seen.map((r) => r.url).slice(3)).toEqual(['/a', '/favicon.ico', '/a']);
+  });
+
   it('embeds YouTube only, and reports pages that fail', async () => {
     await expectPreviewError(fetchPreview(site('/'), 'embed', deps()), 'preview-refused');
     routes.set('/gone', (_q, r) => r.writeHead(500).end());

@@ -16,6 +16,8 @@ export const IMAGE_TYPES = [
   'image/webp',
   'image/bmp',
   'image/avif',
+  // Site icons for web mentions (PLAN.md P11.11).
+  'image/x-icon',
 ] as const;
 
 export function isImageType(mediaType: string): boolean {
@@ -48,6 +50,10 @@ export function sniffMediaType(head: Uint8Array): string {
   if (ascii(head, 0, 6) === 'GIF87a' || ascii(head, 0, 6) === 'GIF89a') return 'image/gif';
   if (ascii(head, 0, 4) === 'RIFF' && ascii(head, 8, 4) === 'WEBP') return 'image/webp';
   if (ascii(head, 0, 2) === 'BM' && head.length >= 14) return 'image/bmp';
+  // ICO: reserved 0, type 1, then a non-zero image count.
+  if (startsWith(head, [0, 0, 1, 0]) && head.length >= 6 && (head[4]! | head[5]!) !== 0) {
+    return 'image/x-icon';
+  }
   if (ascii(head, 4, 4) === 'ftyp') {
     const brand = ascii(head, 8, 4);
     if (brand === 'avif' || brand === 'avis') return 'image/avif';
@@ -135,4 +141,6 @@ export interface LinkPreview {
   provider?: string;
   author?: string;
   thumbnailAssetId?: string;
+  /** The site's icon (web mentions, PLAN.md P11.11). */
+  iconAssetId?: string;
 }

@@ -313,7 +313,8 @@ test('A10: a pasted link offers a menu; previews are stored and read offline', a
   await menu.getByTestId('link-menu-mention').click();
   const mention = mainView(page).getByTestId('web-mention');
   await expect(mention).toContainText('Never Gonna Give You Up');
-  await expectLoaded(mention.locator('img'));
+  // A video mention shows YouTube's mark (drawn, not fetched); the thumbnail is in its card.
+  await expect(mention.getByTestId('web-mention-icon').locator('svg')).toHaveCount(1);
 
   // Embed: a line holding only the link becomes the embed block.
   await newLine(page);
@@ -378,7 +379,7 @@ test('A10: a pasted link offers a menu; previews are stored and read offline', a
   const seen = web!.requests.length;
   const after = await restartOffline();
   await expect(mainView(after).getByTestId('web-mention')).toContainText('Never Gonna Give You Up');
-  await expectLoaded(mainView(after).getByTestId('web-mention').locator('img'));
+  await expect(mainView(after).getByTestId('web-mention-source')).toHaveText('Rick Astley');
   await expect(mainView(after).getByTestId('embed-title')).toHaveText('Never Gonna Give You Up');
   await expectLoaded(mainView(after).getByTestId('embed-block').locator('img'));
   await expectLoaded(mainView(after).getByTestId('bookmark-block').locator('img'));

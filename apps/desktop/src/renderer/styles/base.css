@@ -42,6 +42,16 @@ body {
   --bn-border-radius: var(--radius);
 }
 
+/* A block's handle (⋮⋮) shows the open hand, and the closed hand stays everywhere while blocks are
+   dragged (editor/selection/block-drag.ts), as in Notion (PLAN.md P11.11). */
+.bn-side-menu [draggable='true'] {
+  cursor: grab;
+}
+
+:root[data-block-dragging] * {
+  cursor: grabbing !important;
+}
+
 /* Reduced motion: every animation and transition ends at once, BlockNote's and Mantine's too. */
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -292,12 +292,11 @@
   background: var(--accent);
 }
 
+/* Web mention (PLAN.md P11.11), as Notion draws a link mention: the site's icon, the author or
+   site in grey, then the title underlined. */
 .webMention {
   padding: 0 2px;
   border-radius: 3px;
-  text-decoration: underline;
-  text-decoration-color: var(--border-strong);
-  text-underline-offset: 3px;
   cursor: pointer;
 }
 
@@ -305,11 +304,128 @@
   background: var(--bg-hover);
 }
 
-.webMentionImage {
-  height: 1em;
-  margin-right: 4px;
-  border-radius: 2px;
-  vertical-align: -0.1em;
+.webMentionIcon {
+  width: 1.1em;
+  height: 1.1em;
+  border-radius: 3px;
+  object-fit: contain;
+  vertical-align: -0.2em;
+}
+
+.webMentionIconBox {
+  display: inline-flex;
+  width: 1.1em;
+  height: 1.1em;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+  vertical-align: -0.2em;
+}
+
+.webMention > .webMentionIcon,
+.webMention > .webMentionIconBox {
+  margin-right: 5px;
+}
+
+.webMentionSource {
+  margin-right: 5px;
+  color: var(--text-2);
+}
+
+.webMentionTitle {
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* The card opened by resting on a mention: the embed's look for a video, the bookmark's for a
+   page, drawn from what is stored. */
+.mentionCard {
+  position: fixed;
+  z-index: 60;
+  width: 420px;
+  max-width: calc(100vw - 16px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font-size: 14px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.mentionCardVideo {
+  width: 360px;
+}
+
+.mentionCard:hover .cardText {
+  background: none;
+}
+
+.mentionCardPage {
+  display: flex;
+  min-height: 96px;
+}
+
+.mentionCardUrl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  margin-top: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.mentionCardUrl > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mentionCardPlay {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  top: 50%;
+  left: 50%;
+  width: 56px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgb(0 0 0 / 70%);
+  color: #fff;
+  transform: translate(-50%, -50%);
+}
+
+.mentionCardRefresh {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  color: var(--text-2);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.mentionCard:hover .mentionCardRefresh,
+.mentionCardRefresh:focus-visible {
+  opacity: 1;
+}
+
+.mentionCardRefresh:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
 }
 
 .linkMenu {
@@ -320,13 +436,22 @@
 
 .linkMenuItem {
   display: flex;
-  justify-content: space-between;
+  padding: 5px 8px;
   color: var(--text);
   font-size: 14px;
   text-align: left;
 }
 
-.linkMenuHint {
+.linkMenu .linkMenuItem:hover {
+  background: none;
+}
+
+.linkMenu .linkMenuItem[data-active='true'] {
+  background: var(--bg-hover);
+}
+
+.linkMenuHeading {
+  padding: 4px 8px 6px;
   color: var(--text-3);
   font-size: 12px;
 }

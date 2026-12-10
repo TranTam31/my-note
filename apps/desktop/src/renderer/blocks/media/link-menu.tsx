@@ -1,6 +1,7 @@
-// The menu offered after pasting a lone link (ARCHITECTURE.md §10): Dismiss, Mention, Bookmark and,
-// for YouTube, Embed. Nothing is fetched until one is chosen; typing closes the menu and the link
-// stays a link. A failed preview keeps the link and says why.
+// The menu offered after pasting a lone link (ARCHITECTURE.md §10; PLAN.md P11.11), in Notion's
+// order: Mention (highlighted, so Enter applies it), Embed video for YouTube, Bookmark, URL.
+// Nothing is fetched until one is chosen; Escape, URL or typing keeps the link as it is. A failed
+// preview keeps the link and says why.
 import { youTubeVideoId, type EditorBlock, type LinkPreview } from '@mynote/model';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -9,9 +10,23 @@ import { notify } from '../../services/notices';
 import type { MyNoteEditor } from '../../editor/schema';
 import { Popover, type Anchor } from '../../ui/popover/Popover';
 import { previewProps } from './MediaBlocks';
+import { webMentionProps } from './WebMention';
 import styles from './media.module.css';
 
 export type LinkChoice = 'mention' | 'bookmark' | 'embed';
+type MenuChoice = LinkChoice | 'url';
+
+/** The menu's items, in Notion's order; Embed video only for a YouTube link. */
+export function linkMenuItems(url: string): { choice: MenuChoice; label: string }[] {
+  return [
+    { choice: 'mention', label: 'Mention' },
+    ...(youTubeVideoId(url) !== null ? [{ choice: 'embed' as const, label: 'Embed video' }] : []),
+    { choice: 'bookmark', label: 'Bookmark' },
+    { choice: 'url', label: 'URL' },
+  ];
+}
+
+const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock']);
 
 export interface PastedLink {
   blockId: string;
@@ -66,10 +81,7 @@ export function applyPreview(
   if (index === -1) return false;
 
   if (choice === 'mention') {
-    content.splice(index, 1, {
-      type: 'webMention',
-      props: previewProps(preview, ['url', 'title', 'author', 'provider', 'thumbnailAssetId']),
-    });
+    content.splice(index, 1, { type: 'webMention', props: webMentionProps(preview) });
     editor.updateBlock(block.id, { content } as never);
     return true;
   }
@@ -128,62 +140,91 @@ export function LinkMenu({
   onClose(): void;
 }) {
   const [loading, setLoading] = useState<LinkChoice | null>(null);
-  const loadingRef = useRef(loading);
+  const items = linkMenuItems(link.url);
+  const [active, setActive] = useState(0);
+  const state = useRef({ loading, active, items });
   useEffect(() => {
-    loadingRef.current = loading;
-  }, [loading]);
-  const youTube = youTubeVideoId(link.url) !== null;
+    state.current = { loading, active, items };
+  });
 
-  // Typing (or any key but the menu's own) closes it; the link stays a link.
+  const choose = (choice: MenuChoice) => {
+    if (choice === 'url') {
+      onClose();
+      return;
+    }
+    setLoading(choice);
+    // The fetch goes on if the menu closes meanwhile; the link changes when it arrives.
+    void choosePreview(editor, link, choice).finally(onClose);
+  };
+  const chooseRef = useRef(choose);
+  useEffect(() => {
+    chooseRef.current = choose;
+  });
+
+  // The focus stays in the editor: the menu takes ↑, ↓, Enter and Escape before it does, and any
+  // other key closes the menu, keeping the link, and types as usual.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (loadingRef.current) return;
-      if ((event.target as Element | null)?.closest?.('[data-testid="link-menu"]')) return;
-      onClose();
+      const { loading: busy, active: at, items: list } = state.current;
+      if (MODIFIERS.has(event.key)) return;
+      if (busy) {
+        onClose();
+        return;
+      }
+      const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+      const take = () => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      };
+      if (plain && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+        take();
+        const step = event.key === 'ArrowDown' ? 1 : list.length - 1;
+        setActive((at + step) % list.length);
+      } else if (plain && event.key === 'Enter') {
+        take();
+        chooseRef.current(list[at]!.choice);
+      } else if (event.key === 'Escape') {
+        take();
+        onClose();
+      } else onClose();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
 
-  const choose = (choice: LinkChoice) => {
-    setLoading(choice);
-    void choosePreview(editor, link, choice).finally(onClose);
-  };
-  const items: { choice: LinkChoice | 'dismiss'; label: string; hint: string }[] = [
-    { choice: 'dismiss', label: 'Dismiss', hint: 'Keep it as a link' },
-    { choice: 'mention', label: 'Mention', hint: 'Title inline' },
-    { choice: 'bookmark', label: 'Bookmark', hint: 'Card with title and image' },
-    ...(youTube
-      ? [{ choice: 'embed' as const, label: 'Embed', hint: 'Video, played on request' }]
-      : []),
-  ];
   return createPortal(
     <Popover
       at={link.at}
-      onClose={() => (loadingRef.current ? undefined : onClose())}
+      onClose={() => (state.current.loading ? undefined : onClose())}
       testId="link-menu"
-      width={240}
+      width={200}
     >
-      <div className={styles.linkMenu} role="menu" aria-label="Paste link as">
+      <div className={styles.linkMenu} role="menu" aria-label="Paste as">
         {loading ? (
           <div className={styles.linkMenuLoading} data-testid="link-menu-loading">
             Loading preview…
           </div>
         ) : (
-          items.map((item) => (
-            <button
-              key={item.choice}
-              type="button"
-              role="menuitem"
-              className={styles.linkMenuItem}
-              data-testid={`link-menu-${item.choice}`}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => (item.choice === 'dismiss' ? onClose() : choose(item.choice))}
-            >
-              <span>{item.label}</span>
-              <span className={styles.linkMenuHint}>{item.hint}</span>
-            </button>
-          ))
+          <>
+            <div className={styles.linkMenuHeading} aria-hidden="true">
+              Paste as
+            </div>
+            {items.map((item, index) => (
+              <button
+                key={item.choice}
+                type="button"
+                role="menuitem"
+                className={styles.linkMenuItem}
+                data-testid={`link-menu-${item.choice}`}
+                data-active={index === active ? 'true' : undefined}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setActive(index)}
+                onClick={() => choose(item.choice)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </>
         )}
       </div>
     </Popover>,

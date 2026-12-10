@@ -1,0 +1,172 @@
+// Turn links into mentions across a workspace (PLAN.md P11.11): links whose text is their own
+// address become web mentions from fetched previews, in one transaction per call; links with
+// words of their own, trashed pages and addresses without a preview stay as they are.
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import {
+  findBareLinks,
+  loadTree,
+  mentionBareLinks,
+  storeAssetBytes,
+  trashBlock,
+  writeImport,
+  type Workspace,
+} from '@mynote/store';
+import { openTestWorkspace } from '../../helpers/workspace';
+
+const VIDEO = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+const ARTICLE = 'https://news.example/bài-viết';
+const ARTICLE_STORED = encodeURI(ARTICLE);
+const OTHER = 'https://broken.example/page';
+
+const plain = (text: string) => ({ type: 'text', text, styles: {} });
+const link = (href: string, text = href) => ({ type: 'link', href, content: [plain(text)] });
+
+function seed(ws: Workspace) {
+  const ids = {
+    page: randomUUID(),
+    first: randomUUID(),
+    second: randomUUID(),
+    titled: randomUUID(),
+    other: randomUUID(),
+    gone: randomUUID(),
+    goneText: randomUUID(),
+  };
+  writeImport(ws.db, {
+    runId: randomUUID(),
+    source: 'notion-html',
+    name: 'Export.zip',
+    parentId: ws.rootId,
+    roots: [
+      {
+        id: ids.page,
+        type: 'page',
+        props: { title: 'Videos' },
+        content: null,
+        children: [
+          {
+            id: ids.first,
+            type: 'paragraph',
+            props: {},
+            content: [plain('Watch '), link(VIDEO), plain(' now')],
+            children: [
+              {
+                id: ids.second,
+                type: 'bulletListItem',
+                props: {},
+                // The export shows the address decoded; the link keeps it encoded.
+                content: [link(ARTICLE_STORED, ARTICLE), plain(' and '), link(VIDEO)],
+                children: [],
+              },
+            ],
+          },
+          {
+            id: ids.titled,
+            type: 'paragraph',
+            props: {},
+            content: [link('https://shop.example/', 'Thế Giới Di Động')],
+            children: [],
+          },
+          {
+            id: ids.other,
+            type: 'paragraph',
+            props: {},
+            content: [link(OTHER)],
+            children: [],
+          },
+        ],
+      },
+      {
+        id: ids.gone,
+        type: 'page',
+        props: { title: 'Trashed' },
+        content: null,
+        children: [
+          {
+            id: ids.goneText,
+            type: 'paragraph',
+            props: {},
+            content: [link('https://gone.example/')],
+            children: [],
+          },
+        ],
+      },
+    ],
+    origins: [],
+    report: {},
+  });
+  trashBlock(ws.db, { id: ids.gone });
+  return ids;
+}
+
+const content = (ws: Workspace, pageId: string, id: string) =>
+  loadTree(ws.db, pageId).rows.find((b) => b.id === id)!.content;
+
+describe('turn links into mentions (P11.11)', () => {
+  it('counts the bare links of present pages, once per address', () => {
+    const { ws } = openTestWorkspace();
+    seed(ws);
+    const found = findBareLinks(ws.db);
+    expect(found.links).toBe(4);
+    expect(found.pages).toBe(1);
+    expect(found.urls).toEqual([VIDEO, ARTICLE_STORED, OTHER]);
+  });
+
+  it('turns bare links with a preview into web mentions and leaves the rest', () => {
+    const { ws } = openTestWorkspace();
+    const ids = seed(ws);
+    const thumbnail = storeAssetBytes(ws, {
+      bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]),
+      source: 'preview',
+    }).id;
+    const result = mentionBareLinks(ws.db, [
+      {
+        source: VIDEO,
+        preview: {
+          url: VIDEO,
+          title: 'Never Gonna Give You Up',
+          author: 'Rick Astley',
+          provider: 'YouTube',
+          thumbnailAssetId: thumbnail,
+        },
+      },
+      {
+        source: ARTICLE_STORED,
+        preview: { url: ARTICLE_STORED, title: 'Bài viết hay', description: 'Mô tả' },
+      },
+    ]);
+    expect(result.links).toBe(3);
+    expect(result.blocks).toBe(2);
+    expect(result.change.rows.map((r) => r.id).sort()).toEqual([ids.first, ids.second].sort());
+
+    const video = {
+      type: 'webMention',
+      url: VIDEO,
+      title: 'Never Gonna Give You Up',
+      author: 'Rick Astley',
+      provider: 'YouTube',
+      thumbnailAssetId: thumbnail,
+    };
+    expect(content(ws, ids.page, ids.first)).toEqual([plain('Watch '), video, plain(' now')]);
+    expect(content(ws, ids.page, ids.second)).toEqual([
+      { type: 'webMention', url: ARTICLE_STORED, title: 'Bài viết hay', description: 'Mô tả' },
+      plain(' and '),
+      video,
+    ]);
+    // Words of their own, or no preview: still links.
+    expect(content(ws, ids.page, ids.titled)).toEqual([
+      link('https://shop.example/', 'Thế Giới Di Động'),
+    ]);
+    expect(content(ws, ids.page, ids.other)).toEqual([link(OTHER)]);
+
+    // Search finds the mention by its title.
+    const row = ws.sqlite.prepare('SELECT text FROM blocks WHERE id = ?').get(ids.first) as {
+      text: string;
+    };
+    expect(row.text).toContain('Never Gonna Give You Up');
+
+    // A second run finds only what is still bare and changes nothing without previews for it.
+    expect(findBareLinks(ws.db)).toEqual({ urls: [OTHER], links: 1, pages: 1 });
+    expect(mentionBareLinks(ws.db, []).links).toBe(0);
+  });
+});

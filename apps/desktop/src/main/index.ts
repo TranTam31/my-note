@@ -5,7 +5,7 @@ import { DeepLinkRouter } from './deep-links';
 import { requestFlush } from './flush';
 import { ClipboardSampleStore } from './clipboard-samples';
 import { LockController } from './lock';
-import { installAssetProtocol, openedPlayers, registerAssetScheme } from './media';
+import { installAssetProtocol, openedLinks, openedPlayers, registerAssetScheme } from './media';
 import { isPublicAddress } from './previews';
 import { registerBridge } from './ipc';
 import {
@@ -33,7 +33,7 @@ const devServerUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_
 const policy = createUrlPolicy({ rendererDir, devServerUrl, packaged: app.isPackaged });
 
 // Exposed for end-to-end tests, which read it through Playwright's main-process evaluate.
-(globalThis as { __mynote?: unknown }).__mynote = { blockedRequests, openedPlayers };
+(globalThis as { __mynote?: unknown }).__mynote = { blockedRequests, openedPlayers, openedLinks };
 
 /**
  * Development and test builds only: link previews go to this local stand-in for the web (an

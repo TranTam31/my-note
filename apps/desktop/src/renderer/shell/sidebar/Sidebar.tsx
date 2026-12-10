@@ -27,6 +27,7 @@ import {
   importNotionExport,
   repairFromNotionExport,
 } from '../../dialogs/import-report/ImportReport';
+import { turnLinksIntoMentions } from '../../dialogs/link-mentions/LinkMentions';
 import styles from './Sidebar.module.css';
 import { openSettings } from '../../dialogs/settings/settings';
 import { ThemeSwitch } from './ThemeSwitch';
@@ -371,6 +372,11 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
                 label: 'Repair from a Notion export',
                 icon: 'restore',
                 run: () => void repairFromNotionExport(),
+              },
+              {
+                label: 'Turn links into mentions',
+                icon: 'link',
+                run: () => void turnLinksIntoMentions(),
               },
               {
                 label: 'Markdown files (.md, ZIP)',

@@ -121,6 +121,8 @@ export class BlockDrag {
       return;
     }
     this.dragging = true;
+    // The closed hand everywhere until the drop (styles/base.css), as in Notion.
+    document.documentElement.dataset.blockDragging = 'true';
     this.editor.getExtension(SideMenuExtension)?.hideMenuIfNotFrozen();
     this.preview = this.makePreview();
     this.indicator = document.createElement('div');
@@ -241,5 +243,6 @@ export class BlockDrag {
     this.drop = null;
     this.ids = [];
     this.dragging = false;
+    delete document.documentElement.dataset.blockDragging;
   }
 }

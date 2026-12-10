@@ -105,6 +105,12 @@ export interface PreviewDeps {
    * guards still apply to the original URL; the connection goes to the rewritten one.
    */
   rewrite?: ((url: URL) => URL) | undefined;
+  /**
+   * Site icons already fetched, by origin (`null`: the site has none), so many mentions of one
+   * site fetch its icon once (PLAN.md P11.11). The bytes, not asset IDs: an ID belongs to one
+   * workspace, and storing the same bytes again finds the existing asset.
+   */
+  iconCache?: Map<string, Uint8Array | null> | undefined;
   /** Tests only: smaller limits, so the limits are checked quickly. */
   limits?: Partial<Record<keyof typeof PREVIEW_LIMITS, number>>;
 }
@@ -343,6 +349,37 @@ export interface PagePreview {
   description?: string;
   siteName?: string;
   image?: string;
+  /** Icons the page names (`<link rel="icon">`, Apple touch icons), best first; never SVG. */
+  icons?: string[];
+}
+
+/** Icons a page's head names, best first: sized PNG and ICO icons, then touch icons. */
+function pageIcons(head: string, base: URL): string[] {
+  const found: { href: string; rank: number }[] = [];
+  for (const tag of head.match(/<link\b[^>]*>/gi) ?? []) {
+    const attrs = attributes(tag);
+    const rel = (attrs.rel ?? '').toLowerCase().split(/\s+/);
+    if (!rel.includes('icon') && !rel.includes('apple-touch-icon')) continue;
+    if (rel.includes('mask-icon') || !attrs.href) continue;
+    const type = (attrs.type ?? '').toLowerCase();
+    if (type.includes('svg') || /\.svg(\?|#|$)/i.test(attrs.href)) continue;
+    let href: string;
+    try {
+      const resolved = new URL(decodeEntities(attrs.href.trim()), base);
+      if (resolved.protocol !== 'https:' && resolved.protocol !== 'http:') continue;
+      href = resolved.href;
+    } catch {
+      continue;
+    }
+    // A 32 px icon reads best at text size; touch icons (180 px) are a good second choice.
+    const size = Number(/(\d+)x\d+/.exec(attrs.sizes ?? '')?.[1] ?? 0);
+    const rank = rel.includes('apple-touch-icon') ? 2 : size === 0 || size >= 32 ? 0 : 1;
+    found.push({ href, rank });
+  }
+  return found
+    .sort((a, b) => a.rank - b.rank)
+    .map((icon) => icon.href)
+    .filter((href, index, all) => all.indexOf(href) === index);
 }
 
 /** Title, description, site name and image of an HTML page, from its head (Open Graph first). */
@@ -377,6 +414,8 @@ export function parseHtmlPreview(html: string, base: URL): PagePreview {
   if (description) out.description = description;
   if (siteName) out.siteName = siteName;
   if (image) out.image = image;
+  const icons = pageIcons(head, base);
+  if (icons.length > 0) out.icons = icons;
   return out;
 }
 
@@ -405,7 +444,10 @@ const oEmbedSchema = z.object({
 
 const displayHost = (url: URL) => url.hostname.replace(/^www\./, '');
 
-async function fetchImage(raw: string | undefined, deps: PreviewDeps): Promise<string | undefined> {
+async function fetchImageBytes(
+  raw: string | undefined,
+  deps: PreviewDeps,
+): Promise<Uint8Array | undefined> {
   const parsed = raw ? parseWebUrl(raw) : null;
   if (!parsed) return undefined;
   try {
@@ -416,11 +458,37 @@ async function fetchImage(raw: string | undefined, deps: PreviewDeps): Promise<s
     );
     // Accepted only if the bytes are an image, whatever the server said (§10).
     if (!isImageType(sniffMediaType(body.subarray(0, 32)))) return undefined;
-    return await deps.storeImage(new Uint8Array(body));
+    return new Uint8Array(body);
   } catch {
     // A preview without its image is still a preview.
     return undefined;
   }
+}
+
+async function fetchImage(raw: string | undefined, deps: PreviewDeps): Promise<string | undefined> {
+  const bytes = await fetchImageBytes(raw, deps);
+  return bytes ? await deps.storeImage(bytes) : undefined;
+}
+
+/**
+ * The site's icon for a web mention (PLAN.md P11.11): the first icon the page names that is
+ * really an image, else `/favicon.ico`; once per origin when the caller keeps a cache.
+ */
+async function fetchIcon(page: URL, named: readonly string[], deps: PreviewDeps) {
+  const origin = page.origin;
+  let bytes = deps.iconCache?.get(origin);
+  if (bytes === undefined) {
+    for (const href of [...named.slice(0, 2), new URL('/favicon.ico', page).href]) {
+      bytes = await fetchImageBytes(href, deps);
+      if (bytes) break;
+    }
+    if (deps.iconCache) {
+      // A few hundred sites at most in a session; the oldest goes first.
+      if (deps.iconCache.size >= 500) deps.iconCache.delete(deps.iconCache.keys().next().value!);
+      deps.iconCache.set(origin, bytes ?? null);
+    }
+  }
+  return bytes ? await deps.storeImage(bytes) : undefined;
 }
 
 /**
@@ -486,5 +554,10 @@ export async function fetchPreview(
   };
   if (head.description) preview.description = head.description;
   if (thumbnailAssetId) preview.thumbnailAssetId = thumbnailAssetId;
+  // Only mentions show the site's icon; YouTube's is drawn by the app (no fetch).
+  if (kind === 'mention') {
+    const iconAssetId = await fetchIcon(page.url, head.icons ?? [], deps);
+    if (iconAssetId) preview.iconAssetId = iconAssetId;
+  }
   return preview;
 }

@@ -235,7 +235,9 @@ describe('web mentions in rich text', () => {
         title: 'Example',
         author: '',
         provider: '',
+        description: '',
         thumbnailAssetId: '',
+        iconAssetId: '',
       },
     });
     expect(encodeInline(editor)).toEqual(stored);

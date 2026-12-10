@@ -14,6 +14,8 @@ export interface EditorHandle {
   /** Opens collapsed toggles above the block, scrolls to it and highlights it. */
   reveal(blockId: string, path: readonly string[]): void;
   focus(): void;
+  /** Turn links into mentions on this page (PLAN.md P11.11), as one undo step. */
+  mentionLinks(): Promise<void>;
 }
 
 const editors = new Map<EditorRole, EditorHandle>();

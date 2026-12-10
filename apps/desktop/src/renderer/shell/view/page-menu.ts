@@ -4,6 +4,7 @@ import { pickPage } from '../../dialogs/page-picker/picker';
 import { request } from '../../services/bridge';
 import { nav } from '../../services/navigation';
 import { notify } from '../../services/notices';
+import { editorFor } from '../../editor/saving/open-editors';
 import { duplicatePage, movePage, trashPage } from '../../services/page-actions';
 import { getWorkspace } from '../../services/workspace';
 import type { MenuItem } from '../../ui/menu/Menu';
@@ -24,6 +25,16 @@ export function pageMenuItems(pageId: string): MenuItem[] {
         ),
     },
     { label: 'Duplicate', icon: 'copy', run: () => void duplicatePage(pageId) },
+    {
+      // Links whose text is their address become web mentions (PLAN.md P11.11).
+      label: 'Turn links into mentions',
+      icon: 'link',
+      run: () => {
+        const editor = editorFor(pageId);
+        if (editor) void editor.mentionLinks();
+        else notify({ message: 'Open the page to turn its links into mentions.' });
+      },
+    },
     {
       label: 'Move to…',
       icon: 'move',

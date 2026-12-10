@@ -136,10 +136,21 @@ export async function showAssetInFolder(
 }
 
 /** Opens a web link in the default browser (http and https only). */
-export async function openWebLink(raw: string): Promise<BridgeResult<null>> {
+/** Web links a test build was asked to open, instead of opening them (see `openWebLink`). */
+export const openedLinks: string[] = [];
+
+/**
+ * Opens a web link in the default browser. Test builds with hidden windows only record it: a
+ * test that clicks a link must never reach the browser of the computer it runs on.
+ */
+export async function openWebLink(
+  raw: string,
+  options: { record?: boolean } = {},
+): Promise<BridgeResult<null>> {
   const url = parseWebUrl(raw);
   if (!url) return fail('invalid-request', 'Only web addresses can be opened.');
-  await shell.openExternal(url.href);
+  if (options.record) openedLinks.push(url.href);
+  else await shell.openExternal(url.href);
   return { ok: true, value: null };
 }
 

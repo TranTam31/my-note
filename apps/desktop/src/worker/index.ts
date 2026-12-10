@@ -72,6 +72,8 @@ import {
   resolveTargets,
   searchBlocks,
   restoreBlock,
+  findBareLinks,
+  mentionBareLinks,
   StoreError,
   trashBlock,
   turnIntoPage,
@@ -195,6 +197,8 @@ const handlers: { [K in WorkerOperationName]: Handler<K> } = {
   'pages.backlinks': (ws, { id }) => listBacklinks(ws.db, id),
   'search.query': (ws, { query, limit }) =>
     searchBlocks(ws.sqlite, query, limit === undefined ? {} : { limit }),
+  'links.findBare': (ws) => findBareLinks(ws.db),
+  'links.mention': (ws, { previews }) => mentionBareLinks(ws.db, previews),
   'trash.list': (ws) => listTrash(ws.db),
   'trash.purge': (ws, input) => purgeBlocks(ws.db, input),
   'assets.add': (ws, input) => storeAssetBytes(ws, input),

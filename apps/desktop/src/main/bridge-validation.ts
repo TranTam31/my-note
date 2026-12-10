@@ -219,6 +219,31 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
     .strict(),
   'player.open': z.object({ url: webUrl }).strict(),
   'links.open': z.object({ url: webUrl }).strict(),
+  'links.findBare': empty,
+  'links.mention': z
+    .object({
+      previews: z
+        .array(
+          z
+            .object({
+              source: z.string().min(1).max(8_192),
+              preview: z
+                .object({
+                  url: webUrl,
+                  title: z.string().max(10_000),
+                  description: z.string().max(10_000).optional(),
+                  provider: z.string().max(10_000).optional(),
+                  author: z.string().max(10_000).optional(),
+                  thumbnailAssetId: id.optional(),
+                  iconAssetId: id.optional(),
+                })
+                .strict(),
+            })
+            .strict(),
+        )
+        .max(200),
+    })
+    .strict(),
   'trash.list': empty,
   'trash.purge': z.object({ ids: z.array(id).max(10_000).optional() }).strict(),
   'recovery.save': z

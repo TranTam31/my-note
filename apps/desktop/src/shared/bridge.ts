@@ -12,6 +12,7 @@ import type {
 import type {
   AssetInfo,
   Backlink,
+  BareLinks,
   BlockLocation,
   DatabaseDetails,
   DatabaseQueryResult,
@@ -31,6 +32,7 @@ export type {
   AssetInfo,
   SearchHit,
   Backlink,
+  BareLinks,
   BlockLocation,
   DatabaseDetails,
   DatabaseQueryResult,
@@ -454,6 +456,16 @@ export interface Operations {
   'player.open': { payload: { url: string }; result: null };
   /** Opens a web link in the default browser. */
   'links.open': { payload: { url: string }; result: null };
+  /**
+   * Turn links into mentions (PLAN.md P11.11): the workspace's links whose text is their own
+   * address, counted before anything is fetched.
+   */
+  'links.findBare': { payload: Record<string, never>; result: BareLinks };
+  /** Turns the bare links with these addresses into web mentions, in one transaction. */
+  'links.mention': {
+    payload: { previews: { source: string; preview: LinkPreview }[] };
+    result: { links: number; blocks: number; change: TreeChange };
+  };
   'trash.list': { payload: Record<string, never>; result: TrashEntry[] };
   'trash.purge': { payload: { ids?: string[] }; result: { purged: number } };
   'recovery.save': { payload: RecoveryEntry; result: null };
@@ -541,6 +553,8 @@ export const OPERATION_NAMES = [
   'records.add',
   'records.update',
   'records.get',
+  'links.findBare',
+  'links.mention',
   'trash.list',
   'trash.purge',
   'recovery.save',

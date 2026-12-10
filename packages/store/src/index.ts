@@ -37,3 +37,4 @@ export * from './backup';
 export * from './keys';
 export * from './password-lock';
 export * from './notion-repair';
+export * from './link-mentions';

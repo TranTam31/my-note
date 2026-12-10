@@ -203,7 +203,7 @@ export const embed: BlockTypeDefinition<EmbedProps, null> = {
 
 /**
  * Asset IDs a stored block refers to (§6.11 invariant 6): `assetId` and `thumbnailAssetId` in its
- * props, and web mention thumbnails anywhere in its content (rich text, table cells). Nested props
+ * props, and web mention thumbnails and icons anywhere in its content (rich text, table cells). Nested props
  * (a fallback block's source record) are not looked at.
  */
 export function referencedAssets(props: unknown, content: unknown): string[] {
@@ -218,6 +218,7 @@ export function referencedAssets(props: unknown, content: unknown): string[] {
       const record = value as Record<string, unknown>;
       if (record.type === 'webMention') {
         if (typeof record.thumbnailAssetId === 'string') out.add(record.thumbnailAssetId);
+        if (typeof record.iconAssetId === 'string') out.add(record.iconAssetId);
       } else Object.values(record).forEach(walk);
     }
   };

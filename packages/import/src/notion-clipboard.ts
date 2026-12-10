@@ -607,15 +607,35 @@ function richText(title: unknown[]): Inline[] {
           };
           break;
         case 'lm': {
+          // A link mention (PLAN.md P11.11): a web mention from what Notion stored, with no
+          // fetch; its icon and thumbnail come later, on request.
           const link = isObject(value) ? value : {};
           const url = typeof link.href === 'string' ? link.href : '';
           if (/^https?:\/\//i.test(url)) {
-            const label = typeof link.title === 'string' && link.title ? link.title : url;
-            special = {
-              type: 'link',
-              href: url.slice(0, 8_192),
-              content: [{ type: 'text', text: label, styles: {} }],
+            const field = (...keys: string[]) => {
+              for (const key of keys) {
+                const found = link[key];
+                if (typeof found === 'string' && found.trim() !== '') {
+                  return found.trim().slice(0, 10_000);
+                }
+              }
+              return undefined;
             };
+            const mention: Inline = {
+              type: 'webMention',
+              url: url.slice(0, 8_192),
+              title: field('title') ?? '',
+            };
+            const author = field('link_author', 'author');
+            const provider = field('link_provider', 'provider');
+            const description = field('description');
+            if (author) mention.author = author;
+            if (provider) mention.provider = provider;
+            if (description) mention.description = description;
+            special = mention;
+          } else if (typeof link.title === 'string' && link.title.trim() !== '') {
+            // Not a web address (never opened): its title as plain text.
+            special = { type: 'text', text: link.title.slice(0, 10_000), styles: {} };
           }
           break;
         }

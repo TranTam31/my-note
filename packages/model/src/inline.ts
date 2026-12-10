@@ -53,7 +53,10 @@ export interface WebMentionInline {
   title: string;
   author?: string;
   provider?: string;
+  description?: string;
   thumbnailAssetId?: string;
+  /** The site's icon (PLAN.md P11.11), stored as an asset like the thumbnail. */
+  iconAssetId?: string;
 }
 
 /** An inline equation (PLAN.md P11.5): LaTeX source, drawn with KaTeX; its text is the source. */
@@ -109,7 +112,9 @@ const webMentionInlineSchema = z
     title: z.string().max(10_000),
     author: z.string().max(10_000).optional(),
     provider: z.string().max(10_000).optional(),
+    description: z.string().max(10_000).optional(),
     thumbnailAssetId: idSchema.optional(),
+    iconAssetId: idSchema.optional(),
   })
   .strict();
 

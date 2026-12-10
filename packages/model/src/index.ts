@@ -8,6 +8,7 @@ export * from './ordering';
 export * from './changes';
 export * from './batch';
 export * from './links';
+export * from './link-mentions';
 export * from './fragment';
 export * from './database/index';
 export * from './media';
