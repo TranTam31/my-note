@@ -31,7 +31,7 @@ export const ASSETS_FOLDER = 'assets';
 const STAGING_FOLDER = '.staging';
 const CHUNK = 1024 * 1024;
 
-export type AssetSource = 'paste' | 'drop' | 'file' | 'preview' | 'import';
+export type AssetSource = 'paste' | 'drop' | 'file' | 'preview' | 'import' | 'site';
 
 export interface AssetInfo {
   id: string;

@@ -204,6 +204,145 @@
   font-size: 15px;
 }
 
+.sitesHead {
+  margin: 36px 0 10px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Saved sites (design/web-tabs.html `.sites`). */
+.sites {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 6px;
+}
+
+.site {
+  position: relative;
+  border-radius: 10px;
+}
+
+.site:hover {
+  background: var(--bg-hover);
+}
+
+.site[data-dragged] {
+  opacity: 0.4;
+}
+
+/* Where a dragged tile lands: a line at the left of the tile it goes before. */
+.site[data-drop='before']::before {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: -4px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  content: '';
+}
+
+.siteOpen {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 16px 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.siteOpen:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.siteName {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.siteMore {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  opacity: 0;
+}
+
+.site:hover .siteMore,
+.site:focus-within .siteMore,
+.siteMore[aria-expanded='true'] {
+  opacity: 1;
+}
+
+.siteIcon {
+  flex: none;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.siteLetter {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 8px;
+  color: #fff;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.siteAdd {
+  color: var(--text-2);
+}
+
+.siteAddIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: var(--bg-active);
+}
+
+/* ★ in the address: filled when the page is saved. */
+.starred {
+  color: var(--c-amber-tx);
+}
+
+/* Save to the start page / Edit site. */
+.siteForm {
+  display: grid;
+  gap: 12px;
+  padding: 16px 16px 0;
+}
+
+.siteForm p {
+  margin: -6px 0 0;
+}
+
+.siteForm > div:last-child {
+  margin: 0 -16px;
+}
+
+.siteFormIcon {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-right: auto;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
 .startNote {
   display: flex;
   gap: 10px;

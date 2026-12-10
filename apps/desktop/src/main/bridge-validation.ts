@@ -50,6 +50,10 @@ export const MAX_RECOVERY_BYTES = 64 * 1024 * 1024;
 const bytes = z
   .instanceof(Uint8Array)
   .refine((value) => value.byteLength > 0 && value.byteLength <= MAX_ASSET_BYTES, 'size');
+/** A saved site's icon: a small PNG the renderer drew. */
+const siteIcon = z
+  .instanceof(Uint8Array)
+  .refine((value) => value.byteLength > 0 && value.byteLength <= 256 * 1024, 'size');
 const webUrl = z
   .string()
   .max(8_192)
@@ -273,6 +277,26 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
     })
     .strict(),
   'links.findBare': empty,
+  'sites.list': empty,
+  'sites.add': z
+    .object({
+      url: webUrl,
+      title: z.string().max(1_000),
+      icon: siteIcon.optional(),
+      iconAssetId: id.optional(),
+    })
+    .strict()
+    .refine((value) => !(value.icon && value.iconAssetId), 'one icon'),
+  'sites.update': z
+    .object({
+      id,
+      url: webUrl.optional(),
+      title: z.string().max(1_000).optional(),
+      icon: siteIcon.nullable().optional(),
+    })
+    .strict(),
+  'sites.remove': z.object({ id }).strict(),
+  'sites.move': z.object({ id, beforeId: id.nullable() }).strict(),
   'links.mention': z
     .object({
       previews: z

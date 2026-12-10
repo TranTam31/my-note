@@ -346,6 +346,86 @@ test('the bar opens the page in a browser profile and clears data, with native m
   expect(await inWebPage(LESSON, 'document.cookie')).toBe('');
 });
 
+test('the start page keeps saved sites: ★, Add site, edit, reorder, open, remove, after a restart', async () => {
+  const page = await start();
+  const tiles = page.getByTestId('saved-site');
+  const names = () => page.getByTestId('saved-site-name');
+  const dialog = page.getByTestId('site-dialog');
+
+  // ★ on a page: the dialog has its title and address; saved, the star is filled.
+  await mention(page).click();
+  await expectWebTab(page, 'Bài giảng đầu tiên', LESSON);
+  await expect(page.getByTestId('web-save')).not.toHaveAttribute('data-saved');
+  await page.getByTestId('web-save').click();
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId('site-title')).toHaveValue('Bài giảng đầu tiên');
+  await expect(page.getByTestId('site-url')).toHaveValue(LESSON);
+  await page.getByTestId('site-save').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('web-save')).toHaveAttribute('data-saved', 'true');
+
+  // The start page lists it with the page's icon.
+  await page.getByTestId('web-start').click();
+  await expect(webView(page)).toHaveAttribute('data-state', 'start');
+  await expect(names()).toHaveText(['Bài giảng đầu tiên']);
+  await expect(tiles.first().getByTestId('site-icon')).toBeVisible();
+
+  // Add site by hand: an address without https, a name; a refused scheme is explained.
+  await page.getByTestId('saved-site-add').click();
+  await page.getByTestId('site-url').fill('file:///C:/Windows/win.ini');
+  await page.getByTestId('site-save').click();
+  await expect(page.getByTestId('site-error')).toContainText('http and https');
+  await page.getByTestId('site-url').fill('news.example/bai-viet');
+  await page.getByTestId('site-title').fill('Tin tức');
+  await page.getByTestId('site-save').click();
+  await expect(names()).toHaveText(['Bài giảng đầu tiên', 'Tin tức']);
+  await expect(tiles.nth(1)).toHaveAttribute('data-url', ARTICLE);
+  await expect(tiles.nth(1).getByTestId('site-letter')).toHaveText('T');
+
+  // Edit from ⋯.
+  await tiles.nth(1).hover();
+  await tiles.nth(1).getByTestId('saved-site-more').click();
+  await page.getByTestId('saved-site-menu').getByTestId('site-edit').click();
+  await page.getByTestId('site-title').fill('Báo');
+  await page.getByTestId('site-save').click();
+  await expect(names()).toHaveText(['Bài giảng đầu tiên', 'Báo']);
+
+  // Drag the second tile before the first.
+  await tiles.nth(1).dragTo(tiles.nth(0), { targetPosition: { x: 6, y: 30 } });
+  await expect(names()).toHaveText(['Báo', 'Bài giảng đầu tiên']);
+
+  // The middle button opens a web tab behind; a click opens the site in this tab.
+  const webTabs = page.locator('[data-testid="tab"][data-kind="web"]');
+  await expect(webTabs).toHaveCount(1);
+  await tiles.nth(1).getByTestId('saved-site-open').click({ button: 'middle' });
+  await expect(webTabs).toHaveCount(2);
+  await expect(webView(page)).toHaveAttribute('data-state', 'start');
+  await tiles.first().getByTestId('saved-site-open').click();
+  await expectWebTab(page, 'Bài viết hay', ARTICLE);
+  // A site saved without an icon is no longer starred as unsaved, and stays a letter (no icon).
+  await expect(page.getByTestId('web-save')).toHaveAttribute('data-saved', 'true');
+
+  // Remove from the ★'s dialog, then Undo puts it back where it was.
+  await page.getByTestId('web-save').click();
+  await page.getByTestId('site-remove').click();
+  await expect(page.getByTestId('web-save')).not.toHaveAttribute('data-saved');
+  const notice = page.getByTestId('notice').filter({ hasText: 'Removed “Báo”' });
+  await notice.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByTestId('web-save')).toHaveAttribute('data-saved', 'true');
+  await page.getByTestId('web-start').click();
+  await expect(names()).toHaveText(['Báo', 'Bài giảng đầu tiên']);
+
+  // Saved sites live in the workspace: after a restart they are there, in order, icon included.
+  const userDataDir = launched!.userDataDir;
+  await launched!.app.close();
+  launched = null;
+  const again = await start(userDataDir);
+  await again.keyboard.press('Control+t');
+  await again.keyboard.press('Enter');
+  await expect(again.getByTestId('saved-site-name')).toHaveText(['Báo', 'Bài giảng đầu tiên']);
+  await expect(again.getByTestId('saved-site').nth(1).getByTestId('site-icon')).toBeVisible();
+});
+
 test('web tabs refuse permissions, downloads and other schemes; new windows become tabs', async () => {
   const page = await start();
   await mention(page).click();

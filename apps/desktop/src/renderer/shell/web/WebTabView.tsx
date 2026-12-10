@@ -3,11 +3,12 @@
 // box is, and draws in its place the start page, MyNote's error page, or a snapshot of the page
 // while a dialog, a menu or the floating sidebar covers it.
 import { displayAddress, readTypedAddress } from '@mynote/model';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { BrowserChoice, WebTabStatus } from '../../../shared/bridge';
 import { browserProfileItems } from '../../blocks/media/LinkActions';
 import { copyLink, loadBrowsers, openLink } from '../../services/links';
 import { notify } from '../../services/notices';
+import { savedSites, siteFor, useSavedSites } from '../../services/saved-sites';
 import { useWebTabStatus, webTabs } from '../../services/web-tabs';
 import { Button } from '../../ui/button/Button';
 import { IconButton } from '../../ui/button/IconButton';
@@ -15,6 +16,8 @@ import { useCovered } from '../../ui/covered';
 import { Icon } from '../../ui/icon/Icon';
 import { popupNativeMenu } from '../../services/native-menu';
 import type { WebTab } from '../tabs/tabs';
+import { openSiteDialog } from './SiteDialog';
+import { StartPage } from './StartPage';
 import styles from './WebTab.module.css';
 
 export interface WebTabViewProps {
@@ -205,10 +208,52 @@ function WebBar({
           onClick={onStart}
         />
       </div>
-      <Address url={tab.url} editing={editing && !onStartPage} onEdit={onEdit} onGo={onGo} />
+      <Address
+        url={tab.url}
+        editing={editing && !onStartPage}
+        onEdit={onEdit}
+        onGo={onGo}
+        star={tab.url !== null && <SaveStar url={tab.url} status={status} />}
+      />
       {tab.url !== null && <OpenOutside url={tab.url} />}
       <MoreMenu />
     </header>
+  );
+}
+
+/** ★: saves the page to the start page, or edits it when it is saved (filled). */
+function SaveStar({ url, status }: { url: string; status: WebTabStatus | null | undefined }) {
+  const sites = useSavedSites();
+  const saved = siteFor(sites, url);
+  const favicon = status?.favicon;
+  // A site saved without an icon (by hand) takes the page's icon once it is visited.
+  useEffect(() => {
+    if (saved && saved.iconAssetId === null && favicon) {
+      void savedSites.update(saved.id, { favicon });
+    }
+  }, [saved, favicon]);
+  return (
+    <IconButton
+      icon={saved ? 'star-on' : 'star'}
+      label={saved ? 'Saved to the start page' : 'Save to the start page'}
+      size="small"
+      className={saved ? styles.starred : undefined}
+      data-testid="web-save"
+      data-saved={saved ? true : undefined}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() =>
+        openSiteDialog(
+          saved
+            ? { kind: 'edit', site: saved }
+            : {
+                kind: 'add',
+                url,
+                title: status?.title ?? '',
+                ...(status?.favicon ? { favicon: status.favicon } : {}),
+              },
+        )
+      }
+    />
   );
 }
 
@@ -217,11 +262,13 @@ function Address({
   editing,
   onEdit,
   onGo,
+  star,
 }: {
   url: string | null;
   editing: boolean;
   onEdit(editing: boolean): void;
   onGo(text: string): void;
+  star: ReactNode;
 }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -250,6 +297,7 @@ function Address({
           <span className={styles.path}>{shown.rest}</span>
         </button>
       )}
+      {star}
       <IconButton
         icon={copied ? 'tick' : 'copy'}
         label={copied ? 'Copied' : 'Copy link'}
@@ -347,46 +395,6 @@ function MoreMenu() {
         ])
       }
     />
-  );
-}
-
-/** The page a new web tab opens on (saved sites come with PLAN.md P12.3). */
-function StartPage({ onGo }: { onGo(text: string): void }) {
-  const [text, setText] = useState('');
-  return (
-    <div className={styles.start} data-testid="web-start-page">
-      <div className={styles.startInner}>
-        <h1 className={styles.startTitle}>
-          <Icon name="globe" size={22} />
-          Web
-        </h1>
-        <label className={styles.bigAddress}>
-          <Icon name="search" size={18} />
-          <input
-            autoFocus
-            value={text}
-            placeholder="Type an address or search the web"
-            aria-label="Address or search"
-            data-testid="web-start-input"
-            spellCheck={false}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing || event.key !== 'Enter') return;
-              event.preventDefault();
-              onGo(text);
-            }}
-          />
-        </label>
-        <p className={styles.startNote}>
-          <Icon name="eye-off" size={15} />
-          <span>
-            Web tabs are private. Nothing is kept: no history, cookies or sign-ins, and web tabs
-            close for good when MyNote closes. Use <b>Open in browser</b> for sites that need your
-            account.
-          </span>
-        </p>
-      </div>
-    </div>
   );
 }
 

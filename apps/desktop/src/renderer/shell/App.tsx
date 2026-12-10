@@ -28,6 +28,7 @@ import { Sidebar } from './sidebar/Sidebar';
 import { useSidebar } from './sidebar/useSidebar';
 import { TabStrip } from './tabs/TabStrip';
 import { ViewBar } from './view/ViewBar';
+import { SiteDialog } from './web/SiteDialog';
 import { FOCUS_ADDRESS_EVENT, WebTabView } from './web/WebTabView';
 import { listenToWebTabs, webTabs } from '../services/web-tabs';
 import { IconButton } from '../ui/button/IconButton';
@@ -521,6 +522,7 @@ function Workbench({
       {trashOpen && <TrashDialog onClose={() => setTrashOpen(false)} />}
       <PagePicker />
       <SearchDialog />
+      <SiteDialog />
       <PasteReport />
       <ImportReport />
       <LinkMentionsDialog />

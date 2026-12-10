@@ -115,3 +115,21 @@ export const importOrigins = sqliteTable(
     index('import_origins_local').on(t.localId),
   ],
 );
+
+/**
+ * Sites saved to the web tabs' start page (PLAN.md P12.3), in their order. Kept in the workspace,
+ * so archives and backups carry them; the icon is an asset (a PNG the renderer made).
+ */
+export const savedSites = sqliteTable(
+  'saved_sites',
+  {
+    id: text('id').primaryKey(),
+    url: text('url').notNull(),
+    title: text('title').notNull(),
+    iconAssetId: text('icon_asset_id').references(() => assets.id),
+    sortKey: text('sort_key').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [index('saved_sites_order').on(t.sortKey)],
+);

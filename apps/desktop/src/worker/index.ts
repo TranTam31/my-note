@@ -41,6 +41,11 @@ import {
   sweepAssetFiles,
   unlockKeys,
   collectWorkspaceRows,
+  addSite,
+  listSites,
+  moveSite,
+  removeSite,
+  updateSite,
   restoreWorkspace,
   restoreBackup,
   writeBackup,
@@ -199,6 +204,29 @@ const handlers: { [K in WorkerOperationName]: Handler<K> } = {
     searchBlocks(ws.sqlite, query, limit === undefined ? {} : { limit }),
   'links.findBare': (ws) => findBareLinks(ws.db),
   'links.mention': (ws, { previews }) => mentionBareLinks(ws.db, previews),
+  'sites.list': (ws) => listSites(ws.db),
+  'sites.add': (ws, { url, title, icon, iconAssetId }) =>
+    addSite(ws.db, {
+      url,
+      title,
+      iconAssetId: icon
+        ? storeAssetBytes(ws, { bytes: icon, source: 'site' }).id
+        : (iconAssetId ?? null),
+    }),
+  'sites.update': (ws, { id, url, title, icon }) =>
+    updateSite(ws.db, {
+      id,
+      ...(url === undefined ? {} : { url }),
+      ...(title === undefined ? {} : { title }),
+      ...(icon === undefined
+        ? {}
+        : { iconAssetId: icon ? storeAssetBytes(ws, { bytes: icon, source: 'site' }).id : null }),
+    }),
+  'sites.remove': (ws, { id }) => {
+    removeSite(ws.db, id);
+    return null;
+  },
+  'sites.move': (ws, input) => moveSite(ws.db, input),
   'trash.list': (ws) => listTrash(ws.db),
   'trash.purge': (ws, input) => purgeBlocks(ws.db, input),
   'assets.add': (ws, input) => storeAssetBytes(ws, input),

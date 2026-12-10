@@ -4,6 +4,7 @@
 //   blocks/NNNN.jsonl  every block row, trash included, a chunk per file
 //   assets.jsonl       every asset row
 //   imports.json       import runs and the origins of imported blocks
+//   sites.json         saved sites of the web tabs' start page (version 2 on)
 //   assets/<sha256>    every stored file, under its own hash
 // Writing: manifest last, into a `.partial` file renamed when complete. Reading: the file list
 // must match the manifest exactly and every file its checksum before anything is used. Turning
@@ -15,7 +16,8 @@ import { ZIP_LIMITS, type ZipArchive } from './zip';
 import { ZipWriter } from './zip-writer';
 
 export const ARCHIVE_FORMAT = 'mynote-archive';
-export const ARCHIVE_VERSION = 1;
+/** 2 added `sites.json` (PLAN.md P12.3); version 1 archives are read with no saved sites. */
+export const ARCHIVE_VERSION = 2;
 
 export const ARCHIVE_LIMITS = {
   /** Block rows per `blocks/NNNN.jsonl` file, and bytes before a chunk is closed early. */
@@ -23,7 +25,7 @@ export const ARCHIVE_LIMITS = {
   chunkBytes: 64 * 1024 * 1024,
   /** Room for the JSON files under the reader's entry limit. */
   maxAssets: ZIP_LIMITS.maxEntries - 1_000,
-  /** `manifest.json`, `meta.json`, `imports.json`. */
+  /** `manifest.json`, `meta.json`, `imports.json`, `sites.json`. */
   maxSmallFileBytes: 64 * 1024 * 1024,
 };
 
@@ -64,6 +66,16 @@ export interface ArchiveOrigin {
   localId: string;
 }
 
+export interface ArchiveSite {
+  id: string;
+  url: string;
+  title: string;
+  iconAssetId: string | null;
+  sortKey: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 /** Every row an archive carries. */
 export interface ArchiveRows {
   meta: Record<string, string>;
@@ -71,6 +83,7 @@ export interface ArchiveRows {
   assets: ArchiveAsset[];
   importRuns: ArchiveImportRun[];
   origins: ArchiveOrigin[];
+  sites: ArchiveSite[];
 }
 
 const fileSchema = z.object({
@@ -89,6 +102,7 @@ const manifestSchema = z.object({
     assets: z.number().int().min(0),
     importRuns: z.number().int().min(0),
     origins: z.number().int().min(0),
+    sites: z.number().int().min(0).optional(),
   }),
   blockFiles: z.array(z.string().regex(/^blocks\/\d{4,6}\.jsonl$/)).max(100_000),
   files: z.record(z.string(), fileSchema),
@@ -146,6 +160,19 @@ const importsSchema = z
     ),
   })
   .strict();
+const sitesSchema = z.array(
+  z
+    .object({
+      id: z.string().min(1).max(100),
+      url: z.string().min(1).max(8_192),
+      title: z.string().max(1_000),
+      iconAssetId: z.string().min(1).max(100).nullable(),
+      sortKey: z.string().min(1).max(1_000),
+      createdAt: timeSchema,
+      updatedAt: timeSchema,
+    })
+    .strict(),
+);
 const metaSchema = z.record(z.string().max(200), z.string().max(10_000));
 
 export type ArchiveErrorCode =
@@ -227,6 +254,7 @@ export async function writeArchive(
       encoder.encode(rows.assets.map((a) => `${JSON.stringify(a)}\n`).join('')),
     );
     await add('imports.json', json({ importRuns: rows.importRuns, origins: rows.origins }));
+    await add('sites.json', json(rows.sites));
     for (const asset of rows.assets) {
       const data = await options.readAsset(asset.sha256);
       if (data.length !== asset.size || sha256(data) !== asset.sha256) {
@@ -246,6 +274,7 @@ export async function writeArchive(
         assets: rows.assets.length,
         importRuns: rows.importRuns.length,
         origins: rows.origins.length,
+        sites: rows.sites.length,
       },
       blockFiles,
       files,
@@ -388,12 +417,16 @@ export async function openArchive(zip: ZipArchive): Promise<OpenedArchive> {
       return check(assetSchema, value, 'assets.jsonl') as ArchiveAsset;
     });
   const imports = check(importsSchema, await readSmall('imports.json'), 'imports.json');
+  // Saved sites came with version 2; a version 1 archive has none.
+  const hasSites = manifest.version >= 2;
+  const sites = hasSites ? check(sitesSchema, await readSmall('sites.json'), 'sites.json') : [];
 
   const counts = {
     blocks: blocks.length,
     assets: assets.length,
     importRuns: imports.importRuns.length,
     origins: imports.origins.length,
+    ...(hasSites ? { sites: sites.length } : {}),
   };
   if (JSON.stringify(counts) !== JSON.stringify(manifest.counts)) {
     throw new ArchiveError(
@@ -424,6 +457,7 @@ export async function openArchive(zip: ZipArchive): Promise<OpenedArchive> {
     'meta.json',
     'assets.jsonl',
     'imports.json',
+    ...(hasSites ? ['sites.json'] : []),
     ...manifest.blockFiles,
     ...[...assetRows].map((s) => `assets/${s}`),
   ]);
@@ -438,7 +472,14 @@ export async function openArchive(zip: ZipArchive): Promise<OpenedArchive> {
 
   return {
     manifest,
-    rows: { meta, blocks, assets, importRuns: imports.importRuns, origins: imports.origins },
+    rows: {
+      meta,
+      blocks,
+      assets,
+      importRuns: imports.importRuns,
+      origins: imports.origins,
+      sites,
+    },
     readAsset: (hash) => readVerified(`assets/${hash}`),
   };
 }

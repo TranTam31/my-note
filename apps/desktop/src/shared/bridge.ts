@@ -22,6 +22,7 @@ import type {
   PageSummary,
   Position,
   ResolvedTarget,
+  SavedSite,
   SearchHit,
   SidebarPage,
   TrashEntry,
@@ -31,6 +32,7 @@ import type {
 export type {
   AssetInfo,
   SearchHit,
+  SavedSite,
   Backlink,
   BareLinks,
   BlockLocation,
@@ -501,6 +503,24 @@ export interface Operations {
     payload: { previews: { source: string; preview: LinkPreview }[] };
     result: { links: number; blocks: number; change: TreeChange };
   };
+  /** Sites saved to the web tabs' start page, in order (PLAN.md P12.3). */
+  'sites.list': { payload: Record<string, never>; result: SavedSite[] };
+  /**
+   * Saves a site after the others; `icon` is a PNG stored as an asset, `iconAssetId` one already
+   * stored (Undo after removing a site).
+   */
+  'sites.add': {
+    payload: { url: string; title: string; icon?: Uint8Array; iconAssetId?: string };
+    result: SavedSite;
+  };
+  /** Changes a site; `icon: null` removes its icon. */
+  'sites.update': {
+    payload: { id: string; url?: string; title?: string; icon?: Uint8Array | null };
+    result: SavedSite;
+  };
+  'sites.remove': { payload: { id: string }; result: null };
+  /** Moves a site before `beforeId` (null: to the end); answers the new order. */
+  'sites.move': { payload: { id: string; beforeId: string | null }; result: SavedSite[] };
   'trash.list': { payload: Record<string, never>; result: TrashEntry[] };
   'trash.purge': { payload: { ids?: string[] }; result: { purged: number } };
   'recovery.save': { payload: RecoveryEntry; result: null };
@@ -599,6 +619,11 @@ export const OPERATION_NAMES = [
   'records.get',
   'links.findBare',
   'links.mention',
+  'sites.list',
+  'sites.add',
+  'sites.update',
+  'sites.remove',
+  'sites.move',
   'trash.list',
   'trash.purge',
   'recovery.save',

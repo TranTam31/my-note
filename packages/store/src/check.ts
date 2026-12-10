@@ -1,5 +1,12 @@
 // Workspace check: verifies the invariants of ARCHITECTURE.md §6.11 and reports every problem.
-import { allowsChild, blockTypes, referencedAssets, type Registry } from '@mynote/model';
+import {
+  allowsChild,
+  blockTypes,
+  isWebTabUrl,
+  keyBetween,
+  referencedAssets,
+  type Registry,
+} from '@mynote/model';
 import { sql } from 'drizzle-orm';
 import { canonicalJson, derivedText } from './blocks';
 import type { SqliteConnection, WorkspaceDb } from './workspace';
@@ -17,7 +24,8 @@ export interface WorkspaceProblem {
     | 'derived-text'
     | 'links'
     | 'search-index'
-    | 'missing-asset';
+    | 'missing-asset'
+    | 'saved-site';
   blockId?: string;
   message: string;
 }
@@ -170,6 +178,28 @@ export function checkWorkspace(
       blockId: sourceId,
       message: 'Links from a block that does not exist.',
     });
+  }
+
+  // 7. Saved sites (PLAN.md P12.3): a web address, a valid position, an icon that exists.
+  const sites = db.all<{ id: string; url: string; sort_key: string; icon_asset_id: string | null }>(
+    sql`SELECT id, url, sort_key, icon_asset_id FROM saved_sites`,
+  );
+  for (const site of sites) {
+    let validKey = true;
+    try {
+      keyBetween(site.sort_key, null);
+    } catch {
+      validKey = false;
+    }
+    if (!isWebTabUrl(site.url) || !validKey) {
+      problems.push({ kind: 'saved-site', message: `Saved site ${site.id} is invalid.` });
+    }
+    if (site.icon_asset_id !== null && !assetIds.has(site.icon_asset_id)) {
+      problems.push({
+        kind: 'missing-asset',
+        message: `Asset ${site.icon_asset_id} of saved site ${site.id} does not exist.`,
+      });
+    }
   }
 
   // 5. Both full-text indexes match their content table.

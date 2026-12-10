@@ -18,6 +18,7 @@ import {
   type ArchiveRows,
 } from '@mynote/import/files';
 import {
+  addSite,
   assetFilePath,
   checkWorkspace,
   collectWorkspaceRows,
@@ -34,6 +35,10 @@ import { makeTempDir, STORE_MIGRATIONS } from '../../helpers/temp-dir';
 import { openTestWorkspace, paragraph } from '../../helpers/workspace';
 import { buildZip } from '../../helpers/zip-writer';
 
+const RED_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
+  'base64',
+);
 const FIXTURE = join(import.meta.dirname, '../../fixtures/notion-export/test-page.zip');
 
 function tempDir(): string {
@@ -67,6 +72,10 @@ async function seeded(): Promise<{ ws: Workspace; trashedId: string }> {
   apply([paragraph(randomUUID(), pageId, 'Đoạn văn sẽ còn nguyên sau khi mở lại')]);
   const trashed = createPage(ws.db, { parentId: ws.rootId, title: 'Trang trong thùng rác' });
   trashBlock(ws.db, { id: trashed.page.id });
+  // Saved sites of the start page (P12.3), one with an icon.
+  const icon = storeAssetBytes(ws, { bytes: RED_PNG, source: 'site' });
+  addSite(ws.db, { url: 'https://lessons.example/', title: 'Bài giảng', iconAssetId: icon.id });
+  addSite(ws.db, { url: 'https://news.example/', title: '' });
   return { ws, trashedId: trashed.page.id };
 }
 
@@ -155,6 +164,10 @@ describe('archive round trip', () => {
       tableRows(ws, 'import_origins', 'import_run_id, source_system, source_id'),
     );
     expect(tableRows(copy, 'meta', 'key')).toEqual(tableRows(ws, 'meta', 'key'));
+    expect(written.manifest.counts.sites).toBe(2);
+    expect(tableRows(copy, 'saved_sites', 'sort_key')).toEqual(
+      tableRows(ws, 'saved_sites', 'sort_key'),
+    );
     const trashed = copy.sqlite
       .prepare<[string], { deleted_at: number | null }>(
         'SELECT deleted_at FROM blocks WHERE id = ?',
@@ -303,6 +316,9 @@ describe('refused archives', () => {
     const { rows, assets } = await small();
     const archive = await open(craft(rows, assets));
     expect(archive.rows.blocks).toHaveLength(rows.blocks.length);
+    // A version 1 archive, written before saved sites, opens with none.
+    expect(archive.manifest.version).toBe(1);
+    expect(archive.rows.sites).toEqual([]);
   });
 
   it('a ZIP without a manifest, or another format', async () => {
@@ -317,7 +333,7 @@ describe('refused archives', () => {
   it('a newer version', async () => {
     const { rows, assets } = await small();
     await expectArchiveError(
-      craft(rows, assets, { manifest: (m) => (m.version = 2) }),
+      craft(rows, assets, { manifest: (m) => (m.version = 3) }),
       'newer-version',
     );
   });
