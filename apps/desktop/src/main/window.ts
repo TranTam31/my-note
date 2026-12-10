@@ -45,7 +45,15 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
     // The top row (sidebar head and tab strip) is the title bar; Windows draws its window buttons
     // over the row's right end (PLAN.md P13.1).
     ...(hidden
-      ? { x: -32000, y: -32000, transparent: true, frame: false, skipTaskbar: true }
+      ? // Never full screen: Electron would put the window on the screen when a web page asks.
+        {
+          x: -32000,
+          y: -32000,
+          transparent: true,
+          frame: false,
+          skipTaskbar: true,
+          fullscreenable: false,
+        }
       : { titleBarStyle: 'hidden', titleBarOverlay: titleBarOverlay() }),
     webPreferences: {
       preload: options.preload,

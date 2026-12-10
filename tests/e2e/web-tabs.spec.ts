@@ -744,3 +744,67 @@ test("Ctrl+F finds in a web page with Chromium's find; the bar moves the page do
   await expect.poll(() => inWebPage(FIND_PAGE, 'getSelection().toString()')).toBe('lần');
   await expect.poll(pageBounds).toBe(yBefore);
 });
+
+test('a web page goes full screen over the whole window and comes back', async () => {
+  const page = await start();
+  await mention(page).click();
+  await expectWebTab(page, 'Bài giảng đầu tiên', LESSON);
+  /** The page's native view and the window's content area, from the main process. */
+  const geometry = () =>
+    launched!.app.evaluate(({ BrowserWindow }, url) => {
+      const window = BrowserWindow.getAllWindows()[0]!;
+      const view = window.contentView.children.find(
+        (child) =>
+          'webContents' in child &&
+          (child as Electron.WebContentsView).webContents.getURL() === url,
+      )!;
+      const [width, height] = window.getContentSize();
+      const children = window.contentView.children;
+      return {
+        view: view.getBounds(),
+        window: { x: 0, y: 0, width: width!, height: height! },
+        onTop: children[children.length - 1] === view,
+        // Test windows stay off the screen, never full screen.
+        offScreen: window.getBounds().x < -10000 && !window.isFullScreen(),
+      };
+    }, LESSON);
+  const before = (await geometry()).view;
+  expect(before.y).toBeGreaterThan(0);
+  // Back in its place: where it was, reaching the window's right and bottom edges (a hidden test
+  // window may come back from Electron's own full screen a couple of pixels larger).
+  const placedUnderBar = (now: Awaited<ReturnType<typeof geometry>>) =>
+    now.view.x === before.x &&
+    now.view.y === before.y &&
+    now.view.x + now.view.width === now.window.width &&
+    now.view.y + now.view.height === now.window.height;
+
+  // A video player's full screen button: allowed (not recorded as refused), over the whole window.
+  const enter = "document.querySelector('h1').requestFullscreen().then(() => 'full')";
+  expect(await inWebPage(LESSON, enter)).toBe('full');
+  await expect
+    .poll(async () => {
+      const now = await geometry();
+      return now.onTop && now.offScreen && JSON.stringify(now.view) === JSON.stringify(now.window);
+    })
+    .toBe(true);
+  expect((await records()).refusedPermissions).not.toContain('fullscreen');
+
+  // Escape in the page leaves full screen; the page goes back to its place under the bar.
+  await launched!.app.evaluate(({ webContents }, url) => {
+    const contents = webContents.getAllWebContents().find((c) => c.getURL() === url)!;
+    contents.focus();
+    contents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    contents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+  }, LESSON);
+  await expect.poll(async () => placedUnderBar(await geometry())).toBe(true);
+  expect(await inWebPage(LESSON, 'document.fullscreenElement === null')).toBe(true);
+
+  // Switching to another tab while in full screen leaves it too.
+  expect(await inWebPage(LESSON, enter)).toBe('full');
+  await expect.poll(async () => (await geometry()).view.y).toBe(0);
+  await page.locator('[data-testid="tab"][data-kind="page"]').first().click();
+  await expectMainPage(page, 'Links');
+  await expect.poll(() => inWebPage(LESSON, 'document.fullscreenElement === null')).toBe(true);
+  await page.locator('[data-testid="tab"][data-kind="web"]').click();
+  await expect.poll(async () => placedUnderBar(await geometry())).toBe(true);
+});

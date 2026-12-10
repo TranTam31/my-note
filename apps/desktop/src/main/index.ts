@@ -111,7 +111,9 @@ const webTabs = new WebTabs({
       mainWindow.webContents.send(WEB_TAB_CHANNEL, event);
   },
   onInput: () => lock?.noteInput(),
-  ...(hiddenWindowsRequested() ? { testWeb: { origin: fakeWeb ?? null } } : {}),
+  ...(hiddenWindowsRequested()
+    ? { testWeb: { origin: fakeWeb ?? null }, windowFullScreen: false }
+    : {}),
   records: webTabRecords,
 });
 (globalThis as { __mynoteWebTabs?: WebTabs }).__mynoteWebTabs = webTabs;

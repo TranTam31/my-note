@@ -42,6 +42,11 @@ export interface WebTabsOptions {
    */
   testWeb?: { origin: string | null };
   records?: WebTabRecords;
+  /**
+   * Whether a page's full screen also makes the window full screen. Off for hidden test windows,
+   * which must never appear on screen: the page still covers the whole window.
+   */
+  windowFullScreen?: boolean;
 }
 
 interface TabRecord {
@@ -61,6 +66,8 @@ export class WebTabs {
   private shown: string | null = null;
   private bounds: WebTabBounds = { x: 0, y: 0, width: 0, height: 0 };
   private clock = 0;
+  /** The tab whose page is in full screen (a video's button, `requestFullscreen`), if any. */
+  private fullScreen: string | null = null;
 
   constructor(private readonly options: WebTabsOptions) {}
 
@@ -70,11 +77,17 @@ export class WebTabs {
     const ses = session.fromPartition(WEB_PARTITION);
     const records = this.options.records;
     ses.setUserAgent(chromeUserAgent(app.userAgentFallback));
+    // Every permission is refused except full screen, which a video player needs; the page goes
+    // back with Escape or its own button.
     ses.setPermissionRequestHandler((_contents, permission, callback) => {
+      if (permission === 'fullscreen') {
+        callback(true);
+        return;
+      }
       records?.refusedPermissions.push(permission);
       callback(false);
     });
-    ses.setPermissionCheckHandler(() => false);
+    ses.setPermissionCheckHandler((_contents, permission) => permission === 'fullscreen');
     ses.setDevicePermissionHandler(() => false);
     ses.on('will-download', (event, item) => {
       records?.cancelledDownloads.push(item.getURL());
@@ -236,6 +249,12 @@ export class WebTabs {
     const allowPinch = () => void contents.setVisualZoomLevelLimits(1, PINCH_MAX).catch(() => {});
     allowPinch();
     contents.on('did-finish-load', allowPinch);
+    // Full screen: the window goes full screen and the page covers all of it; leaving puts both
+    // back. Electron leaves a view's bounds alone, so MyNote places it.
+    contents.on('enter-html-full-screen', () => this.setFullScreen(tabId, true));
+    contents.on('leave-html-full-screen', () => {
+      if (this.fullScreen === tabId) this.setFullScreen(tabId, false);
+    });
     // Find in the page (PLAN.md P13.5): where it stands, for the bar in MyNote's renderer.
     contents.on('found-in-page', (_event, result) => {
       if (result.matches === undefined) return;
@@ -287,6 +306,12 @@ export class WebTabs {
     else if (input.alt && !ctrl && key === 'ArrowRight') command = 'forward';
     else if (key === 'F5' || (ctrl && !input.alt && key.toLowerCase() === 'r')) command = 'reload';
     else if (key === 'Escape' && contents.isLoading()) command = 'stop';
+    if (key === 'Escape' && this.fullScreen === tabId) {
+      // Escape leaves a page's full screen, as in Chrome (Electron does not for a view).
+      event.preventDefault();
+      this.exitFullScreen();
+      return;
+    }
     if (command) {
       event.preventDefault();
       this.command(tabId, command);
@@ -328,6 +353,8 @@ export class WebTabs {
 
   private unload(record: TabRecord): void {
     const view = record.view;
+    if (this.fullScreen !== null && this.tabs.get(this.fullScreen) === record)
+      this.exitFullScreen();
     record.view = null;
     if (!view) return;
     const window = this.options.window();
@@ -347,8 +374,61 @@ export class WebTabs {
     }
   }
 
+  /** A page enters or leaves full screen. */
+  private setFullScreen(tabId: string, on: boolean): void {
+    const window = this.options.window();
+    if (!window || window.isDestroyed()) return;
+    if (on && this.fullScreen !== null && this.fullScreen !== tabId) this.exitFullScreen();
+    this.fullScreen = on ? tabId : null;
+    if (on) {
+      window.on('resize', this.placeShown);
+      window.on('leave-full-screen', this.windowLeft);
+    } else {
+      window.off('resize', this.placeShown);
+      window.off('leave-full-screen', this.windowLeft);
+    }
+    // MyNote has no full screen of its own (no F11), so leaving one always restores the window.
+    if (this.options.windowFullScreen !== false && window.isFullScreen() !== on) {
+      window.setFullScreen(on);
+    }
+    this.placeShown();
+  }
+
+  /** The page in full screen leaves it (another tab shown, the tab closed). */
+  private exitFullScreen(): void {
+    const tabId = this.fullScreen;
+    if (tabId === null) return;
+    const contents = this.tabs.get(tabId)?.view?.webContents;
+    this.setFullScreen(tabId, false);
+    if (contents && !contents.isDestroyed()) {
+      void contents
+        .executeJavaScript('document.fullscreenElement && document.exitFullscreen()')
+        .catch(() => {});
+    }
+  }
+
+  /** The window left full screen by other means (Windows' own keys): the page leaves it too. */
+  private readonly windowLeft = (): void => this.exitFullScreen();
+
+  private readonly placeShown = (): void => {
+    const view = this.shown === null ? null : this.tabs.get(this.shown)?.view;
+    if (view) this.place(view);
+  };
+
   private place(view: WebContentsView): void {
     const window = this.options.window();
+    if (
+      window &&
+      !window.isDestroyed() &&
+      this.fullScreen !== null &&
+      this.tabs.get(this.fullScreen)?.view === view
+    ) {
+      // Above MyNote's page (and the other views), over the whole window.
+      const [width, height] = window.getContentSize();
+      window.contentView.addChildView(view);
+      view.setBounds({ x: 0, y: 0, width: width!, height: height! });
+      return;
+    }
     const zoom = window && !window.isDestroyed() ? window.webContents.getZoomFactor() : 1;
     view.setBounds({
       x: Math.round(this.bounds.x * zoom),
@@ -365,6 +445,7 @@ export class WebTabs {
         ? null
         : (this.tabs.get(tabId) ?? (options.url ? this.record(tabId, options.url) : null));
     const previous = this.shown;
+    if (this.fullScreen !== null && this.fullScreen !== tabId) this.exitFullScreen();
     this.shown = record ? tabId : null;
     for (const [id, other] of this.tabs) {
       if (id !== this.shown) other.view?.setVisible(false);
@@ -442,6 +523,7 @@ export class WebTabs {
   close(tabId: string): void {
     const record = this.tabs.get(tabId);
     if (!record) return;
+    if (this.fullScreen === tabId) this.exitFullScreen();
     this.tabs.delete(tabId);
     if (this.shown === tabId) this.shown = null;
     this.unload(record);
