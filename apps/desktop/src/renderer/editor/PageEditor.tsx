@@ -100,6 +100,7 @@ import { SelectionTint } from './selection/selection-tint';
 import styles from './PageEditor.module.css';
 import { isToggle, schema, type MyNoteEditor } from './schema';
 import { Icon } from '../ui/icon/Icon';
+import { suggestionMenuOptions } from './suggestion-menu-position';
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 const subscribe = (onChange: () => void) => {
@@ -1133,7 +1134,11 @@ export function PageEditor({
         sideMenu={false}
         tableHandles={false}
       >
-        <SuggestionMenuController triggerCharacter="/" getItems={getSlashItems} />
+        <SuggestionMenuController
+          triggerCharacter="/"
+          getItems={getSlashItems}
+          floatingUIOptions={suggestionMenuOptions}
+        />
         <SideMenuController sideMenu={sideMenu} />
         <TableHandlesController tableHandle={tableHandle} />
       </BlockNoteView>

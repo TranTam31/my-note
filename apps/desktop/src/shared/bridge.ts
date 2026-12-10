@@ -546,6 +546,9 @@ export interface Operations {
   /** The theme setting for this device (§9.3): light, dark, or following Windows. */
   'theme.get': { payload: Record<string, never>; result: ThemeChoice };
   'theme.set': { payload: { theme: ThemeChoice }; result: null };
+  /** The zoom of note pages for this device (PLAN.md P13.3), a factor from `ZOOM_STEPS`. */
+  'pageZoom.get': { payload: Record<string, never>; result: number };
+  'pageZoom.set': { payload: { zoom: number }; result: null };
   /** Copy link to block (§9.1): the main process writes the `mynote://` link to the clipboard. */
   'clipboard.copyBlockLink': { payload: { blockId: string }; result: { link: string } };
   /** Plain text to the clipboard (a code block's Copy): written by the main process, which works
@@ -648,6 +651,8 @@ export const OPERATION_NAMES = [
   'uiState.save',
   'theme.get',
   'theme.set',
+  'pageZoom.get',
+  'pageZoom.set',
   'clipboard.copyBlockLink',
   'clipboard.writeText',
   'deepLinks.ready',
@@ -666,6 +671,8 @@ export const MAIN_OPERATIONS = [
   'uiState.save',
   'theme.get',
   'theme.set',
+  'pageZoom.get',
+  'pageZoom.set',
   'clipboard.copyBlockLink',
   'clipboard.writeText',
   'deepLinks.ready',
@@ -712,7 +719,17 @@ export const MAIN_OPERATIONS = [
 export type MainOperationName = (typeof MAIN_OPERATIONS)[number];
 export type WorkerOperationName = Exclude<OperationName, MainOperationName>;
 
-export const WEB_TAB_COMMANDS = ['back', 'forward', 'reload', 'stop'] as const;
+/** History and loading, and zoom (PLAN.md P13.3), which Chromium keeps per site in the private
+ * session. */
+export const WEB_TAB_COMMANDS = [
+  'back',
+  'forward',
+  'reload',
+  'stop',
+  'zoomIn',
+  'zoomOut',
+  'zoomReset',
+] as const;
 export type WebTabCommand = (typeof WEB_TAB_COMMANDS)[number];
 
 /** Where a web tab's page is drawn, in the window's CSS pixels. */
@@ -735,6 +752,8 @@ export interface WebTabStatus {
   canGoForward: boolean;
   /** The page could not be opened; MyNote draws its own error page. */
   error?: { code: number; description: string; url: string };
+  /** The page's zoom factor (1 when it is not loaded). */
+  zoom: number;
 }
 
 export type WebTabEvent =
@@ -742,7 +761,9 @@ export type WebTabEvent =
   /** A page asked for a new window (`window.open`, a target-blank link): a web tab instead. */
   | { kind: 'open'; url: string; front: boolean }
   /** A key for MyNote pressed while a web page had the keyboard (Ctrl+T, Ctrl+W, …). */
-  | { kind: 'key'; key: string; ctrl: boolean; shift: boolean; alt: boolean; meta: boolean };
+  | { kind: 'key'; key: string; ctrl: boolean; shift: boolean; alt: boolean; meta: boolean }
+  /** The page's zoom was changed by a key or Ctrl+scroll in the page: show the indicator. */
+  | { kind: 'zoomed'; tabId: string };
 
 /** A browser that can open links as one of its profiles (PLAN.md P12.1). */
 /** One item of a native menu (`menu.popup`). */

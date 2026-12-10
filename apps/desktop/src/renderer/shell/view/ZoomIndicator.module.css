@@ -1,0 +1,72 @@
+/* The zoom indicator (ZoomIndicator.tsx): a pill that opens into Chrome's zoom controls. */
+.zoom {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  height: 28px;
+  border-radius: 14px;
+  color: var(--text-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.zoom[data-open] {
+  padding-right: 4px;
+  background: var(--bg-hover);
+  animation: zoomIn 140ms var(--ease-out);
+}
+
+@keyframes zoomIn {
+  from {
+    opacity: 0.4;
+  }
+}
+
+.pill {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: 28px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pill:hover {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.percent {
+  min-width: 42px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.reset {
+  height: 24px;
+  margin-left: 2px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.reset:hover {
+  background: var(--bg-active);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zoom[data-open] {
+    animation: none;
+  }
+}

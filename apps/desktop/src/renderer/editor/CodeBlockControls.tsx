@@ -13,6 +13,7 @@ import { anchorBelow, Popover, type Anchor } from '../ui/popover/Popover';
 import { recentCodeLanguages, rememberCodeLanguage } from './code-language-memory';
 import styles from './PageEditor.module.css';
 import type { MyNoteEditor } from './schema';
+import { cssZoom } from '../ui/zoom/css-zoom';
 
 interface Hovered {
   id: string;
@@ -56,11 +57,13 @@ export function CodeBlockControls({
       }
       const box = code.getBoundingClientRect();
       const frame = container.getBoundingClientRect();
+      // Screen pixels to the page's own (note pages may be zoomed, PLAN.md P13.3).
+      const zoom = cssZoom(container);
       setHovered({
         id,
-        top: box.top - frame.top + 6,
-        left: box.left - frame.left + 8,
-        right: frame.right - box.right + 8,
+        top: (box.top - frame.top) / zoom + 6,
+        left: (box.left - frame.left) / zoom + 8,
+        right: (frame.right - box.right) / zoom + 8,
       });
     };
     const onLeave = () => setHovered(null);

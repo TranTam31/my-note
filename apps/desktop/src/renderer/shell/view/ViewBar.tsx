@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { call } from '../../services/bridge';
 import { useTarget } from '../../services/targets';
+import { usePageZoom, useZoomFlash, zoomPages } from '../../services/zoom';
 import { useRevision } from '../../services/workspace';
 import { IconButton } from '../../ui/button/IconButton';
 import { Icon } from '../../ui/icon/Icon';
@@ -11,6 +12,7 @@ import { Menu } from '../../ui/menu/Menu';
 import { Breadcrumbs } from './Breadcrumbs';
 import { pageMenuItems } from './page-menu';
 import { SaveStatus } from './SaveStatus';
+import { ZoomIndicator } from './ZoomIndicator';
 import styles from './View.module.css';
 
 export interface ViewBarProps {
@@ -24,6 +26,8 @@ export interface ViewBarProps {
 export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: ViewBarProps) {
   const target = useTarget(pageId);
   const live = target?.state === 'live';
+  const zoom = usePageZoom();
+  const zoomFlash = useZoomFlash('page');
   return (
     <header className={styles.bar} data-testid="view-bar">
       <div className={styles.nav}>
@@ -47,6 +51,7 @@ export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: 
       <Breadcrumbs key={pageId} pageId={pageId} />
       <SaveStatus />
       <div className={styles.actions}>
+        <ZoomIndicator zoom={zoom} flash={zoomFlash} onChange={zoomPages} />
         {live && <BacklinkCount pageId={pageId} />}
         {live && (
           <Menu

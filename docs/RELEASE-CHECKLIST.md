@@ -67,6 +67,7 @@ Light and dark theme (Settings → Appearance, and the Windows setting with "Sys
 - [ ] Nothing is cut off at the minimum window size (640 × 480).
 - [ ] The title bar (P13.1): dragging the gap after the tabs and the sidebar's head moves the window; a double-click maximizes and restores it; a right-click there opens the system menu; hovering maximize shows Windows 11's snap layouts; tabs, +, the sidebar buttons and the workspace menu still click, and tabs still reorder by dragging; the window buttons take the theme's colours and change with it; a dialog's scrim and a tab's menu over the row take clicks.
 - [ ] The window comes back at the size, place and maximized state it had, and on the main screen when its screen is unplugged.
+- [ ] Zoom (P13.3) with a real mouse wheel and keyboard: Ctrl+scroll over a note page steps once per notch and does nothing over the sidebar; Ctrl+= / Ctrl+− / Ctrl+0 on the number row and the keypad; the indicator opens and folds; at 150 % and 67 % text, the caret, selections, the slash menu, the formatting toolbar, the block handle and its menu, block drag, a table, a database view's menus and an image's resize bar all line up. In a web tab, Ctrl+scroll in the page zooms it, and another page of the same site opens at the same level.
 
 ## 7. The real web (P6)
 

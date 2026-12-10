@@ -55,6 +55,8 @@ import {
 } from './tabs/tabs';
 import { TrashDialog } from '../dialogs/trash/TrashDialog';
 import { loadTheme } from '../services/theme';
+import { loadPageZoom, webTabZoomed, zoomPages, zoomWebTab } from '../services/zoom';
+import { wheelZoom, zoomKey } from '../../shared/zoom';
 import { setWorkspace } from '../services/workspace';
 
 type Boot =
@@ -88,6 +90,7 @@ async function firstPage(rootId: string): Promise<string> {
 async function boot(): Promise<Boot> {
   if (!bridge) return { state: 'no-bridge' };
   void loadTheme();
+  void loadPageZoom();
   // An encrypted workspace starts on the password screen; nothing else is loaded (§4.3).
   const lock = await request('lock.status', {});
   if (lock.ok && lock.value.locked) return { state: 'locked', status: lock.value };
@@ -364,7 +367,7 @@ function Workbench({
     webTabIds.current = now;
   }, [session.tabs]);
   useEffect(() => {
-    listenToWebTabs({ open: (url, front) => nav.openWeb(url, front) });
+    listenToWebTabs({ open: (url, front) => nav.openWeb(url, front), zoomed: webTabZoomed });
     return () => listenToWebTabs(null);
   }, []);
   const onWebUrl = useCallback(
@@ -387,7 +390,13 @@ function Workbench({
       const ctrl = event.ctrlKey || event.metaKey;
       const current = latest.current.session;
       let handled = true;
-      if (ctrl && !event.altKey && event.key.toLowerCase() === 't') {
+      const zoom = zoomKey({ key: event.key, ctrl, alt: event.altKey });
+      if (zoom) {
+        // The page area only (PLAN.md P13.3): note pages, or the web tab's page.
+        const active = activeTab(current);
+        if (!isWebTab(active)) zoomPages(zoom);
+        else if (active.url !== null) zoomWebTab(active.id, zoom);
+      } else if (ctrl && !event.altKey && event.key.toLowerCase() === 't') {
         if (event.shiftKey) void go({ type: 'reopenClosed' });
         else openSearch({ newTab: true });
       } else if (ctrl && !event.altKey && !event.shiftKey && /^[pk]$/i.test(event.key)) {
@@ -427,11 +436,28 @@ function Workbench({
       else return;
       event.preventDefault();
     };
+    // Ctrl+scroll over a note page zooms note pages; elsewhere (the sidebar, the bars) it does
+    // nothing, as Chromium's own zoom is never used. A web tab's page reports its own.
+    let pendingWheel = 0;
+    let wheelAt = 0;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target?.closest('[data-zoom-area]')) return;
+      if (event.timeStamp - wheelAt > 400) pendingWheel = 0;
+      wheelAt = event.timeStamp;
+      const result = wheelZoom(pendingWheel, event.deltaY);
+      pendingWheel = result.pending;
+      if (result.change) zoomPages(result.change);
+    };
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('mouseup', onMouse);
+    window.addEventListener('wheel', onWheel, { capture: true, passive: false });
     return () => {
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('mouseup', onMouse);
+      window.removeEventListener('wheel', onWheel, { capture: true });
     };
   }, [go, closeTab, toggleSidebar]);
 

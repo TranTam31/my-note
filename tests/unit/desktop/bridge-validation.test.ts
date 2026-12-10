@@ -30,4 +30,17 @@ describe('bridge request validation', () => {
     });
     expect(validateRequest('clipboard.writeText', { text: 1 })).toMatchObject({ ok: false });
   });
+
+  it('takes only zoom steps for the zoom of note pages, and zoom commands for web tabs', () => {
+    expect(validateRequest('pageZoom.set', { zoom: 1.25 })).toMatchObject({ ok: true });
+    expect(validateRequest('pageZoom.set', { zoom: 2 / 3 })).toMatchObject({ ok: true });
+    for (const zoom of [1.2, 0, -1, 50, Number.NaN, '1.5']) {
+      expect(validateRequest('pageZoom.set', { zoom })).toMatchObject({ ok: false });
+    }
+    const tabId = '0b8f5e7c-3f4a-4b7e-9c1d-2a6e8f0b1c3d';
+    expect(validateRequest('web.command', { tabId, command: 'zoomIn' })).toMatchObject({
+      ok: true,
+    });
+    expect(validateRequest('web.command', { tabId, command: 'zoom' })).toMatchObject({ ok: false });
+  });
 });

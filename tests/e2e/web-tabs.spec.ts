@@ -552,3 +552,68 @@ test('the new-tab dialog opens web tabs; a dialog shows a snapshot; nothing is k
   await expectWebTab(again, 'Bài giảng thứ hai', LESSON_2);
   expect(await inWebPage(LESSON_2, 'document.cookie')).toBe('');
 });
+
+test('a web tab zooms its page per site, with the indicator; note pages keep their own zoom', async () => {
+  const page = await start();
+  await mention(page).click();
+  await expectWebTab(page, 'Bài giảng đầu tiên', LESSON);
+  const zoomOf = (url: string) =>
+    launched!.app.evaluate(
+      ({ webContents }, url) =>
+        webContents
+          .getAllWebContents()
+          .find((c) => c.getURL() === url)!
+          .getZoomFactor(),
+      url,
+    );
+  const indicator = page.getByTestId('web-bar').getByTestId('zoom-indicator');
+  await expect(indicator).toHaveCount(0);
+
+  // A key in MyNote's bar zooms the page, not MyNote: the indicator in the address shows it.
+  await page.keyboard.press('Control+=');
+  await expect(indicator).toHaveAttribute('data-zoom', '110');
+  await expect(indicator).toHaveAttribute('data-open', 'true');
+  await expect.poll(() => zoomOf(LESSON)).toBeCloseTo(1.1);
+
+  // Keys and Ctrl+scroll in the page itself (Electron reports the scroll as zoom-changed).
+  await launched!.app.evaluate(({ webContents }, url) => {
+    const contents = webContents.getAllWebContents().find((c) => c.getURL() === url)!;
+    contents.focus();
+    contents.sendInputEvent({ type: 'keyDown', keyCode: '=', modifiers: ['control'] });
+  }, LESSON);
+  await expect(indicator).toHaveAttribute('data-zoom', '125');
+  await launched!.app.evaluate(({ webContents }, url) => {
+    const contents = webContents.getAllWebContents().find((c) => c.getURL() === url)!;
+    contents.emit('zoom-changed', {}, 'in');
+  }, LESSON);
+  await expect(indicator).toHaveAttribute('data-zoom', '150');
+  await expect(indicator).toHaveAttribute('data-open', 'true');
+
+  // Per site, as in Chrome: another page of the site keeps it, another site starts at 100 %.
+  await inWebPage(LESSON, "document.getElementById('next').click()");
+  await expectWebTab(page, 'Bài giảng thứ hai', LESSON_2);
+  await expect(indicator).toHaveAttribute('data-zoom', '150');
+  expect(await zoomOf(LESSON_2)).toBeCloseTo(1.5);
+  await page.getByTestId('web-address').click();
+  await page.getByTestId('web-address-input').fill(ARTICLE);
+  await page.getByTestId('web-address-input').press('Enter');
+  await expectWebTab(page, 'Bài viết hay', ARTICLE);
+  expect(await zoomOf(ARTICLE)).toBe(1);
+  await expect(indicator).toHaveCount(0, { timeout: 4000 });
+  await page.getByTestId('web-back').click();
+  await expectWebTab(page, 'Bài giảng thứ hai', LESSON_2);
+  await expect(indicator).toHaveAttribute('data-zoom', '150');
+
+  // Reset from the indicator; the note page was never zoomed.
+  await indicator.getByTestId('zoom-pill').click();
+  await indicator.getByTestId('zoom-reset').click();
+  await expect.poll(() => zoomOf(LESSON_2)).toBe(1);
+  await page.locator('[data-testid="tab"][data-kind="page"]').click();
+  await expectMainPage(page, 'Links');
+  await expect(page.getByTestId('view-bar').getByTestId('zoom-indicator')).toHaveCount(0);
+  expect(
+    await mainView(page).evaluate(
+      (view) => (view.firstElementChild as HTMLElement & { currentCSSZoom: number }).currentCSSZoom,
+    ),
+  ).toBe(1);
+});

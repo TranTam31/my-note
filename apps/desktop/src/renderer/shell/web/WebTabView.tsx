@@ -10,6 +10,7 @@ import { copyLink, loadBrowsers, openLink } from '../../services/links';
 import { notify } from '../../services/notices';
 import { savedSites, siteFor, useSavedSites } from '../../services/saved-sites';
 import { useWebTabStatus, webTabs } from '../../services/web-tabs';
+import { useZoomFlash, zoomWebTab } from '../../services/zoom';
 import { Button } from '../../ui/button/Button';
 import { IconButton } from '../../ui/button/IconButton';
 import { useCovered } from '../../ui/covered';
@@ -18,6 +19,7 @@ import { popupNativeMenu } from '../../services/native-menu';
 import type { WebTab } from '../tabs/tabs';
 import { openSiteDialog } from './SiteDialog';
 import { StartPage } from './StartPage';
+import { ZoomIndicator } from '../view/ZoomIndicator';
 import styles from './WebTab.module.css';
 
 export interface WebTabViewProps {
@@ -213,11 +215,26 @@ function WebBar({
         editing={editing && !onStartPage}
         onEdit={onEdit}
         onGo={onGo}
-        star={tab.url !== null && <SaveStar url={tab.url} status={status} />}
+        star={
+          tab.url !== null && (
+            <>
+              <WebZoom tabId={tab.id} zoom={status?.zoom ?? 1} />
+              <SaveStar url={tab.url} status={status} />
+            </>
+          )
+        }
       />
       {tab.url !== null && <OpenOutside url={tab.url} />}
       <MoreMenu />
     </header>
+  );
+}
+
+/** The page's zoom, kept per site by Chromium in the private session (PLAN.md P13.3). */
+function WebZoom({ tabId, zoom }: { tabId: string; zoom: number }) {
+  const flash = useZoomFlash(tabId);
+  return (
+    <ZoomIndicator zoom={zoom} flash={flash} onChange={(change) => zoomWebTab(tabId, change)} />
   );
 }
 

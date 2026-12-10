@@ -119,6 +119,25 @@ describe('tab session file (§9.2)', () => {
     expect(validateRequest('theme.get', {}).ok).toBe(true);
   });
 
+  it('keeps the zoom of note pages beside the sessions (PLAN.md P13.3)', () => {
+    dir = mkdtempSync(join(tmpdir(), 'mynote-test-ui-'));
+    const file = join(dir, 'ui-state.json');
+    const store = new UiStateStore(file);
+    expect(store.loadPageZoom()).toBe(1);
+    store.save(WS, session);
+    store.savePageZoom(1.25);
+    expect(store.loadPageZoom()).toBe(1.25);
+    expect(store.load(WS)).toEqual(session);
+    store.saveTheme('dark');
+    expect(store.loadPageZoom()).toBe(1.25);
+
+    // A level that is not one of the steps (edited by hand) reads as 100 %.
+    writeFileSync(file, JSON.stringify({ pageZoom: 1.2 }));
+    expect(store.loadPageZoom()).toBe(1);
+    writeFileSync(file, JSON.stringify({ pageZoom: 'big' }));
+    expect(store.loadPageZoom()).toBe(1);
+  });
+
   it('validates sessions and positions at the bridge', () => {
     expect(validateRequest('uiState.save', { workspaceId: WS, session }).ok).toBe(true);
     const tooMuch = {

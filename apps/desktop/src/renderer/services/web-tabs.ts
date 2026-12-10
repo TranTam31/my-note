@@ -14,6 +14,8 @@ const emit = () => {
 export interface WebTabHandlers {
   /** A page asked for a new window: open it as a web tab. */
   open(url: string, front: boolean): void;
+  /** A page zoomed itself (keys or Ctrl+scroll in it): show the indicator. */
+  zoomed(tabId: string): void;
 }
 
 let handlers: WebTabHandlers | null = null;
@@ -32,6 +34,9 @@ export function listenToWebTabs(next: WebTabHandlers | null): void {
         return;
       case 'open':
         handlers?.open(event.url, event.front);
+        return;
+      case 'zoomed':
+        handlers?.zoomed(event.tabId);
         return;
       case 'key':
         // A shortcut pressed in a web page: replayed where the app's own key handlers listen.

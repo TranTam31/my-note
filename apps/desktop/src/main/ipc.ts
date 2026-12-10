@@ -137,6 +137,11 @@ async function handleMain(
         applyTheme(theme);
         return { ok: true, value: null };
       }
+      case 'pageZoom.get':
+        return { ok: true, value: options.uiState.loadPageZoom() };
+      case 'pageZoom.set':
+        options.uiState.savePageZoom((payload as Payload<'pageZoom.set'>).zoom);
+        return { ok: true, value: null };
       case 'clipboard.copyBlockLink': {
         const workspaceId = await options.workspaceId();
         if (!workspaceId) {

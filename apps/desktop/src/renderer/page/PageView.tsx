@@ -200,6 +200,7 @@ export function PageView(props: PageViewProps) {
       className={`${styles.scroll} ${role === 'peek' ? styles.peek : ''}`}
       onScroll={handleScroll}
       data-testid={role === 'main' ? 'main-view' : 'peek-view'}
+      data-zoom-area
       data-page-id={pageId}
     >
       <div

@@ -13,6 +13,7 @@ import {
   type WebContents,
 } from 'electron';
 import type { WebTabBounds, WebTabCommand, WebTabEvent, WebTabStatus } from '../shared/bridge';
+import { changeZoom, nearestZoom, zoomKey, type ZoomChange } from '../shared/zoom';
 import { chromeUserAgent, isAppShortcut, isWebTabRequest, LOOPBACK } from './web-tab-rules';
 
 /** At most this many web tabs keep a live page; older hidden ones are unloaded. */
@@ -118,6 +119,7 @@ export class WebTabs {
       canGoBack: live?.navigationHistory.canGoBack() ?? false,
       canGoForward: live?.navigationHistory.canGoForward() ?? false,
       ...(record.error ? { error: record.error } : {}),
+      zoom: live ? nearestZoom(live.getZoomFactor()) : 1,
     };
   }
 
@@ -227,6 +229,8 @@ export class WebTabs {
       report();
     });
     contents.on('before-input-event', (event, input) => this.onKey(tabId, contents, event, input));
+    // Ctrl+scroll in the page (Electron does not zoom by itself).
+    contents.on('zoom-changed', (_event, direction) => this.zoom(tabId, direction, true));
   }
 
   private onKey(tabId: string, contents: WebContents, event: Electron.Event, input: Input): void {
@@ -242,6 +246,12 @@ export class WebTabs {
     if (command) {
       event.preventDefault();
       this.command(tabId, command);
+      return;
+    }
+    const zoom = zoomKey({ key, ctrl, alt: input.alt });
+    if (zoom) {
+      event.preventDefault();
+      this.zoom(tabId, zoom, true);
       return;
     }
     if (!isAppShortcut(input)) return;
@@ -347,9 +357,26 @@ export class WebTabs {
     this.trim();
   }
 
+  /**
+   * Zooms a tab's page by one of Chrome's steps (PLAN.md P13.3). Chromium keeps the level per
+   * site in the session, so other tabs of the site follow and it is gone when MyNote quits.
+   * `fromPage`: asked in the page itself (keys, Ctrl+scroll), so MyNote shows the indicator.
+   */
+  private zoom(tabId: string, change: ZoomChange, fromPage = false): void {
+    const contents = this.tabs.get(tabId)?.view?.webContents;
+    if (!contents || contents.isDestroyed()) return;
+    contents.setZoomFactor(changeZoom(nearestZoom(contents.getZoomFactor()), change));
+    this.report(tabId);
+    if (fromPage) this.options.send({ kind: 'zoomed', tabId });
+  }
+
   command(tabId: string, command: WebTabCommand): void {
     const record = this.tabs.get(tabId);
     if (!record) return;
+    if (command === 'zoomIn' || command === 'zoomOut' || command === 'zoomReset') {
+      this.zoom(tabId, command === 'zoomIn' ? 'in' : command === 'zoomOut' ? 'out' : 'reset');
+      return;
+    }
     const contents = record.view?.webContents;
     if (!contents || contents.isDestroyed()) {
       if (command === 'reload') this.navigate(tabId, record.url);

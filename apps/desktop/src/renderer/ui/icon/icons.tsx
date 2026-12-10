@@ -39,6 +39,11 @@ export const ICONS = {
       <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </>
   ),
+  minus: (
+    <>
+      <path d="M3 8h10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </>
+  ),
   dots: (
     <>
       <circle cx="3.5" cy="8" r="1.3" fill="currentColor" />

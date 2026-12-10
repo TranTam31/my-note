@@ -9,6 +9,9 @@
   margin: 0 auto;
   padding: 56px 0 160px;
   animation: pageIn 360ms var(--ease-out);
+  /* The zoom of note pages (PLAN.md P13.3, services/zoom.ts): the column reflows to the width,
+     as in Chrome, and the bars and the scroll bar keep their size. */
+  zoom: var(--page-zoom, 1);
 }
 
 @keyframes pageIn {

@@ -7,6 +7,8 @@ import { notify } from '../../services/notices';
 import { editorFor } from '../../editor/saving/open-editors';
 import { duplicatePage, movePage, trashPage } from '../../services/page-actions';
 import { getWorkspace } from '../../services/workspace';
+import { getPageZoom, zoomPages } from '../../services/zoom';
+import { zoomPercent } from '../../../shared/zoom';
 import type { MenuItem } from '../../ui/menu/Menu';
 
 export function pageMenuItems(pageId: string): MenuItem[] {
@@ -53,6 +55,30 @@ export function pageMenuItems(pageId: string): MenuItem[] {
             await movePage(pageId, choice.id);
           }
         })(),
+    },
+    // The zoom of note pages (PLAN.md P13.3); the bar's indicator has the same controls.
+    {
+      label: 'Zoom in',
+      icon: 'plus',
+      hint: 'Ctrl++',
+      separated: true,
+      testId: 'page-zoom-in',
+      run: () => zoomPages('in'),
+    },
+    {
+      label: 'Zoom out',
+      icon: 'minus',
+      hint: 'Ctrl+−',
+      testId: 'page-zoom-out',
+      run: () => zoomPages('out'),
+    },
+    {
+      label: `Reset zoom (${zoomPercent(getPageZoom())} %)`,
+      icon: 'search',
+      hint: 'Ctrl+0',
+      disabled: getPageZoom() === 1,
+      testId: 'page-zoom-reset',
+      run: () => zoomPages('reset'),
     },
     {
       label: 'Move to trash',

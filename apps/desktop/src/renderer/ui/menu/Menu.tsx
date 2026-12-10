@@ -3,6 +3,7 @@
 // goes back. Escape or a click outside closes the whole menu.
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -10,6 +11,7 @@ import {
 } from 'react';
 import { Icon } from '../icon/Icon';
 import type { IconName } from '../icon/icons';
+import { cssZoom } from '../zoom/css-zoom';
 import styles from './Menu.module.css';
 
 export interface MenuItem {
@@ -102,6 +104,9 @@ export function MenuPopup({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const nested = onBack !== undefined;
+  // The zoom the menu is drawn at, known once it is in the page (before it is painted).
+  const [zoom, setZoom] = useState(1);
+  useLayoutEffect(() => setZoom(cssZoom(ref.current)), []);
   // The item whose submenu is open, and where it opens.
   const [sub, setSub] = useState<{ label: string; x: number; y: number; focus: boolean } | null>(
     null,
@@ -155,8 +160,10 @@ export function MenuPopup({
   };
 
   const rows = items.length + items.filter((item) => item.heading || item.separated).length * 0.7;
-  const left = Math.max(4, Math.min(at.x, window.innerWidth - MENU_WIDTH));
-  const top = Math.max(4, Math.min(at.y, window.innerHeight - rows * 31 - 16));
+  // Inside a zoomed note page (PLAN.md P13.3) the menu's pixels are the page's; `at` and the
+  // window are in screen pixels.
+  const left = Math.max(4, Math.min(at.x / zoom, window.innerWidth / zoom - MENU_WIDTH));
+  const top = Math.max(4, Math.min(at.y / zoom, window.innerHeight / zoom - rows * 31 - 16));
   const subItems = sub ? items.find((item) => item.label === sub.label)?.submenu : undefined;
 
   return (

@@ -8,6 +8,7 @@ import {
   type BridgeResult,
   type OperationName,
 } from '../shared/bridge';
+import { isZoomStep } from '../shared/zoom';
 
 const empty = z.object({}).strict();
 const id = z.uuid();
@@ -339,6 +340,8 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'uiState.save': z.object({ workspaceId: id, session: tabSessionSchema }).strict(),
   'theme.get': empty,
   'theme.set': z.object({ theme: z.enum(THEME_CHOICES) }).strict(),
+  'pageZoom.get': empty,
+  'pageZoom.set': z.object({ zoom: z.number().finite().refine(isZoomStep) }).strict(),
   'clipboard.copyBlockLink': z.object({ blockId: id }).strict(),
   'clipboard.writeText': z.object({ text: z.string().max(1_000_000) }).strict(),
   'deepLinks.ready': empty,
