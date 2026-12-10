@@ -236,6 +236,37 @@ export class WebTabs {
     const allowPinch = () => void contents.setVisualZoomLevelLimits(1, PINCH_MAX).catch(() => {});
     allowPinch();
     contents.on('did-finish-load', allowPinch);
+    // Find in the page (PLAN.md P13.5): where it stands, for the bar in MyNote's renderer.
+    contents.on('found-in-page', (_event, result) => {
+      if (result.matches === undefined) return;
+      this.options.send({
+        kind: 'found',
+        tabId,
+        current: result.matches === 0 ? 0 : result.activeMatchOrdinal,
+        total: result.matches,
+      });
+    });
+  }
+
+  /** Chromium's find in a tab's page; `next` steps from the current match. */
+  find(tabId: string, options: { text: string; forward: boolean; next: boolean }): void {
+    const contents = this.tabs.get(tabId)?.view?.webContents;
+    if (!contents || contents.isDestroyed()) return;
+    // Electron's `findNext` is true for a new search, false to step within it.
+    contents.findInPage(options.text, { forward: options.forward, findNext: !options.next });
+  }
+
+  stopFind(tabId: string, keep: boolean): void {
+    const contents = this.tabs.get(tabId)?.view?.webContents;
+    if (!contents || contents.isDestroyed()) return;
+    if (!keep) {
+      contents.stopFindInPage('clearSelection');
+      return;
+    }
+    // Escape, as in Chrome: the page takes the keyboard, with the current match selected (a
+    // match in a page without the focus is not turned into a selection).
+    contents.focus();
+    contents.stopFindInPage('keepSelection');
   }
 
   private onKey(tabId: string, contents: WebContents, event: Electron.Event, input: Input): void {

@@ -21,6 +21,8 @@ import { openSiteDialog } from './SiteDialog';
 import { StartPage } from './StartPage';
 import { ZoomIndicator } from '../view/ZoomIndicator';
 import styles from './WebTab.module.css';
+import { useFind } from '../../services/find';
+import { WebFind } from './WebFind';
 
 export interface WebTabViewProps {
   tab: WebTab;
@@ -112,6 +114,7 @@ export function WebTabView({ tab, onUrl }: WebTabViewProps) {
   };
 
   const state = tab.url === null ? 'start' : failed ? 'error' : 'page';
+  const finding = useFind().tabId === tab.id;
   return (
     <div
       className={styles.webTab}
@@ -135,6 +138,11 @@ export function WebTabView({ tab, onUrl }: WebTabViewProps) {
           if (status?.url) onUrl(status.url);
         }}
       />
+      {finding && state === 'page' && (
+        <div className={styles.findRow}>
+          <WebFind tabId={tab.id} />
+        </div>
+      )}
       <div className={styles.body} ref={host} data-testid="web-host">
         {status?.loading && tab.url !== null && <div className={styles.progress} />}
         {state === 'start' && <StartPage onGo={go} />}

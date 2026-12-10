@@ -297,6 +297,16 @@ async function handleMain(
         options.webTabs.command(tabId, command);
         return { ok: true, value: null };
       }
+      case 'web.find': {
+        const { tabId, ...find } = payload as Payload<'web.find'>;
+        options.webTabs.find(tabId, find);
+        return { ok: true, value: null };
+      }
+      case 'web.stopFind': {
+        const { tabId, keep } = payload as Payload<'web.stopFind'>;
+        options.webTabs.stopFind(tabId, keep);
+        return { ok: true, value: null };
+      }
       case 'web.close':
         options.webTabs.close((payload as Payload<'web.close'>).tabId);
         return { ok: true, value: null };

@@ -43,4 +43,21 @@ describe('bridge request validation', () => {
     });
     expect(validateRequest('web.command', { tabId, command: 'zoom' })).toMatchObject({ ok: false });
   });
+
+  it('checks find in a web tab (PLAN.md P13.5)', () => {
+    const tabId = '0b8f5e7c-3f4a-4b7e-9c1d-2a6e8f0b1c3d';
+    const find = { tabId, text: 'hai', forward: true, next: false };
+    expect(validateRequest('web.find', find)).toMatchObject({ ok: true });
+    for (const bad of [
+      { ...find, text: '' },
+      { ...find, text: 'x'.repeat(257) },
+      { ...find, forward: 'yes' },
+      { ...find, tabId: 'not an id' },
+      { ...find, extra: 1 },
+    ]) {
+      expect(validateRequest('web.find', bad)).toMatchObject({ ok: false });
+    }
+    expect(validateRequest('web.stopFind', { tabId, keep: true })).toMatchObject({ ok: true });
+    expect(validateRequest('web.stopFind', { tabId })).toMatchObject({ ok: false });
+  });
 });

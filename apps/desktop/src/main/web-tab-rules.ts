@@ -29,9 +29,13 @@ export function isWebTabRequest(raw: string): boolean {
 
 export const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
-/** A key a web page must pass to MyNote (tabs, search, sidebar, settings, the address bar). */
+/**
+ * A key a web page must pass to MyNote (tabs, search, sidebar, settings, the address bar, find).
+ */
 export function isAppShortcut(input: KeyInput): boolean {
   const ctrl = input.control || input.meta;
+  // F3 steps through the find bar's matches (PLAN.md P13.5).
+  if (input.key === 'F3' && !ctrl && !input.alt) return true;
   if (!ctrl || input.alt) return false;
-  return input.key === 'Tab' || /^[twlkp,\\1-9]$/i.test(input.key);
+  return input.key === 'Tab' || /^[twlkpfg,\\1-9]$/i.test(input.key);
 }

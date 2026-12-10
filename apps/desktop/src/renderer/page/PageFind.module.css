@@ -1,0 +1,29 @@
+/* Where the find bar sits over a note page (PageFind.tsx): the main view's top-right corner,
+   under its bar, above the page and its own menus. */
+.place {
+  position: absolute;
+  z-index: 30;
+  top: 8px;
+  right: 20px;
+  animation: findIn 140ms var(--ease-out);
+}
+
+@keyframes findIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* A zero-height anchor under the view bar, so the bar covers the page and never moves it. */
+.anchor {
+  position: relative;
+  z-index: 30;
+  height: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .place {
+    animation: none;
+  }
+}

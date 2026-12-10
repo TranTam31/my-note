@@ -19,6 +19,7 @@ const LESSON = 'https://lessons.example/bai-giang-1';
 const LESSON_2 = 'https://lessons.example/bai-giang-2';
 const ARTICLE = 'https://news.example/bai-viet';
 const DOWN = 'https://down.example/';
+const FIND_PAGE = 'https://lessons.example/tim';
 const RED_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
   'base64',
@@ -64,7 +65,9 @@ async function startWeb(): Promise<Web> {
     if (original === LESSON) html(page1);
     else if (original === LESSON_2) html('<title>Bài giảng thứ hai</title><h1>Hai</h1>');
     else if (original === ARTICLE) html('<title>Bài viết hay</title><p>Nội dung</p>');
-    else if (original.startsWith('https://www.google.com/search?q=')) {
+    else if (original === FIND_PAGE) {
+      html('<title>Tìm trong trang</title><p>Một hai ba. Hai lần hai.</p><p>HAI</p>');
+    } else if (original.startsWith('https://www.google.com/search?q=')) {
       html('<title>Kết quả tìm kiếm</title>');
     } else if (original.endsWith('/favicon.png')) {
       response.writeHead(200, { 'Content-Type': 'image/png' }).end(RED_PNG);
@@ -674,4 +677,60 @@ test('a touchpad pinch magnifies a web page without laying it out again, up to 3
   await page.locator('[data-testid="tab"][data-kind="page"]').click();
   await expectMainPage(page, 'Links');
   await expect(mainView(page)).not.toHaveAttribute('data-pinch');
+});
+
+test("Ctrl+F finds in a web page with Chromium's find; the bar moves the page down", async () => {
+  const page = await start();
+  await mention(page).click();
+  await expectWebTab(page, 'Bài giảng đầu tiên', LESSON);
+  await inWebPage(LESSON, `location.href = '${FIND_PAGE}'`);
+  await expectWebTab(page, 'Tìm trong trang', FIND_PAGE);
+  const host = page.getByTestId('web-host');
+  const before = (await host.boundingBox())!;
+  // Where the page's native view is, from the main process.
+  const pageBounds = () =>
+    launched!.app.evaluate(({ BrowserWindow }, url) => {
+      const views = BrowserWindow.getAllWindows()[0]!.contentView.children;
+      const view = views.find(
+        (child) =>
+          'webContents' in child &&
+          (child as Electron.WebContentsView).webContents.getURL() === url,
+      );
+      return view!.getBounds().y;
+    }, FIND_PAGE);
+  const yBefore = await pageBounds();
+
+  // Ctrl+F pressed in the page itself reaches MyNote: the bar opens in a row under the address.
+  await launched!.app.evaluate(({ webContents }, url) => {
+    const contents = webContents.getAllWebContents().find((c) => c.getURL() === url)!;
+    contents.focus();
+    contents.sendInputEvent({ type: 'keyDown', keyCode: 'F', modifiers: ['control'] });
+  }, FIND_PAGE);
+  const bar = page.getByTestId('find-bar');
+  await expect(bar).toBeVisible();
+  await expect(page.getByTestId('find-input')).toBeFocused();
+  await expect.poll(async () => (await host.boundingBox())!.y).toBeGreaterThan(before.y + 30);
+  await expect.poll(pageBounds).toBeGreaterThan(yBefore + 30);
+
+  // Chromium counts and steps; it wraps.
+  const count = page.getByTestId('find-count');
+  await page.keyboard.type('hai');
+  await expect(count).toHaveText('1/4');
+  await page.keyboard.press('Enter');
+  await expect(count).toHaveText('2/4');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.press('Shift+Enter');
+  await expect(count).toHaveText('4/4');
+  await page.keyboard.press('F3');
+  await expect(count).toHaveText('1/4');
+  await page.getByTestId('find-input').fill('không có');
+  await expect(count).toHaveText('0/0');
+  await page.getByTestId('find-input').fill('lần');
+  await expect(count).toHaveText('1/1');
+
+  // Escape closes the bar, leaves the match selected in the page, and gives the page its room.
+  await page.keyboard.press('Escape');
+  await expect(bar).toHaveCount(0);
+  await expect.poll(() => inWebPage(FIND_PAGE, 'getSelection().toString()')).toBe('lần');
+  await expect.poll(pageBounds).toBe(yBefore);
 });

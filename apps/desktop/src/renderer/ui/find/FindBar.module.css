@@ -1,0 +1,51 @@
+/* The find bar (FindBar.tsx), like Chrome's: one row with the box, the count and three buttons. */
+.bar {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  width: 360px;
+  max-width: calc(100% - 16px);
+  height: 40px;
+  padding: 0 6px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font-size: 13px;
+  -webkit-app-region: no-drag;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.input::placeholder {
+  color: var(--text-3);
+}
+
+.count {
+  flex: none;
+  padding: 0 6px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.bar[data-none] .count {
+  color: var(--danger, #d44c47);
+}
+
+.divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--border);
+}

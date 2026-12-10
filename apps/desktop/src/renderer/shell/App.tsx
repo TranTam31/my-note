@@ -58,6 +58,7 @@ import { loadTheme } from '../services/theme';
 import { loadPageZoom, webTabZoomed, zoomPages, zoomWebTab } from '../services/zoom';
 import { wheelZoom, zoomKey } from '../../shared/zoom';
 import { ctrlHeld, watchCtrlKey } from '../ui/zoom/ctrl-key';
+import { closeFind, getFind, openFind, selectedText, stepFind } from '../services/find';
 import { isPinch } from '../ui/zoom/pinch';
 import { setWorkspace } from '../services/workspace';
 
@@ -226,6 +227,10 @@ function Workbench({
   const pageTab = isWebTab(tab) ? null : tab;
   const view = pageTab?.current;
   const latest = useRef(tabs);
+  // The find bar belongs to the tab it was opened in (PLAN.md P13.5): another tab closes it.
+  useEffect(() => {
+    if (getFind().tabId !== null && getFind().tabId !== session.activeTabId) closeFind();
+  }, [session.activeTabId]);
   // Page tabs kept mounted while hidden (PLAN.md P13.2): the order they were shown in, and the
   // pages too large to keep.
   const [recent, setRecent] = useState<string[]>([]);
@@ -398,6 +403,19 @@ function Workbench({
         const active = activeTab(current);
         if (!isWebTab(active)) zoomPages(zoom);
         else if (active.url !== null) zoomWebTab(active.id, zoom);
+      } else if (ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
+        // Find in page (PLAN.md P13.5): the selected text, if any, is what to find.
+        const active = activeTab(current);
+        if (!isWebTab(active)) openFind(active.id, selectedText());
+        else if (active.url !== null) openFind(active.id);
+      } else if (
+        (event.key === 'F3' && !ctrl && !event.altKey) ||
+        (ctrl && !event.altKey && event.key.toLowerCase() === 'g')
+      ) {
+        // The next match (Shift: the previous one); the bar opens first when it is closed.
+        const active = activeTab(current);
+        if (getFind().tabId === active.id) stepFind(event.shiftKey ? -1 : 1);
+        else if (!isWebTab(active) || active.url !== null) openFind(active.id);
       } else if (ctrl && !event.altKey && event.key.toLowerCase() === 't') {
         if (event.shiftKey) void go({ type: 'reopenClosed' });
         else openSearch({ newTab: true });

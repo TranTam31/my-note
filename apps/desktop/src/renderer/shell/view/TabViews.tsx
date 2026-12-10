@@ -1,9 +1,12 @@
 // One page tab's views (§9.2): the main column (its bar and page) and the side peek. Rendered for
 // the active tab and for the tabs kept mounted while hidden (PLAN.md P13.2), so everything here
 // acts on its own tab, never on "the active one".
-import { memo } from 'react';
+import { memo, useCallback, useRef } from 'react';
 import type { RecoveryEntry, ScrollAnchor, Tab } from '../../../shared/bridge';
+import { PageFind } from '../../page/PageFind';
+import findStyles from '../../page/PageFind.module.css';
 import { PageView } from '../../page/PageView';
+import { useFind } from '../../services/find';
 import { SidePeek } from '../peek/SidePeek';
 import { ViewBar } from './ViewBar';
 import styles from '../App.module.css';
@@ -35,9 +38,15 @@ export const TabViews = memo(function TabViews({
 }) {
   const view = tab.current;
   const canGoBack = tab.back.length > 0;
+  const finding = useFind().tabId === tab.id;
+  const column = useRef<HTMLDivElement>(null);
+  const mainView = useCallback(
+    () => column.current?.querySelector<HTMLElement>('[data-testid="main-view"]') ?? null,
+    [],
+  );
   return (
     <>
-      <div className={styles.mainColumn}>
+      <div ref={column} className={styles.mainColumn}>
         <ViewBar
           pageId={view.main}
           canGoBack={canGoBack}
@@ -45,6 +54,12 @@ export const TabViews = memo(function TabViews({
           onBack={actions.back}
           onForward={actions.forward}
         />
+        {finding && (
+          <div className={findStyles.anchor}>
+            {/* Again for each page the tab shows: it finds in that page. */}
+            <PageFind key={view.main} view={mainView} />
+          </div>
+        )}
         <PageView
           key={view.main}
           pageId={view.main}

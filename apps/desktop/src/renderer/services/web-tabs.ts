@@ -19,6 +19,15 @@ export interface WebTabHandlers {
 }
 
 let handlers: WebTabHandlers | null = null;
+
+/** Where a find in a web page stands (PLAN.md P13.5), for the find bar of that tab. */
+export type WebFound = { tabId: string; current: number; total: number };
+const finders = new Set<(found: WebFound) => void>();
+
+export function onWebFound(listener: (found: WebFound) => void): () => void {
+  finders.add(listener);
+  return () => finders.delete(listener);
+}
 let listening = false;
 
 /** Takes the main process's web tab events (once) and passes requests to `next`. */
@@ -34,6 +43,9 @@ export function listenToWebTabs(next: WebTabHandlers | null): void {
         return;
       case 'open':
         handlers?.open(event.url, event.front);
+        return;
+      case 'found':
+        for (const finder of [...finders]) finder(event);
         return;
       case 'zoomed':
         handlers?.zoomed(event.tabId);
@@ -82,6 +94,12 @@ export const webTabs = {
   },
   command(tabId: string, command: WebTabCommand): void {
     void request('web.command', { tabId, command }).then(failed);
+  },
+  find(tabId: string, text: string, forward: boolean, next: boolean): void {
+    void request('web.find', { tabId, text, forward, next }).then(failed);
+  },
+  stopFind(tabId: string, keep: boolean): void {
+    void request('web.stopFind', { tabId, keep }).then(failed);
   },
   close(tabId: string): void {
     statuses.delete(tabId);

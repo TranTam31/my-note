@@ -248,6 +248,15 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
     .strict(),
   'web.navigate': z.object({ tabId: id, url: webUrl }).strict(),
   'web.command': z.object({ tabId: id, command: z.enum(WEB_TAB_COMMANDS) }).strict(),
+  'web.find': z
+    .object({
+      tabId: id,
+      text: z.string().min(1).max(256),
+      forward: z.boolean(),
+      next: z.boolean(),
+    })
+    .strict(),
+  'web.stopFind': z.object({ tabId: id, keep: z.boolean() }).strict(),
   'web.close': z.object({ tabId: id }).strict(),
   'web.snapshot': z.object({ tabId: id }).strict(),
   'web.clearData': empty,

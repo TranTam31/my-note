@@ -56,9 +56,17 @@ describe('isAppShortcut', () => {
     }
   });
 
+  it('passes on the find keys (PLAN.md P13.5): Ctrl+F, Ctrl+G and F3', () => {
+    for (const k of ['f', 'F', 'g', 'G'])
+      expect(isAppShortcut(key(k, { control: true }))).toBe(true);
+    expect(isAppShortcut(key('F3', {}))).toBe(true);
+    expect(isAppShortcut(key('F3', { alt: true }))).toBe(false);
+  });
+
   it('leaves the page its own keys', () => {
     expect(isAppShortcut(key('c', { control: true }))).toBe(false);
-    expect(isAppShortcut(key('f', { control: true }))).toBe(false);
+    expect(isAppShortcut(key('f', {}))).toBe(false);
+    expect(isAppShortcut(key('F4', {}))).toBe(false);
     expect(isAppShortcut(key('t', {}))).toBe(false);
     expect(isAppShortcut(key('t', { control: true, alt: true }))).toBe(false);
   });

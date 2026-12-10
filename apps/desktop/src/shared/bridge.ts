@@ -494,6 +494,17 @@ export interface Operations {
   /** Loads an http(s) address in a web tab, creating its page when needed. */
   'web.navigate': { payload: { tabId: string; url: string }; result: null };
   'web.command': { payload: { tabId: string; command: WebTabCommand }; result: null };
+  /**
+   * Find in a web tab's page (PLAN.md P13.5), Chromium's own find: `next` false starts a new
+   * search for `text`, true goes to the next (`forward`) or previous match. Results arrive as
+   * `found` events.
+   */
+  'web.find': {
+    payload: { tabId: string; text: string; forward: boolean; next: boolean };
+    result: null;
+  };
+  /** Ends a find; `keep` leaves the current match selected (Escape), as in Chrome. */
+  'web.stopFind': { payload: { tabId: string; keep: boolean }; result: null };
   /** Closes a web tab's page for good. */
   'web.close': { payload: { tabId: string }; result: null };
   /** A picture of the tab's page (a JPEG data URL), shown while something covers it. */
@@ -625,6 +636,8 @@ export const OPERATION_NAMES = [
   'web.show',
   'web.navigate',
   'web.command',
+  'web.find',
+  'web.stopFind',
   'web.close',
   'web.snapshot',
   'web.clearData',
@@ -711,6 +724,8 @@ export const MAIN_OPERATIONS = [
   'web.show',
   'web.navigate',
   'web.command',
+  'web.find',
+  'web.stopFind',
   'web.close',
   'web.snapshot',
   'web.clearData',
@@ -763,7 +778,9 @@ export type WebTabEvent =
   /** A key for MyNote pressed while a web page had the keyboard (Ctrl+T, Ctrl+W, …). */
   | { kind: 'key'; key: string; ctrl: boolean; shift: boolean; alt: boolean; meta: boolean }
   /** The page's zoom was changed by a key or Ctrl+scroll in the page: show the indicator. */
-  | { kind: 'zoomed'; tabId: string };
+  | { kind: 'zoomed'; tabId: string }
+  /** Where a find in the page stands (PLAN.md P13.5): the current match from 1, of `total`. */
+  | { kind: 'found'; tabId: string; current: number; total: number };
 
 /** A browser that can open links as one of its profiles (PLAN.md P12.1). */
 /** One item of a native menu (`menu.popup`). */

@@ -124,3 +124,15 @@ body > :not(#root),
     color: var(--bn-suggestion-token-color, var(--shiki-dark));
   }
 }
+
+/* Find in page (PLAN.md P13.5, page/page-find.ts): every match yellow, the current one orange, as
+   in Chrome. Drawn by the CSS Custom Highlight API over the text, so BlockNote's DOM is untouched. */
+::highlight(mynote-find) {
+  background-color: #ffe14d;
+  color: #1f1f1f;
+}
+
+::highlight(mynote-find-current) {
+  background-color: #ff9632;
+  color: #1f1f1f;
+}
