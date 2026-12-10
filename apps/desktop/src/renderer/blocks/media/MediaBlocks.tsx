@@ -22,7 +22,7 @@ import { useAssetInfo } from './assets';
 import { CopyLinkButton, LinkActionsMenu } from './LinkActions';
 import styles from './media.module.css';
 import { Icon } from '../../ui/icon/Icon';
-import { cssZoom } from '../../ui/zoom/css-zoom';
+import { drawScale } from '../../ui/zoom/css-zoom';
 
 /** Keeps the editor's selection where it is when a button inside a block is pressed. */
 const keepSelection = (event: ReactMouseEvent) => event.preventDefault();
@@ -147,8 +147,8 @@ function ResizeBar({ onResize }: { onResize(width: number): void }) {
         event.stopPropagation();
         const startX = event.clientX;
         // Widths in the page's own pixels; the pointer moves in screen pixels (note pages may be
-        // zoomed, PLAN.md P13.3).
-        const zoom = cssZoom(box);
+        // zoomed or pinched, PLAN.md P13.3, P13.4).
+        const zoom = drawScale(box);
         const startWidth = box.getBoundingClientRect().width / zoom;
         const maxWidth = column.getBoundingClientRect().width / zoom;
         let width = startWidth;

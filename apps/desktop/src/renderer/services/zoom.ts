@@ -1,7 +1,8 @@
 // Zoom of the page area (PLAN.md P13.3, ARCHITECTURE.md §9.2). Note pages share one level for
 // this device, kept by the main process in `ui-state.json` and applied as CSS `zoom` on the page
 // column through `--page-zoom`. Web tabs zoom their own page in the main process, per site; this
-// module only passes the change on. Every change "flashes": the indicator in the bar opens.
+// module only passes the change on. Every change "flashes": the indicator in the bar opens. A pinch
+// on a touchpad (P13.4) is each page's own (`page/use-pinch.ts`); Ctrl+0 resets it here.
 import { useSyncExternalStore } from 'react';
 import { changeZoom, nearestZoom, type ZoomChange } from '../../shared/zoom';
 import { call, request } from './bridge';
@@ -40,8 +41,17 @@ export async function loadPageZoom(): Promise<void> {
   update({ page: zoom });
 }
 
+const pinchResets = new Set<() => void>();
+
+/** A pinched page (PLAN.md P13.4) listens for Ctrl+0, which takes its pinch away too. */
+export function onPinchReset(listener: () => void): () => void {
+  pinchResets.add(listener);
+  return () => pinchResets.delete(listener);
+}
+
 /** Changes the zoom of note pages at once, then saves it. */
 export function zoomPages(change: ZoomChange): void {
+  if (change === 'reset') for (const reset of [...pinchResets]) reset();
   const zoom = changeZoom(state.page, change);
   flash('page');
   if (zoom === state.page) return;

@@ -617,3 +617,61 @@ test('a web tab zooms its page per site, with the indicator; note pages keep the
     ),
   ).toBe(1);
 });
+
+test('a touchpad pinch magnifies a web page without laying it out again, up to 300 %', async () => {
+  const page = await start();
+  await mention(page).click();
+  await expectWebTab(page, 'Bài giảng đầu tiên', LESSON);
+  // Chromium's own synthesized touchpad pinch, sent to the page from the main process.
+  const pinch = (url: string, scaleFactor: number) =>
+    launched!.app.evaluate(
+      async ({ webContents }, { url, scaleFactor }) => {
+        const contents = webContents.getAllWebContents().find((c) => c.getURL() === url)!;
+        contents.debugger.attach('1.3');
+        try {
+          await contents.debugger.sendCommand('Input.synthesizePinchGesture', {
+            x: 120,
+            y: 120,
+            scaleFactor,
+            gestureSourceType: 'mouse',
+          });
+        } finally {
+          contents.debugger.detach();
+        }
+      },
+      { url, scaleFactor },
+    );
+  const visual = (url: string) => inWebPage(url, 'visualViewport.scale') as Promise<number>;
+  const layoutWidth = () => inWebPage(LESSON, 'innerWidth') as Promise<number>;
+  expect(await visual(LESSON)).toBe(1);
+  const width = await layoutWidth();
+
+  await pinch(LESSON, 2);
+  await expect.poll(() => visual(LESSON)).toBeGreaterThan(1.8);
+  // A magnifier: the page keeps its layout and its zoom, and no indicator shows.
+  expect(await layoutWidth()).toBe(width);
+  expect(
+    await launched!.app.evaluate(
+      ({ webContents }, url) =>
+        webContents
+          .getAllWebContents()
+          .find((c) => c.getURL() === url)!
+          .getZoomFactor(),
+      LESSON,
+    ),
+  ).toBe(1);
+  await expect(page.getByTestId('web-bar').getByTestId('zoom-indicator')).toHaveCount(0);
+  await pinch(LESSON, 4);
+  await expect.poll(() => visual(LESSON)).toBeCloseTo(3, 1);
+
+  // The next page loaded may be pinched too.
+  await inWebPage(LESSON, `document.getElementById('next').click()`);
+  await expectWebTab(page, 'Bài giảng thứ hai', LESSON_2);
+  await pinch(LESSON_2, 1.5);
+  await expect.poll(() => visual(LESSON_2)).toBeGreaterThan(1.3);
+
+  // The note page was never pinched.
+  await page.locator('[data-testid="tab"][data-kind="page"]').click();
+  await expectMainPage(page, 'Links');
+  await expect(mainView(page)).not.toHaveAttribute('data-pinch');
+});

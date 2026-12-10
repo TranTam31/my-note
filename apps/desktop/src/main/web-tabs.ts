@@ -13,7 +13,7 @@ import {
   type WebContents,
 } from 'electron';
 import type { WebTabBounds, WebTabCommand, WebTabEvent, WebTabStatus } from '../shared/bridge';
-import { changeZoom, nearestZoom, zoomKey, type ZoomChange } from '../shared/zoom';
+import { changeZoom, nearestZoom, PINCH_MAX, zoomKey, type ZoomChange } from '../shared/zoom';
 import { chromeUserAgent, isAppShortcut, isWebTabRequest, LOOPBACK } from './web-tab-rules';
 
 /** At most this many web tabs keep a live page; older hidden ones are unloaded. */
@@ -231,6 +231,11 @@ export class WebTabs {
     contents.on('before-input-event', (event, input) => this.onKey(tabId, contents, event, input));
     // Ctrl+scroll in the page (Electron does not zoom by itself).
     contents.on('zoom-changed', (_event, direction) => this.zoom(tabId, direction, true));
+    // A touchpad pinch magnifies the page without laying it out again, as in Chrome (PLAN.md
+    // P13.4). Electron turns Chromium's pinch off; the limits are set again for each page loaded.
+    const allowPinch = () => void contents.setVisualZoomLevelLimits(1, PINCH_MAX).catch(() => {});
+    allowPinch();
+    contents.on('did-finish-load', allowPinch);
   }
 
   private onKey(tabId: string, contents: WebContents, event: Electron.Event, input: Input): void {

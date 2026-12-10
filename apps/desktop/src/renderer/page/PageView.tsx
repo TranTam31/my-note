@@ -19,6 +19,7 @@ import { howFromEvent, nav } from '../services/navigation';
 import { restorePage, updatePage } from '../services/page-actions';
 import styles from './PageView.module.css';
 import { takeReveal } from './reveal';
+import { usePinch } from './use-pinch';
 import { applyAnchor, topAnchor } from './scroll-anchor';
 import { useTarget } from '../services/targets';
 import { useRevision } from '../services/workspace';
@@ -69,6 +70,8 @@ export function PageView(props: PageViewProps) {
   /** Bumped after Restore: the label cache may not have seen the page in the trash at all. */
   const [reloads, setReloads] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  usePinch(frameRef, scrollRef);
   const target = useTarget(pageId);
   // In the trash or deleted while shown (sidebar, another editor): no editor, a notice instead.
   const goneNow = target !== undefined && target.state !== 'live' ? target.state : null;
@@ -195,74 +198,79 @@ export function PageView(props: PageViewProps) {
   const restore = () => void restorePage(pageId).then((ok) => ok && setReloads((n) => n + 1));
 
   return (
-    <div
-      ref={scrollRef}
-      className={`${styles.scroll} ${role === 'peek' ? styles.peek : ''}`}
-      onScroll={handleScroll}
-      data-testid={role === 'main' ? 'main-view' : 'peek-view'}
-      data-zoom-area
-      data-page-id={pageId}
-    >
+    // The frame clips the scroll area when a pinch magnifies it (PLAN.md P13.4, use-pinch.ts).
+    <div ref={frameRef} className={styles.frame}>
       <div
-        ref={contentRef}
-        className={[
-          styles.content,
-          // The slide-in would move it by a few pixels after it was placed.
-          atPosition ? styles.atPosition : '',
-          placing && load.state === 'ready' ? styles.placing : '',
-        ].join(' ')}
+        ref={scrollRef}
+        className={`${styles.scroll} ${role === 'peek' ? styles.peek : ''}`}
+        onScroll={handleScroll}
+        data-testid={role === 'main' ? 'main-view' : 'peek-view'}
+        data-zoom-area
+        data-page-id={pageId}
       >
-        {goneNow && (
-          <GoneView
-            pageId={pageId}
-            reason={goneNow}
-            onRestore={restore}
-            onBack={props.onBack}
-            onCloseTab={props.onCloseTab}
-          />
-        )}
-        {!goneNow && load.state === 'loading' && <div className={styles.placeholder}>Loading…</div>}
-        {!goneNow && load.state === 'failed' && (
-          <div className={styles.notice} role="alert">
-            {load.message}
-          </div>
-        )}
-        {!goneNow && load.state === 'gone' && (
-          <GoneView
-            pageId={pageId}
-            reason={load.reason}
-            onRestore={restore}
-            onBack={props.onBack}
-            onCloseTab={props.onCloseTab}
-          />
-        )}
-        {!goneNow && load.state === 'ready' && (
-          <>
-            <PageHeader
+        <div
+          ref={contentRef}
+          className={[
+            styles.content,
+            // The slide-in would move it by a few pixels after it was placed.
+            atPosition ? styles.atPosition : '',
+            placing && load.state === 'ready' ? styles.placing : '',
+          ].join(' ')}
+        >
+          {goneNow && (
+            <GoneView
               pageId={pageId}
-              role={role}
-              title={load.title}
-              icon={load.icon}
-              createdAt={load.createdAt}
-              editedAt={load.editedAt}
+              reason={goneNow}
+              onRestore={restore}
+              onBack={props.onBack}
+              onCloseTab={props.onCloseTab}
             />
-            <div className={styles.properties}>
-              <RecordProperties pageId={pageId} />
+          )}
+          {!goneNow && load.state === 'loading' && (
+            <div className={styles.placeholder}>Loading…</div>
+          )}
+          {!goneNow && load.state === 'failed' && (
+            <div className={styles.notice} role="alert">
+              {load.message}
             </div>
-            <EditorBoundary key={`${pageId}:${load.generation}`}>
-              <PageEditor
+          )}
+          {!goneNow && load.state === 'gone' && (
+            <GoneView
+              pageId={pageId}
+              reason={load.reason}
+              onRestore={restore}
+              onBack={props.onBack}
+              onCloseTab={props.onCloseTab}
+            />
+          )}
+          {!goneNow && load.state === 'ready' && (
+            <>
+              <PageHeader
                 pageId={pageId}
-                rows={load.rows}
                 role={role}
-                reveal={reveal}
-                recovery={props.recoveries.find((r) => r.pageId === pageId) ?? null}
-                onRecoveryHandled={() => props.onRecoveryHandled(pageId)}
-                onReady={onReady}
+                title={load.title}
+                icon={load.icon}
+                createdAt={load.createdAt}
+                editedAt={load.editedAt}
               />
-            </EditorBoundary>
-            <Backlinks pageId={pageId} />
-          </>
-        )}
+              <div className={styles.properties}>
+                <RecordProperties pageId={pageId} />
+              </div>
+              <EditorBoundary key={`${pageId}:${load.generation}`}>
+                <PageEditor
+                  pageId={pageId}
+                  rows={load.rows}
+                  role={role}
+                  reveal={reveal}
+                  recovery={props.recoveries.find((r) => r.pageId === pageId) ?? null}
+                  onRecoveryHandled={() => props.onRecoveryHandled(pageId)}
+                  onReady={onReady}
+                />
+              </EditorBoundary>
+              <Backlinks pageId={pageId} />
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

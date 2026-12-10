@@ -57,6 +57,8 @@ import { TrashDialog } from '../dialogs/trash/TrashDialog';
 import { loadTheme } from '../services/theme';
 import { loadPageZoom, webTabZoomed, zoomPages, zoomWebTab } from '../services/zoom';
 import { wheelZoom, zoomKey } from '../../shared/zoom';
+import { ctrlHeld, watchCtrlKey } from '../ui/zoom/ctrl-key';
+import { isPinch } from '../ui/zoom/pinch';
 import { setWorkspace } from '../services/workspace';
 
 type Boot =
@@ -437,12 +439,15 @@ function Workbench({
       event.preventDefault();
     };
     // Ctrl+scroll over a note page zooms note pages; elsewhere (the sidebar, the bars) it does
-    // nothing, as Chromium's own zoom is never used. A web tab's page reports its own.
+    // nothing, as Chromium's own zoom is never used. A web tab's page reports its own. A touchpad
+    // pinch arrives as Ctrl+scroll too: the page it is over magnifies itself (page/use-pinch.ts).
+    watchCtrlKey();
     let pendingWheel = 0;
     let wheelAt = 0;
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey) return;
       event.preventDefault();
+      if (isPinch(event, ctrlHeld())) return;
       const target = event.target instanceof Element ? event.target : null;
       if (!target?.closest('[data-zoom-area]')) return;
       if (event.timeStamp - wheelAt > 400) pendingWheel = 0;

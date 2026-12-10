@@ -1,7 +1,20 @@
+/* Clips the scroll area while a pinch magnifies it (PLAN.md P13.4, use-pinch.ts). */
+.frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .scroll {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   overflow-y: auto;
+  /* A pinch scales it from its top-left corner and moves it (pinchTransform). */
+  transform-origin: 0 0;
 }
 
 .content {

@@ -6,7 +6,7 @@
 // they will land (upright beside a block, which makes columns), the view scrolls near its top and
 // bottom edges and with the wheel, Escape cancels, and the release moves them in one undo step.
 import { SideMenuExtension } from '@blocknote/core/extensions';
-import { cssZoom } from '../../ui/zoom/css-zoom';
+import { drawScale } from '../../ui/zoom/css-zoom';
 import { applyDrop, dropAt, type Drop } from '../columns';
 import type { MyNoteEditor } from '../schema';
 import type { BlockSelectionController } from './selection-controller';
@@ -147,8 +147,9 @@ export class BlockDrag {
     const inner = document.createElement('div');
     inner.className = view.dom.className;
     inner.removeAttribute('contenteditable');
-    // The preview is outside the page, so it takes the page's zoom (PLAN.md P13.3) itself.
-    const zoom = cssZoom(view.dom);
+    // The preview is outside the page, so it takes the page's zoom and pinch (PLAN.md P13.3,
+    // P13.4) itself.
+    const zoom = drawScale(view.dom);
     inner.style.zoom = String(zoom);
     inner.style.width = `${view.dom.getBoundingClientRect().width / zoom}px`;
     let first: DOMRect | null = null;

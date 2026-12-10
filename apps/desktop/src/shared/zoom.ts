@@ -22,6 +22,9 @@ export const ZOOM_STEPS = [
   5,
 ] as const;
 
+/** As far as a touchpad pinch magnifies (PLAN.md P13.4): note pages and web tabs alike. */
+export const PINCH_MAX = 3;
+
 export const ZOOM_CHANGES = ['in', 'out', 'reset'] as const;
 export type ZoomChange = (typeof ZOOM_CHANGES)[number];
 

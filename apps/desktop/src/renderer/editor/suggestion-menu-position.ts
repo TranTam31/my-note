@@ -6,7 +6,7 @@
 // and lost its place. Here every length set on the menu is in its own CSS pixels.
 import { flip, offset, size, type Middleware } from '@floating-ui/react';
 import type { FloatingUIOptions } from '@blocknote/react';
-import { cssZoom } from '../ui/zoom/css-zoom';
+import { drawScale } from '../ui/zoom/css-zoom';
 
 const GAP = 10;
 const PADDING = 10;
@@ -48,10 +48,10 @@ export const suggestionMenuMiddleware: Middleware[] = [
     apply({ elements, availableHeight }) {
       const menu = elements.floating;
       // Floating UI measures in the menu's own pixels already (it divides by the zoom it finds
-      // on the menu's offset parent); a measured on-screen width does not.
+      // on the menu's offset parent, and the pinch's transform); a measured on-screen width does not.
       menu.style.maxHeight = `${Math.max(0, Math.min(availableHeight, MAX_HEIGHT))}px`;
       // Never narrower than it has been while open.
-      const width = menu.getBoundingClientRect().width / cssZoom(menu);
+      const width = menu.getBoundingClientRect().width / drawScale(menu);
       if (width >= (parseFloat(menu.style.minWidth) || 0) + 1) {
         menu.style.minWidth = `${Math.ceil(width)}px`;
       }

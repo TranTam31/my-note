@@ -2,7 +2,7 @@
 // a click outside or Escape. Fixed position, so a scrolling page or table does not clip it.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ISLAND_ATTRIBUTE } from '../islands';
-import { cssZoom } from '../zoom/css-zoom';
+import { fixedSpace } from '../zoom/css-zoom';
 import styles from './Popover.module.css';
 
 export interface Anchor {
@@ -32,12 +32,18 @@ export function Popover({
   const [position, setPosition] = useState({ left: at.x, top: at.y });
   useLayoutEffect(() => {
     const height = ref.current?.offsetHeight ?? 0;
-    // Inside a zoomed note page (PLAN.md P13.3) its own pixels are the page's: the anchor and the
-    // window are in screen pixels.
-    const zoom = cssZoom(ref.current);
+    // Inside a zoomed or pinched note page (PLAN.md P13.3, P13.4) its own pixels are the page's:
+    // the anchor and the window are in screen pixels.
+    const space = fixedSpace(ref.current);
     setPosition({
-      left: Math.max(8, Math.min(at.x / zoom, window.innerWidth / zoom - width - 8)),
-      top: Math.max(8, Math.min(at.y / zoom, window.innerHeight / zoom - height - 8)),
+      left: Math.max(
+        space.x(0) + 8,
+        Math.min(space.x(at.x), space.x(window.innerWidth) - width - 8),
+      ),
+      top: Math.max(
+        space.y(0) + 8,
+        Math.min(space.y(at.y), space.y(window.innerHeight) - height - 8),
+      ),
     });
   }, [at.x, at.y, width]);
   useEffect(() => {

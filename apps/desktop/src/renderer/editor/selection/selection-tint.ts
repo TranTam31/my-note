@@ -5,7 +5,7 @@
 // page each time a box drag changed the selection, and attributes on that DOM are redrawn by
 // ProseMirror at once.
 
-import { cssZoom } from '../../ui/zoom/css-zoom';
+import { drawScale } from '../../ui/zoom/css-zoom';
 
 /** How far each tint stays inside its block's top and bottom, and reaches past its sides. */
 const INSET_Y = 2;
@@ -64,8 +64,9 @@ export class SelectionTint {
       tint.dataset.testid = 'selection-tint';
       this.layer.appendChild(tint);
     }
-    // Boxes are in screen pixels; the layer's own lengths are multiplied by the page's zoom.
-    const zoom = cssZoom(this.layer);
+    // Boxes are in screen pixels; the layer's own lengths are multiplied by the page's zoom and
+    // pinch.
+    const zoom = drawScale(this.layer);
     boxes.forEach((box, i) => {
       const style = (tints[i] as HTMLElement).style;
       style.transform = `translate(${(box.left - origin.left) / zoom - OUTSET_X}px, ${(box.top - origin.top) / zoom + INSET_Y}px)`;

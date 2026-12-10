@@ -9,6 +9,7 @@ import { TextSelection } from 'prosemirror-state';
 import { flipBlocks } from './block-selection';
 import type { BlockSelectionController } from './selection-controller';
 import type { MyNoteEditor } from '../schema';
+import { pinchScale, shownRect } from '../../ui/zoom/css-zoom';
 
 /** How far the mouse moves before a press becomes a box (a click stays a click). */
 const DRAG_THRESHOLD = 4;
@@ -211,10 +212,10 @@ export class BoxSelection {
     if (moved < DRAG_THRESHOLD) return;
     this.dragging = true;
     this.editor.getExtension(SideMenuExtension)?.hideMenuIfNotFrozen();
-    const area = this.scroller.getBoundingClientRect();
+    const { origin, scrollX, scrollY } = this.geometry();
     this.lines = measureLines(this.container, {
-      x: this.scroller.scrollLeft - area.left,
-      y: this.scroller.scrollTop - area.top,
+      x: scrollX - origin.left,
+      y: scrollY - origin.top,
     });
     this.covered = '';
     this.box = document.createElement('div');
@@ -262,7 +263,7 @@ export class BoxSelection {
     const box = this.box;
     if (!press || !this.dragging || !box) return;
     this.drawnAt = `${this.pointer.x},${this.pointer.y},${this.scroller.scrollTop}`;
-    const area = this.scroller.getBoundingClientRect();
+    const { origin, area, scrollX, scrollY } = this.geometry();
     const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
     // Both corners in the content's coordinates, so the box keeps its start while scrolling.
     const end = this.toContent(
@@ -276,9 +277,9 @@ export class BoxSelection {
       bottom: Math.max(press.y, end.y),
     };
     // Drawn on the screen, clipped to the scroll area; a transform moves it without layout.
-    const top = Math.max(rect.top - this.scroller.scrollTop + area.top, area.top);
-    const bottom = Math.min(rect.bottom - this.scroller.scrollTop + area.top, area.bottom);
-    const left = rect.left - this.scroller.scrollLeft + area.left;
+    const top = Math.max(rect.top - scrollY + origin.top, area.top);
+    const bottom = Math.min(rect.bottom - scrollY + origin.top, area.bottom);
+    const left = rect.left - scrollX + origin.left;
     box.style.transform = `translate(${left}px, ${top}px)`;
     box.style.width = `${rect.right - rect.left}px`;
     box.style.height = `${Math.max(0, bottom - top)}px`;
@@ -295,7 +296,7 @@ export class BoxSelection {
 
   /** Near the top or bottom edge of the scroll area, the view scrolls (faster nearer the edge). */
   private autoscroll(): void {
-    const area = this.scroller.getBoundingClientRect();
+    const { area } = this.geometry();
     const above = area.top + AUTOSCROLL_EDGE - this.pointer.y;
     const below = this.pointer.y - (area.bottom - AUTOSCROLL_EDGE);
     const speed = (depth: number) =>
@@ -316,10 +317,22 @@ export class BoxSelection {
   }
 
   private toContent(x: number, y: number): { x: number; y: number } {
-    const area = this.scroller.getBoundingClientRect();
+    const { origin, scrollX, scrollY } = this.geometry();
+    return { x: x - origin.left + scrollX, y: y - origin.top + scrollY };
+  }
+
+  /**
+   * The content's coordinates are screen pixels from the scroll area's top-left corner, scrolled
+   * to the top. A pinched page (PLAN.md P13.4) draws the area scaled, so its scroll offsets are
+   * scaled too, and only the part inside its frame is on screen.
+   */
+  private geometry() {
+    const scale = pinchScale(this.scroller);
     return {
-      x: x - area.left + this.scroller.scrollLeft,
-      y: y - area.top + this.scroller.scrollTop,
+      origin: this.scroller.getBoundingClientRect(),
+      area: shownRect(this.scroller),
+      scrollX: this.scroller.scrollLeft * scale,
+      scrollY: this.scroller.scrollTop * scale,
     };
   }
 }
