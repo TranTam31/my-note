@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   allowsChild,
   blockTypes,
-  foldForSearch,
+  blockSearchText,
   keyBetween,
   type AnyBlockTypeDefinition,
   type ApplyChangesRequest,
@@ -50,7 +50,7 @@ export function derivedText(
   content: unknown,
 ): { text: string; searchText: string } {
   const text = definition.text({ props, content: content ?? null });
-  return { text, searchText: foldForSearch(text) };
+  return { text, searchText: blockSearchText(text, content) };
 }
 
 /**

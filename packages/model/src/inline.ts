@@ -217,5 +217,41 @@ export function foldForSearch(text: string): string {
   return text.normalize('NFC').replace(/đ/g, 'd').replace(/Đ/g, 'D');
 }
 
-/** Version of `foldForSearch`; rows written under an older one are refreshed at open. */
-export const SEARCH_TEXT_VERSION = 2;
+/**
+ * Addresses a block is found by without showing them: the URL of every web mention in its content,
+ * wherever the content keeps it (paragraphs, table cells), in order, without duplicates. A link
+ * turned into a mention shows its title, but searching for the address still finds it.
+ */
+export function hiddenSearchTerms(content: unknown): string[] {
+  const out = new Set<string>();
+  const visit = (value: unknown, depth: number) => {
+    if (depth > 32 || value === null || typeof value !== 'object') return;
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item, depth + 1);
+      return;
+    }
+    const record = value as Record<string, unknown>;
+    if (record.type === 'webMention' && typeof record.url === 'string' && record.url !== '') {
+      out.add(record.url);
+      return;
+    }
+    for (const item of Object.values(record)) visit(item, depth + 1);
+  };
+  visit(content, 0);
+  return [...out];
+}
+
+/**
+ * A block's `search_text` (§6.2): its text folded for search, then on a line of their own the
+ * hidden terms of its content (`hiddenSearchTerms`).
+ */
+export function blockSearchText(text: string, content: unknown): string {
+  const hidden = hiddenSearchTerms(content);
+  return foldForSearch(hidden.length === 0 ? text : `${text}\n${hidden.join('\n')}`);
+}
+
+/**
+ * Version of `blockSearchText`; rows written under an older one are refreshed at open. 3: web
+ * mentions' addresses.
+ */
+export const SEARCH_TEXT_VERSION = 3;

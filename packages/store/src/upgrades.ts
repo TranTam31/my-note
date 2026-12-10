@@ -8,7 +8,7 @@ import {
   codeContent,
   COLORS,
   DEFAULT_CALLOUT_ICON,
-  foldForSearch,
+  blockSearchText,
   keysBetween,
   type Registry,
 } from '@mynote/model';
@@ -161,7 +161,7 @@ export function upgradeFallbackBlocks(
         JSON.stringify(converted.props),
         converted.content === null ? null : JSON.stringify(converted.content),
         text,
-        foldForSearch(text),
+        blockSearchText(text, converted.content),
         row.seq,
       );
       changed += 1;

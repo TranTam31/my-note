@@ -1,7 +1,9 @@
 import {
+  blockSearchText,
   foldAccents,
   foldForSearch,
   ftsQuery,
+  hiddenSearchTerms,
   matchSearch,
   matchText,
   parseSearchQuery,
@@ -116,5 +118,36 @@ describe('snippets', () => {
     const [[start, end]] = snippet.ranges as [[number, number]];
     expect(snippet.text.slice(start, end)).toBe('điểm');
     expect(snippet.text).not.toMatch(/…\S*đ…/); // not cut inside a word
+  });
+});
+
+describe('hidden search terms (PLAN.md P12.1)', () => {
+  const mention = (url: string, title = 'Tiêu đề') => ({ type: 'webMention', url, title });
+
+  it("collects web mentions' addresses from any content, once each, in order", () => {
+    const content = [
+      { type: 'text', text: 'Xem ', styles: {} },
+      mention('https://a.example/1'),
+      mention('https://b.example/2'),
+      mention('https://a.example/1'),
+    ];
+    expect(hiddenSearchTerms(content)).toEqual(['https://a.example/1', 'https://b.example/2']);
+    // Table cells keep rich text deeper down.
+    expect(hiddenSearchTerms({ rows: [{ cells: [[mention('https://c.example/')]] }] })).toEqual([
+      'https://c.example/',
+    ]);
+    expect(hiddenSearchTerms(null)).toEqual([]);
+    expect(hiddenSearchTerms([{ type: 'link', href: 'https://d.example/', content: [] }])).toEqual(
+      [],
+    );
+  });
+
+  it('puts them after the folded text, on lines of their own', () => {
+    expect(blockSearchText('Đọc bài', [mention('https://a.example/x')])).toBe(
+      `${foldForSearch('Đọc bài')}\nhttps://a.example/x`,
+    );
+    expect(blockSearchText('Đọc bài', [{ type: 'text', text: 'Đọc bài', styles: {} }])).toBe(
+      foldForSearch('Đọc bài'),
+    );
   });
 });

@@ -8,6 +8,7 @@
 // match) and against the trash (the block and every block above it must be live). The first `POOL`
 // matching blocks are ranked by their score.
 import {
+  blockSearchText,
   blockTypes,
   foldForSearch,
   ftsQuery,
@@ -65,6 +66,8 @@ interface Row {
   id: string;
   type: string;
   text: string;
+  /** Read for blocks, not titles. */
+  search_text?: string;
 }
 
 interface Node {
@@ -136,7 +139,7 @@ function blockStatement(
   pageTypes: string,
 ): Statement<string[], Row> {
   return sqlite.prepare(`
-    SELECT b.seq, b.id, b.type, b.text
+    SELECT b.seq, b.id, b.type, b.text, b.search_text
     FROM ${table} f JOIN blocks b ON b.seq = f.rowid
     WHERE ${table} MATCH ? AND b.deleted_at IS NULL AND b.type NOT IN (${pageTypes})
     ORDER BY f.rowid DESC`);
@@ -208,13 +211,26 @@ export function searchBlocks(
   for (const row of statement.iterate(ftsQuery(words, exact), ...pageTypes)) {
     scanned += 1;
     if (scanned > MAX_SCANNED) break;
-    const match = matchSearch(row.text.normalize('NFC'), words);
+    const match = matchSearch(withHiddenTerms(row), words);
     if (!match || !contextOf(row.id).live) continue;
     pool.push({ row, score: match.score });
     if (pool.length >= POOL) break; // leaving the loop ends the statement
   }
   take(pool, false);
   return hits;
+}
+
+/**
+ * A block's text and, after it, the hidden terms its `search_text` keeps (web mentions'
+ * addresses), so pasting a mention's address finds it. Snippets are cut from the text alone.
+ */
+function withHiddenTerms(row: Row): string {
+  const text = row.text.normalize('NFC');
+  const shown = foldForSearch(row.text);
+  const stored = row.search_text ?? '';
+  return stored.length > shown.length && stored.startsWith(shown)
+    ? text + stored.slice(shown.length)
+    : text;
 }
 
 function toHit(
@@ -300,8 +316,17 @@ function contextReader(
 
 const SEARCH_VERSION_KEY = 'search_text_version';
 
+function parseContent(content: string | null): unknown {
+  if (content === null) return null;
+  try {
+    return JSON.parse(content) as unknown;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Rewrites `search_text` written under an older `foldForSearch` (§6.2), once per workspace. The
+ * Rewrites `search_text` written under an older `blockSearchText` (§6.2), once per workspace. The
  * FTS triggers update the index with each row. Returns how many rows changed.
  */
 export function refreshSearchText(db: WorkspaceDb, sqlite: SqliteConnection): number {
@@ -311,12 +336,12 @@ export function refreshSearchText(db: WorkspaceDb, sqlite: SqliteConnection): nu
   sqlite.transaction(() => {
     const update = sqlite.prepare('UPDATE blocks SET search_text = ? WHERE seq = ?');
     const rows = sqlite
-      .prepare<[], { seq: number; text: string; search_text: string }>(
-        'SELECT seq, text, search_text FROM blocks',
+      .prepare<[], { seq: number; text: string; content: string | null; search_text: string }>(
+        'SELECT seq, text, content, search_text FROM blocks',
       )
       .all();
     for (const row of rows) {
-      const folded = foldForSearch(row.text);
+      const folded = blockSearchText(row.text, parseContent(row.content));
       if (folded === row.search_text) continue;
       update.run(folded, row.seq);
       changed += 1;

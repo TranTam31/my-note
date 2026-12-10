@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { foldForSearch } from '@mynote/model';
+import { foldForSearch, SEARCH_TEXT_VERSION } from '@mynote/model';
 import {
   addRecord,
   applyChanges,
@@ -214,12 +214,76 @@ describe('search text', () => {
       expect(checkWorkspace(ws.db, ws.sqlite)).toEqual([]);
       expect(
         ws.sqlite.prepare("SELECT value FROM meta WHERE key = 'search_text_version'").get(),
-      ).toEqual({ value: '2' });
+      ).toEqual({ value: String(SEARCH_TEXT_VERSION) });
     } finally {
       ws?.close();
       cleanup();
     }
     expect(foldForSearch('Việt')).toBe('Việt');
+  });
+});
+
+describe('web mentions found by their address (PLAN.md P12.1)', () => {
+  const ARTICLE = 'https://news.example/bai-viet?id=42';
+  const VIDEO_PAGE = 'https://lessons.example/watch?v=AbC123xyz';
+
+  /** A paragraph holding text and a web mention showing only its title. */
+  function writeMention(ws: Workspace, pageId: string, url: string, title: string): string {
+    const block = id();
+    applyChanges(ws.db, {
+      batchId: id(),
+      rootId: pageId,
+      changes: [
+        {
+          ...paragraph(block, pageId, ''),
+          content: [
+            { type: 'text', text: 'Đọc ', styles: {} },
+            { type: 'webMention', url, title },
+          ],
+        },
+      ],
+    });
+    return block;
+  }
+
+  it('finds a mention by the address pasted whole or in part, and still by its title', () => {
+    const { ws, pageId } = openTestWorkspace();
+    const article = writeMention(ws, pageId, ARTICLE, 'Bài viết hay');
+    const video = writeMention(ws, pageId, VIDEO_PAGE, 'Bài giảng đầu tiên');
+    write(ws, pageId, 'Không liên quan');
+    expect(found(ws, ARTICLE)).toEqual([article]);
+    expect(found(ws, 'news.example/bai-viet')).toEqual([article]);
+    expect(found(ws, VIDEO_PAGE)).toEqual([video]);
+    expect(found(ws, 'abc123xyz')).toEqual([video]);
+    expect(found(ws, 'bài viết')).toEqual([article]);
+    // The snippet is the text shown, never the hidden address.
+    const [hit] = search(ws, ARTICLE);
+    expect(hit?.snippet).toBe('Đọc Bài viết hay');
+    expect(hit?.ranges).toEqual([]);
+    // A different address finds nothing.
+    expect(found(ws, 'https://news.example/khac')).toEqual([]);
+  });
+
+  it('refreshes mentions stored before addresses were searchable, once, at open', () => {
+    const { dir, cleanup } = makeTempDir();
+    let ws: Workspace | null = null;
+    try {
+      ws = openWorkspace({ dir, create: true, migrationsFolder: STORE_MIGRATIONS });
+      const pageId = createPage(ws.db, { parentId: ws.rootId, title: 'Cũ' }).page.id;
+      const block = writeMention(ws, pageId, ARTICLE, 'Bài viết hay');
+      // What version 2 wrote: the text alone.
+      ws.sqlite.prepare('UPDATE blocks SET search_text = text WHERE id = ?').run(block);
+      ws.sqlite.prepare("UPDATE meta SET value = '2' WHERE key = 'search_text_version'").run();
+      expect(found(ws, ARTICLE)).toEqual([]);
+      ws.close();
+
+      ws = openWorkspace({ dir, migrationsFolder: STORE_MIGRATIONS });
+      expect(found(ws, ARTICLE)).toEqual([block]);
+      expect(checkWorkspace(ws.db, ws.sqlite)).toEqual([]);
+    } finally {
+      ws?.close();
+      cleanup();
+    }
   });
 });
 
