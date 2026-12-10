@@ -367,6 +367,7 @@
    page, drawn from what is stored. */
 .mentionCard {
   position: fixed;
+  -webkit-app-region: no-drag;
   z-index: 60;
   width: 420px;
   max-width: calc(100vw - 16px);

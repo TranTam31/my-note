@@ -98,6 +98,12 @@ test('turning the lock on, locking while typing, and unlocking', async () => {
   await page.keyboard.press('Control+l');
   await expect(page.getByTestId('lock-screen')).toBeVisible();
   await expect(page.getByTestId('sidebar')).toHaveCount(0);
+  // The password screen keeps a title bar to move the window by (PLAN.md P13.1).
+  expect(
+    await page
+      .getByTestId('window-drag-strip')
+      .evaluate((el) => getComputedStyle(el).getPropertyValue('-webkit-app-region')),
+  ).toBe('drag');
   expect(await page.locator('body').innerText()).not.toContain('Sổ khóa');
   // Nothing of the notes is left in the window's memory.
   const heap = await heapSnapshot(page);

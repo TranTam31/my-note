@@ -2,6 +2,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { app } from 'electron';
 import { z } from 'zod';
+import { windowStateSchema } from './window-state';
 
 /**
  * Honors `--user-data-dir=<path>` so tests and side-by-side runs use their own profile.
@@ -33,6 +34,9 @@ const settingsSchema = z
     lockIdleMinutes: z.number().int().positive().nullable().optional(),
     /** Password lock: lock when the computer sleeps or the session is locked. */
     lockOnSleep: z.boolean().optional(),
+    /** The main window's bounds and maximized state on this device (PLAN.md P13.1); a broken
+     * value is dropped rather than stopping the app. */
+    window: windowStateSchema.optional().catch(undefined),
   })
   .loose();
 

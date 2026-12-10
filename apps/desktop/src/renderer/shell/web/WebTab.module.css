@@ -17,7 +17,7 @@
   height: 44px;
   padding: 0 10px;
   border-bottom: 1px solid var(--border);
-  background: var(--bg);
+  background: var(--tab-active);
 }
 
 .nav {

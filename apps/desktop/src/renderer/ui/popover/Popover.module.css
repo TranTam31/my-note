@@ -1,5 +1,6 @@
 .popover {
   position: fixed;
+  -webkit-app-region: no-drag;
   z-index: 70;
   max-height: 70vh;
   padding: 8px;

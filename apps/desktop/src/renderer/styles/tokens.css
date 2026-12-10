@@ -64,7 +64,11 @@
   --notice-text: #f1f1ef;
   --notice-action: #8ec5ff;
 
+  /* The active tab and the bar under it (the view bar, a web tab's bar): one surface. */
+  --tab-active: var(--bg);
   --sidebar-w: 260px;
+  /* The top row, which is the window's title bar (main/theme.ts TITLE_BAR_HEIGHT). */
+  --title-bar-h: 40px;
   --peek-w: min(560px, 46vw);
   --radius: 6px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -76,6 +80,8 @@
   :root {
     --bg: #191919;
     --bg-sidebar: #202020;
+    /* Lighter than the row, so the active tab stands out, as Chrome's dark toolbar does. */
+    --tab-active: #2c2c2c;
     --bg-hover: rgba(255, 255, 255, 0.055);
     --bg-active: rgba(255, 255, 255, 0.09);
     --bg-elevated: #252525;

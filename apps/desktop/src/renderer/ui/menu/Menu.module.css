@@ -1,5 +1,6 @@
 .menu {
   position: fixed;
+  -webkit-app-region: no-drag;
   z-index: 60;
   display: flex;
   flex-direction: column;

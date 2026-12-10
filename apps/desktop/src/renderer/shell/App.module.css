@@ -24,8 +24,9 @@
 
 .openSidebar {
   flex: none;
-  align-self: flex-end;
-  margin: 0 0 7px 8px;
+  -webkit-app-region: no-drag;
+  align-self: center;
+  margin: 0 0 0 8px;
   animation: fadeIn 200ms;
 }
 
@@ -55,11 +56,16 @@
   height: 100%;
 }
 
-/* The sidebar and the tab strip share the chrome colour and frame the page. */
+/* The sidebar and the tab strip share the chrome colour and frame the page. The row is the
+   window's title bar (PLAN.md P13.1): its empty space moves the window, and its right end is kept
+   free for Windows' window buttons (`env(titlebar-area-*)`, 0 in frameless test windows). Tabs and
+   buttons mark themselves no-drag, so they keep every mouse event. */
 .tabRow {
   display: flex;
   min-width: 0;
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
   background: var(--bg-sidebar);
+  -webkit-app-region: drag;
 }
 
 .views {

@@ -71,6 +71,17 @@
   height: 40px;
   margin-bottom: 4px;
   padding: 4px 8px 0 10px;
+  /* Part of the window's title bar while the sidebar is open (PLAN.md P13.1); its controls are not. */
+  -webkit-app-region: drag;
+}
+
+.head > * {
+  -webkit-app-region: no-drag;
+}
+
+/* Closed or floating, the head is no title bar: a closed one still has its box under the tab row. */
+.sidebar:not([data-state='open']) :is(.head, .head > *) {
+  -webkit-app-region: none;
 }
 
 .workspace {

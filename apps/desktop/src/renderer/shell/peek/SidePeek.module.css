@@ -7,6 +7,8 @@
   flex: none;
   /* The page keeps at least 420 px, or half the view when the window is small. */
   max-width: max(50%, calc(100% - 420px));
+  /* A clear line beside the main view: the two bars at the top share one colour. */
+  border-left: 1px solid var(--border-strong);
   background: var(--bg);
   box-shadow: var(--shadow-peek);
   animation: peekIn 340ms var(--ease-out);
@@ -89,6 +91,8 @@
   height: 44px;
   padding: 0 10px;
   border-bottom: 1px solid var(--border);
+  /* The same surface as the main view's bar beside it. */
+  background: var(--tab-active);
 }
 
 /* Close points right, towards where the peek goes. */

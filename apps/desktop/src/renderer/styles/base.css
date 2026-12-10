@@ -16,6 +16,25 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* The top row is the window's title bar (PLAN.md P13.1). Chromium keeps a drag region under
+   anything drawn over it unless that marks itself no-drag, so every layer that can cover the row
+   does: portals at the end of the body, BlockNote's and Mantine's floating parts, and anything
+   with a popup role. MyNote's own dialogs, menus, popovers and cards mark themselves too. */
+body > :not(#root),
+[role='dialog'],
+[role='menu'],
+[role='listbox'],
+[role='tooltip'],
+.bn-ui-container,
+.bn-menu-dropdown,
+.bn-toolbar,
+.bn-suggestion-menu,
+.mantine-Popover-dropdown,
+.mantine-Menu-dropdown,
+.mantine-Tooltip-tooltip {
+  -webkit-app-region: no-drag;
+}
+
 .bn-container,
 .bn-editor {
   --bn-font-family: var(--font);

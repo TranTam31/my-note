@@ -300,6 +300,8 @@ function start(): void {
     preload: join(here, '../preload/index.cjs'),
     rendererDir,
     devServerUrl,
+    state: settings.window,
+    saveState: (state) => updateSettings({ window: state }),
   });
   mainWindow = window;
   window.webContents.on('before-input-event', () => lock?.noteInput());

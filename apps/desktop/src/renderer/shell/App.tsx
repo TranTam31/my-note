@@ -32,6 +32,7 @@ import { SiteDialog } from './web/SiteDialog';
 import { FOCUS_ADDRESS_EVENT, WebTabView } from './web/WebTabView';
 import { listenToWebTabs, webTabs } from '../services/web-tabs';
 import { IconButton } from '../ui/button/IconButton';
+import { DragStrip } from '../ui/window/DragStrip';
 import {
   activePageTab,
   activeTab,
@@ -137,6 +138,7 @@ export function App() {
   if (state.state === 'locked') {
     return (
       <>
+        <DragStrip />
         <LockScreen
           status={state.status}
           onUnlocked={() => {
@@ -159,6 +161,7 @@ export function App() {
   if (state.state !== 'ready') {
     return (
       <div className={styles.startup}>
+        <DragStrip />
         <span
           role="status"
           data-testid="worker-status"
@@ -438,7 +441,7 @@ function Workbench({
         />
       )}
       <div className={styles.work}>
-        <div className={styles.tabRow}>
+        <div className={styles.tabRow} data-testid="title-bar">
           {!sidebar.open && (
             <IconButton
               icon="sidebar"

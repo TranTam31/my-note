@@ -15,10 +15,30 @@ export function windowBackground(): string {
   return nativeTheme.shouldUseDarkColors ? BACKGROUND.dark : BACKGROUND.light;
 }
 
-/** Keeps a window's native background in step when the theme or the Windows setting changes. */
-export function followThemeBackground(window: BrowserWindow): void {
+/** Height of the top row (the sidebar's head and the tab strip), which is the title bar. */
+export const TITLE_BAR_HEIGHT = 40;
+
+/** The chrome colour (`--bg-sidebar`) and its text (`--text-2`), behind Windows' window buttons. */
+const TITLE_BAR = {
+  light: { color: '#f7f7f5', symbolColor: '#6b6a66' },
+  dark: { color: '#202020', symbolColor: '#a3a29e' },
+} as const;
+
+/** Windows' minimize, maximize and close buttons drawn over the top row (PLAN.md P13.1). */
+export function titleBarOverlay(): { color: string; symbolColor: string; height: number } {
+  const colors = nativeTheme.shouldUseDarkColors ? TITLE_BAR.dark : TITLE_BAR.light;
+  return { ...colors, height: TITLE_BAR_HEIGHT };
+}
+
+/**
+ * Keeps a window's native background, and its window buttons when it has them, in step when the
+ * theme or the Windows setting changes.
+ */
+export function followThemeBackground(window: BrowserWindow, options: { overlay: boolean }): void {
   const update = () => {
-    if (!window.isDestroyed()) window.setBackgroundColor(windowBackground());
+    if (window.isDestroyed()) return;
+    window.setBackgroundColor(windowBackground());
+    if (options.overlay) window.setTitleBarOverlay(titleBarOverlay());
   };
   nativeTheme.on('updated', update);
   window.once('closed', () => nativeTheme.off('updated', update));

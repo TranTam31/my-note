@@ -20,12 +20,14 @@
 
 .tab {
   position: relative;
+  -webkit-app-region: no-drag;
   display: flex;
   flex: 0 1 210px;
   gap: 7px;
   align-items: center;
   min-width: 46px;
-  height: 34px;
+  /* The full height of the top row, up to the window's top edge (PLAN.md P13.1). */
+  height: 100%;
   padding: 0 6px 0 10px;
   border-radius: 9px 9px 0 0;
   color: var(--text-2);
@@ -45,7 +47,7 @@
   z-index: 2;
   flex-shrink: 0.4;
   min-width: 120px;
-  background: var(--bg);
+  background: var(--tab-active);
   color: var(--text);
 }
 
@@ -62,12 +64,12 @@
 
 .active::before {
   left: -9px;
-  background: radial-gradient(circle at 0 0, transparent 8.5px, var(--bg) 9px);
+  background: radial-gradient(circle at 0 0, transparent 8.5px, var(--tab-active) 9px);
 }
 
 .active::after {
   right: -9px;
-  background: radial-gradient(circle at 100% 0, transparent 8.5px, var(--bg) 9px);
+  background: radial-gradient(circle at 100% 0, transparent 8.5px, var(--tab-active) 9px);
 }
 
 /* Thin separators between inactive tabs, hidden next to the active or hovered tab. */
@@ -128,7 +130,7 @@
 }
 
 .active .webIcon::after {
-  box-shadow: 0 0 0 2px var(--bg);
+  box-shadow: 0 0 0 2px var(--tab-active);
 }
 
 .favicon {
@@ -204,11 +206,13 @@
 
 .newTab {
   display: grid;
+  -webkit-app-region: no-drag;
   flex: none;
   place-items: center;
   width: 26px;
   height: 26px;
-  margin: 0 0 4px 6px;
+  align-self: center;
+  margin: 0 0 0 6px;
   border: 0;
   border-radius: var(--radius);
   background: none;

@@ -1,0 +1,9 @@
+.strip {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 80;
+  height: var(--title-bar-h);
+  -webkit-app-region: drag;
+}

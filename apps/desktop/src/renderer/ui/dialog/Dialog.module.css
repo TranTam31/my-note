@@ -9,6 +9,8 @@
   padding-top: 12vh;
   background: var(--scrim);
   animation: fadeIn 180ms var(--ease);
+  /* Over the title bar, a click must reach the scrim (PLAN.md P13.1). */
+  -webkit-app-region: no-drag;
 }
 
 .dialog {

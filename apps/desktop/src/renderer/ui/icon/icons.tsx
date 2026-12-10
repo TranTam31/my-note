@@ -49,16 +49,16 @@ export const ICONS = {
   sidebar: (
     <>
       <rect
-        x="2"
-        y="3"
-        width="12"
-        height="10"
-        rx="2"
+        x="1.75"
+        y="2.75"
+        width="12.5"
+        height="10.5"
+        rx="2.5"
         fill="none"
         stroke="currentColor"
         strokeWidth="1.4"
       />
-      <path d="M6.5 3v10" stroke="currentColor" strokeWidth="1.4" />
+      <rect x="9.4" y="5" width="2.6" height="6" rx="0.9" fill="currentColor" />
     </>
   ),
   'dchev-left': (

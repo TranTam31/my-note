@@ -65,6 +65,8 @@ Light and dark theme (Settings → Appearance, and the Windows setting with "Sys
 - [ ] Media: a very large image, a tall screenshot, files, bookmarks, the caption popover.
 - [ ] Search dialog, the trash, import reports, Settings, the password screen and the recovery-key steps.
 - [ ] Nothing is cut off at the minimum window size (640 × 480).
+- [ ] The title bar (P13.1): dragging the gap after the tabs and the sidebar's head moves the window; a double-click maximizes and restores it; a right-click there opens the system menu; hovering maximize shows Windows 11's snap layouts; tabs, +, the sidebar buttons and the workspace menu still click, and tabs still reorder by dragging; the window buttons take the theme's colours and change with it; a dialog's scrim and a tab's menu over the row take clicks.
+- [ ] The window comes back at the size, place and maximized state it had, and on the main screen when its screen is unplugged.
 
 ## 7. The real web (P6)
 
