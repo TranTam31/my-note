@@ -87,7 +87,7 @@ export interface PasteTarget extends InsertContext {
   /** Called with the top-level blocks that were inserted. */
   onInserted?(ids: string[]): void;
   /** A lone web link was pasted as a link into this block: offer the link menu (§10). */
-  onLinkPasted?(blockId: string, url: string): void;
+  onLinkPasted?(blockId: string, url: string, cell: { row: number; column: number } | null): void;
 }
 
 /** Mention targets in a fragment's content. */
@@ -351,9 +351,14 @@ export function handlePaste(event: ClipboardEvent, target: PasteTarget): boolean
   // Over selected text, BlockNote's default makes that text the link.
   if (parseWebUrl(plain) && !target.editor.getSelectedText()) {
     const block = target.editor.getTextCursorPosition().block;
-    if (Array.isArray(block.content)) {
+    // A table's content is its grid, not rich text: the caret is in one of its cells.
+    const cell = target.tableCell
+      ? { row: target.tableCell.row, column: target.tableCell.column }
+      : null;
+    if (Array.isArray(block.content) || (cell && block.type === 'table')) {
       target.editor.insertInlineContent([{ type: 'link', href: plain, content: plain }] as never);
-      if (!target.tableCell) target.onLinkPasted?.(block.id, plain);
+      // In a table cell the menu offers only a mention, or keeps the URL.
+      target.onLinkPasted?.(block.id, plain, cell);
       return true;
     }
   }

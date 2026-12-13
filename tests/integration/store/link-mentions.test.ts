@@ -169,4 +169,53 @@ describe('turn links into mentions (P11.11)', () => {
     expect(findBareLinks(ws.db)).toEqual({ urls: [OTHER], links: 1, pages: 1 });
     expect(mentionBareLinks(ws.db, []).links).toBe(0);
   });
+
+  it('turns bare links in table cells into web mentions, keeping the grid', () => {
+    const { ws } = openTestWorkspace();
+    const ids = { page: randomUUID(), table: randomUUID() };
+    const cell = (content: unknown[]) => ({ id: randomUUID(), content });
+    const grid = {
+      columns: [{ id: randomUUID() }, { id: randomUUID() }],
+      rows: [
+        { id: randomUUID(), cells: [cell([plain('Video')]), cell([link(VIDEO)])] },
+        { id: randomUUID(), cells: [cell([plain('Other')]), cell([link(OTHER)])] },
+      ],
+    };
+    writeImport(ws.db, {
+      runId: randomUUID(),
+      source: 'notion-html',
+      name: 'Export.zip',
+      parentId: ws.rootId,
+      roots: [
+        {
+          id: ids.page,
+          type: 'page',
+          props: { title: 'Links' },
+          content: null,
+          children: [{ id: ids.table, type: 'table', props: {}, content: grid, children: [] }],
+        },
+      ],
+      origins: [],
+      report: {},
+    });
+    expect(findBareLinks(ws.db)).toEqual({ urls: [VIDEO, OTHER], links: 2, pages: 1 });
+
+    const result = mentionBareLinks(ws.db, [
+      { source: VIDEO, preview: { url: VIDEO, title: 'Never Gonna Give You Up' } },
+    ]);
+    expect(result).toMatchObject({ links: 1, blocks: 1 });
+    const stored = content(ws, ids.page, ids.table) as typeof grid;
+    expect(stored.columns).toEqual(grid.columns);
+    expect(stored.rows.map((row) => row.id)).toEqual(grid.rows.map((row) => row.id));
+    expect(stored.rows[0]!.cells[1]).toEqual({
+      ...grid.rows[0]!.cells[1],
+      content: [{ type: 'webMention', url: VIDEO, title: 'Never Gonna Give You Up' }],
+    });
+    expect(stored.rows[1]!.cells[1]).toEqual(grid.rows[1]!.cells[1]);
+    const row = ws.sqlite.prepare('SELECT text FROM blocks WHERE id = ?').get(ids.table) as {
+      text: string;
+    };
+    expect(row.text).toContain('Never Gonna Give You Up');
+    expect(findBareLinks(ws.db)).toEqual({ urls: [OTHER], links: 1, pages: 1 });
+  });
 });

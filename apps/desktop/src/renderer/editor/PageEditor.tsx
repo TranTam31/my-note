@@ -546,7 +546,7 @@ export function PageEditor({
         onInserted: (ids) => {
           if (anchor) selection.selectIds(ids.filter((id) => editor.getBlock(id)));
         },
-        onLinkPasted: (blockId, url) => {
+        onLinkPasted: (blockId, url, cell) => {
           // Under the caret, once the link is in the document.
           window.requestAnimationFrame(() => {
             const range = window.getSelection()?.rangeCount
@@ -554,7 +554,7 @@ export function PageEditor({
               : null;
             const rect = range?.getBoundingClientRect();
             if (!rect) return;
-            setPastedLink({ blockId, url, at: { x: rect.left, y: rect.bottom + 6 } });
+            setPastedLink({ blockId, url, cell, at: { x: rect.left, y: rect.bottom + 6 } });
           });
         },
       });

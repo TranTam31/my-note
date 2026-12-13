@@ -1,6 +1,7 @@
 // The menu offered after pasting a lone link (ARCHITECTURE.md §10; PLAN.md P11.11), in Notion's
-// order: Mention (highlighted, so Enter applies it), Embed video for YouTube, Bookmark, URL.
-// Nothing is fetched until one is chosen; Escape, URL or typing keeps the link as it is. A failed
+// order: Mention (highlighted, so Enter applies it), Embed video for YouTube, Bookmark, URL. In a
+// table cell only Mention and URL: a cell holds a line of text, not blocks, and a mention's
+// fetched title is short enough for one. Nothing is fetched until one is chosen; Escape, URL or typing keeps the link as it is. A failed
 // preview keeps the link and says why.
 import { youTubeVideoId, type EditorBlock, type LinkPreview } from '@mynote/model';
 import { useEffect, useRef, useState } from 'react';
@@ -17,7 +18,16 @@ export type LinkChoice = 'mention' | 'bookmark' | 'embed';
 type MenuChoice = LinkChoice | 'url';
 
 /** The menu's items, in Notion's order; Embed video only for a YouTube link. */
-export function linkMenuItems(url: string): { choice: MenuChoice; label: string }[] {
+export function linkMenuItems(
+  url: string,
+  inTable = false,
+): { choice: MenuChoice; label: string }[] {
+  if (inTable) {
+    return [
+      { choice: 'mention', label: 'Mention' },
+      { choice: 'url', label: 'URL' },
+    ];
+  }
   return [
     { choice: 'mention', label: 'Mention' },
     ...(youTubeVideoId(url) !== null ? [{ choice: 'embed' as const, label: 'Embed video' }] : []),
@@ -28,9 +38,20 @@ export function linkMenuItems(url: string): { choice: MenuChoice; label: string 
 
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock']);
 
-export interface PastedLink {
+/** A table cell, by row and by the cell's place in its row. */
+export interface CellAt {
+  row: number;
+  column: number;
+}
+
+/** Where a link was pasted: a block's text, or a cell of a table block. */
+export interface PastedAt {
   blockId: string;
   url: string;
+  cell?: CellAt | null;
+}
+
+export interface PastedLink extends PastedAt {
   at: Anchor;
 }
 
@@ -63,19 +84,81 @@ function isBlank(content: EditorInline[]): boolean {
   return content.every((item) => item.type === 'text' && (item.text ?? '').trim() === '');
 }
 
+interface EditorTable {
+  type: 'tableContent';
+  rows: { cells: (EditorInline[] | { content: EditorInline[] })[] }[];
+}
+
+const cellContent = (cell: EditorInline[] | { content: EditorInline[] }): EditorInline[] =>
+  Array.isArray(cell) ? cell : Array.isArray(cell.content) ? cell.content : [];
+
+/**
+ * The cell holding the pasted link: the one it was pasted in, or, when rows or columns moved
+ * meanwhile, the last cell that holds a link to that address.
+ */
+function findCell(table: EditorTable, url: string, at: CellAt): CellAt | null {
+  const pasted = table.rows[at.row]?.cells[at.column];
+  if (pasted && findLink(cellContent(pasted), url) !== -1) return at;
+  for (let row = table.rows.length - 1; row >= 0; row--) {
+    const cells = table.rows[row]!.cells;
+    for (let column = cells.length - 1; column >= 0; column--) {
+      if (findLink(cellContent(cells[column]!), url) !== -1) return { row, column };
+    }
+  }
+  return null;
+}
+
+/** A mention in place of the pasted link in a table cell; false when the link is gone. */
+function mentionInCell(
+  editor: MyNoteEditor,
+  block: EditorBlock,
+  pasted: PastedAt & { cell: CellAt },
+  preview: LinkPreview,
+): boolean {
+  const table = block.content as unknown as EditorTable | null;
+  if (!table || table.type !== 'tableContent') return false;
+  const at = findCell(table, pasted.url, pasted.cell);
+  if (!at) return false;
+  const rows = table.rows.map((row, r) =>
+    r !== at.row
+      ? row
+      : {
+          ...row,
+          cells: row.cells.map((cell, c) => {
+            if (c !== at.column) return cell;
+            const content = [...cellContent(cell)];
+            content.splice(findLink(content, pasted.url), 1, {
+              type: 'webMention',
+              props: webMentionProps(preview),
+            });
+            return Array.isArray(cell) ? content : { ...cell, content };
+          }),
+        },
+  );
+  editor.updateBlock(block.id, { content: { ...table, rows } } as never);
+  return true;
+}
+
 /**
  * Puts a fetched preview where the pasted link is: a web mention in its place, or a bookmark or
- * embed block (replacing the line when the link was all it held). Returns false when the link is
- * gone (edited away meanwhile).
+ * embed block (replacing the line when the link was all it held). In a table cell only a mention
+ * is offered. Returns false when the link is gone (edited away meanwhile).
  */
 export function applyPreview(
   editor: MyNoteEditor,
-  pasted: { blockId: string; url: string },
+  pasted: PastedAt,
   choice: LinkChoice,
   preview: LinkPreview,
 ): boolean {
   const block = editor.getBlock(pasted.blockId) as unknown as EditorBlock | undefined;
-  if (!block || !Array.isArray(block.content)) return false;
+  if (!block) return false;
+  if (pasted.cell) {
+    return (
+      choice === 'mention' &&
+      mentionInCell(editor, block, { ...pasted, cell: pasted.cell }, preview)
+    );
+  }
+  if (!Array.isArray(block.content)) return false;
   const content = [...(block.content as EditorInline[])];
   const index = findLink(content, pasted.url);
   if (index === -1) return false;
@@ -116,7 +199,7 @@ export function applyPreview(
 /** Fetches the preview for a choice and applies it; failures keep the link and show a notice. */
 export async function choosePreview(
   editor: MyNoteEditor,
-  pasted: { blockId: string; url: string },
+  pasted: PastedAt,
   choice: LinkChoice,
 ): Promise<void> {
   const result = await request('previews.fetch', { url: pasted.url, kind: choice });
@@ -140,7 +223,7 @@ export function LinkMenu({
   onClose(): void;
 }) {
   const [loading, setLoading] = useState<LinkChoice | null>(null);
-  const items = linkMenuItems(link.url);
+  const items = linkMenuItems(link.url, Boolean(link.cell));
   const [active, setActive] = useState(0);
   const state = useRef({ loading, active, items });
   useEffect(() => {

@@ -2,7 +2,9 @@
 // like a pasted address (`<a href="X">X</a>`), so imports cannot tell them apart; the user turns
 // almost every pasted link into a mention, so a link whose text is its own address is taken for
 // one, and a link with words of its own stays a link. Pure: the store works on stored rich text,
-// the editor on its own inline content, and both have links of the same shape.
+// the editor on its own inline content, and both have links of the same shape. A table's cells
+// hold rich text too: its content (the stored grid, or the editor's `tableContent`) is read and
+// replaced cell by cell, keeping its shape.
 import type { WebMentionInline } from './inline';
 import type { LinkPreview } from './media';
 
@@ -47,8 +49,32 @@ export function bareLinkAddress(item: unknown): string | null {
   return text !== '' && isOwnAddress(text, link.href) ? link.href : null;
 }
 
-/** Addresses of the bare links in rich text, in order, repeats included. */
+/** A table's content: rows of cells, each rich text or `{ content: rich text }`. */
+interface TableShape {
+  rows: { cells: unknown[] }[];
+}
+
+function isTable(content: unknown): content is TableShape {
+  if (!content || typeof content !== 'object' || Array.isArray(content)) return false;
+  const rows = (content as { rows?: unknown }).rows;
+  return (
+    Array.isArray(rows) &&
+    rows.every((row) => Array.isArray((row as { cells?: unknown } | null)?.cells))
+  );
+}
+
+/** A cell's rich text: the cell itself (the editor's short form) or its `content`. */
+function cellText(cell: unknown): unknown {
+  return Array.isArray(cell) ? cell : (cell as { content?: unknown } | null)?.content;
+}
+
+/** Addresses of the bare links in rich text or a table, in order, repeats included. */
 export function bareLinkAddresses(content: unknown): string[] {
+  if (isTable(content)) {
+    return content.rows.flatMap((row) =>
+      row.cells.flatMap((cell) => bareLinkAddresses(cellText(cell))),
+    );
+  }
   if (!Array.isArray(content)) return [];
   const out: string[] = [];
   for (const item of content) {
@@ -59,13 +85,28 @@ export function bareLinkAddresses(content: unknown): string[] {
 }
 
 /**
- * Rich text with each bare link for which `mention` gives a replacement replaced by it; null when
- * nothing changed. Other links, text and inline content stay as they are.
+ * Rich text (or a table) with each bare link for which `mention` gives a replacement replaced by
+ * it; null when nothing changed. Other links, text and inline content stay as they are.
  */
 export function replaceBareLinks<T>(
   content: unknown,
   mention: (address: string) => T | undefined,
-): { content: unknown[]; count: number } | null {
+): { content: unknown; count: number } | null {
+  if (isTable(content)) {
+    let count = 0;
+    const rows = content.rows.map((row) => ({
+      ...row,
+      cells: row.cells.map((cell) => {
+        const replaced = replaceBareLinks(cellText(cell), mention);
+        if (!replaced) return cell;
+        count += replaced.count;
+        return Array.isArray(cell)
+          ? replaced.content
+          : { ...(cell as object), content: replaced.content };
+      }),
+    }));
+    return count > 0 ? { content: { ...content, rows }, count } : null;
+  }
   if (!Array.isArray(content)) return null;
   let count = 0;
   const next = content.map((item: unknown) => {

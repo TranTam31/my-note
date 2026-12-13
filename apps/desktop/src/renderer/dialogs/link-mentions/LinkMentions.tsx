@@ -75,10 +75,10 @@ export async function fetchMentionPreviews(
 // ---------------------------------------------------------------------------------------------
 // The open page
 
-/** Blocks with rich text, children and columns included (tables hold no rich text array). */
+/** Blocks with rich text, tables, children and columns included. */
 function textBlocks(blocks: readonly EditorBlock[], out: EditorBlock[] = []): EditorBlock[] {
   for (const block of blocks) {
-    if (Array.isArray(block.content)) out.push(block);
+    if (Array.isArray(block.content) || block.type === 'table') out.push(block);
     textBlocks(block.children, out);
   }
   return out;

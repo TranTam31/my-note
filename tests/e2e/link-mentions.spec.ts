@@ -246,6 +246,64 @@ test('a pasted link becomes a mention with Enter; its card opens on hover', asyn
   expect(web!.requests.length).toBe(seen);
 });
 
+test('a link pasted in a table cell offers Mention or URL', async () => {
+  const page = await start();
+  const view = mainView(page);
+  const menu = page.getByTestId('link-menu');
+  await newLine(page);
+  await page.keyboard.type('/table');
+  await page.keyboard.press('Enter');
+  const table = view.locator('.bn-block-content[data-content-type="table"]');
+  const cell = (row: number, column: number) =>
+    table.locator('tr').nth(row).locator('td, th').nth(column);
+
+  // Only Mention and URL: a cell holds text, not blocks. Enter applies the mention in the cell.
+  await page.keyboard.type('Đọc ');
+  await pasteLink(page, ARTICLE);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Mention', 'URL']);
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveCount(0);
+  const mention = cell(0, 0).getByTestId('web-mention');
+  await expect(mention.getByTestId('web-mention-title')).toHaveText('Bài viết hay');
+  await expect(cell(0, 0)).toHaveText(/^Đọc Tin tức ?Bài viết hay$/);
+
+  // Escape keeps the URL, in the next cell.
+  await page.keyboard.press('Tab');
+  await pasteLink(page, ARTICLE);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(cell(0, 1).locator(`a[href="${ARTICLE}"]`)).toHaveCount(1);
+  await expect(table.getByTestId('web-mention')).toHaveCount(1);
+
+  // A mention in a cell shows as a URL only: a bookmark has no place there.
+  await mention.getByTestId('web-mention-title').click({ button: 'right' });
+  const actions = page.getByTestId('link-actions');
+  await actions.getByTestId('link-actions-show-as').hover();
+  await expect(actions.getByTestId('link-actions-as-url')).toBeVisible();
+  await expect(actions.getByTestId('link-actions-as-bookmark')).toHaveCount(0);
+  await actions.getByTestId('link-actions-as-url').click();
+  await expect(table.getByTestId('web-mention')).toHaveCount(0);
+  await expect(table.locator(`a[href="${ARTICLE}"]`)).toHaveCount(2);
+
+  // Turn links into mentions on the page reaches the table's cells too.
+  await page.getByTestId('page-menu').click();
+  await page.getByRole('menuitem', { name: 'Turn links into mentions' }).click();
+  await expect(page.getByTestId('notice').filter({ hasText: 'Turned' })).toContainText(
+    'Turned 2 links into mentions.',
+  );
+  await expect(cell(0, 0).getByTestId('web-mention')).toHaveCount(1);
+  await expect(cell(0, 1).getByTestId('web-mention')).toHaveCount(1);
+  await waitForSaved(page);
+
+  // Stored in the table: read back offline after a restart.
+  const after = await restartOffline();
+  await expect(
+    mainView(after).locator(
+      '.bn-block-content[data-content-type="table"] [data-testid="web-mention"]',
+    ),
+  ).toHaveCount(2);
+});
+
 test('a Notion link mention pastes as a web mention without fetching', async () => {
   const page = await start();
   const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;

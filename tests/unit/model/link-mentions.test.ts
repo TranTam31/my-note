@@ -71,6 +71,92 @@ describe('bare links', () => {
   });
 });
 
+describe('bare links in a table', () => {
+  const ID = (n: number) => uuid(n);
+
+  it('are read and replaced cell by cell in a stored grid, keeping its shape', () => {
+    const grid = {
+      columns: [{ id: ID(1) }, { id: ID(2), width: 120 }],
+      rows: [
+        {
+          id: ID(3),
+          cells: [
+            { id: ID(4), content: [plain('Video')] },
+            { id: ID(5), content: [link(VIDEO)], props: { textAlignment: 'center' } },
+          ],
+        },
+        {
+          id: ID(6),
+          cells: [
+            { id: ID(7), content: [link('https://shop.example/', 'Shop')] },
+            { id: ID(8), content: [link('https://x.example'), plain(' và '), link(VIDEO)] },
+          ],
+        },
+      ],
+      headerRows: 1,
+    };
+    expect(bareLinkAddresses(grid)).toEqual([VIDEO, 'https://x.example', VIDEO]);
+    const replaced = replaceBareLinks(grid, (url) => (url === VIDEO ? { m: url } : undefined));
+    expect(replaced?.count).toBe(2);
+    expect(replaced?.content).toEqual({
+      ...grid,
+      rows: [
+        {
+          ...grid.rows[0],
+          cells: [grid.rows[0]!.cells[0], { ...grid.rows[0]!.cells[1], content: [{ m: VIDEO }] }],
+        },
+        {
+          ...grid.rows[1],
+          cells: [
+            grid.rows[1]!.cells[0],
+            {
+              ...grid.rows[1]!.cells[1],
+              content: [link('https://x.example'), plain(' và '), { m: VIDEO }],
+            },
+          ],
+        },
+      ],
+    });
+    // The stored grid is still a valid table after the change.
+    const mention = webMentionFromPreview({ url: VIDEO, title: 'V' });
+    const stored = replaceBareLinks(grid, () => mention)!.content;
+    expect(blockTypes.get('table')!.content!.safeParse(stored).success).toBe(true);
+    expect(replaceBareLinks(grid, () => undefined)).toBeNull();
+  });
+
+  it("are read in the editor's table content, cells written either way", () => {
+    const table = {
+      type: 'tableContent',
+      columnWidths: [undefined, undefined],
+      rows: [
+        {
+          cells: [
+            { type: 'tableCell', props: { textAlignment: 'left' }, content: [link(VIDEO)] },
+            [plain('a '), link('https://x.example')],
+          ],
+        },
+      ],
+    };
+    expect(bareLinkAddresses(table)).toEqual([VIDEO, 'https://x.example']);
+    const replaced = replaceBareLinks(table, (url) => ({ m: url }))!;
+    expect(replaced.count).toBe(2);
+    expect(replaced.content).toEqual({
+      ...table,
+      rows: [
+        {
+          cells: [
+            { type: 'tableCell', props: { textAlignment: 'left' }, content: [{ m: VIDEO }] },
+            [plain('a '), { m: 'https://x.example' }],
+          ],
+        },
+      ],
+    });
+    // Not a table: objects without rows of cells hold no links.
+    expect(bareLinkAddresses({ rows: [{}] })).toEqual([]);
+    expect(replaceBareLinks({ link: VIDEO }, () => 1)).toBeNull();
+  });
+});
+
 describe('web mentions with an icon and a description', () => {
   const mention: Inline = {
     type: 'webMention',

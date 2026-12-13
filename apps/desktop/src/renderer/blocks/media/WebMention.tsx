@@ -180,27 +180,46 @@ function replaceWithBlock(place: MentionPlace, props: MentionProps, type: 'bookm
   editor.focus();
 }
 
-/** What the link menu adds for a mention. */
+/** Whether the mention sits in a table cell, where only text belongs. */
+function inTableCell(place: MentionPlace): boolean {
+  const pos = place.getPos();
+  if (pos === undefined) return false;
+  try {
+    const at = place.editor.prosemirrorState.doc.resolve(pos);
+    for (let depth = at.depth; depth > 0; depth--) {
+      const name = at.node(depth).type.name;
+      if (name === 'tableCell' || name === 'tableHeader') return true;
+    }
+  } catch {
+    // A position from before the document changed: not known to be in a table.
+  }
+  return false;
+}
+
+/** What the link menu adds for a mention; in a table cell, Show as offers only URL. */
 function mentionMenuItems(
   props: MentionProps,
   place: MentionPlace,
   onPreview: (preview: LinkPreview) => void,
 ): MenuItem[] {
-  const showAs: MenuItem[] = [
-    {
-      label: 'URL',
-      icon: 'link',
-      run: () => replaceWithText(place, props.url, props.url),
-      testId: 'link-actions-as-url',
-    },
-    {
-      label: 'Bookmark',
-      icon: 'file',
-      run: () => replaceWithBlock(place, props, 'bookmark'),
-      testId: 'link-actions-as-bookmark',
-    },
-  ];
-  if (youTubeVideoId(props.url)) {
+  const url: MenuItem = {
+    label: 'URL',
+    icon: 'link',
+    run: () => replaceWithText(place, props.url, props.url),
+    testId: 'link-actions-as-url',
+  };
+  const showAs: MenuItem[] = inTableCell(place)
+    ? [url]
+    : [
+        url,
+        {
+          label: 'Bookmark',
+          icon: 'file',
+          run: () => replaceWithBlock(place, props, 'bookmark'),
+          testId: 'link-actions-as-bookmark',
+        },
+      ];
+  if (youTubeVideoId(props.url) && showAs.length > 1) {
     showAs.push({
       label: 'Embed video',
       icon: 'play',
