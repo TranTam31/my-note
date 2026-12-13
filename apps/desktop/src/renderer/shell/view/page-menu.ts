@@ -11,7 +11,10 @@ import { getPageZoom, zoomPages } from '../../services/zoom';
 import { zoomPercent } from '../../../shared/zoom';
 import type { MenuItem } from '../../ui/menu/Menu';
 
-export function pageMenuItems(pageId: string): MenuItem[] {
+export function pageMenuItems(
+  pageId: string,
+  options: { onPageLayout?: () => void } = {},
+): MenuItem[] {
   return [
     { label: 'Open in new tab', icon: 'tab', run: () => nav.openPage(pageId, 'newTabFront') },
     {
@@ -56,12 +59,24 @@ export function pageMenuItems(pageId: string): MenuItem[] {
           }
         })(),
     },
+    // Width and alignment, the same in a tab and in the side peek (PLAN.md P13.8).
+    ...(options.onPageLayout
+      ? [
+          {
+            label: 'Page layout…',
+            icon: 'expand' as const,
+            separated: true,
+            testId: 'page-layout-open',
+            run: options.onPageLayout,
+          },
+        ]
+      : []),
     // The zoom of note pages (PLAN.md P13.3); the bar's indicator has the same controls.
     {
       label: 'Zoom in',
       icon: 'plus',
       hint: 'Ctrl++',
-      separated: true,
+      separated: !options.onPageLayout,
       testId: 'page-zoom-in',
       run: () => zoomPages('in'),
     },

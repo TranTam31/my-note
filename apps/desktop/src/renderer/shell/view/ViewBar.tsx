@@ -1,7 +1,7 @@
 // The bar at the top of the main view (design/ui-prototype.html, `.topbar`): back and forward,
 // the breadcrumb of the page, the save status, how many places link here, and the page menu.
 // The active tab flows into it, so the breadcrumb reads as that tab's address.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { call } from '../../services/bridge';
 import { useTarget } from '../../services/targets';
 import { usePageZoom, useZoomFlash, zoomPages } from '../../services/zoom';
@@ -9,6 +9,7 @@ import { useRevision } from '../../services/workspace';
 import { IconButton } from '../../ui/button/IconButton';
 import { Icon } from '../../ui/icon/Icon';
 import { Menu } from '../../ui/menu/Menu';
+import { usePageLayoutPanel } from '../page-layout/PageLayoutPanel';
 import { Breadcrumbs } from './Breadcrumbs';
 import { pageMenuItems } from './page-menu';
 import { SaveStatus } from './SaveStatus';
@@ -28,6 +29,8 @@ export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: 
   const live = target?.state === 'live';
   const zoom = usePageZoom();
   const zoomFlash = useZoomFlash('page');
+  const menuRef = useRef<HTMLSpanElement>(null);
+  const layout = usePageLayoutPanel(pageId, 'main');
   return (
     <header className={styles.bar} data-testid="view-bar">
       <div className={styles.nav}>
@@ -54,15 +57,23 @@ export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: 
         <ZoomIndicator zoom={zoom} flash={zoomFlash} onChange={zoomPages} />
         {live && <BacklinkCount pageId={pageId} />}
         {live && (
-          <Menu
-            label="Page actions"
-            testId="page-menu"
-            className={styles.menuButton}
-            items={() => pageMenuItems(pageId)}
-          >
-            <Icon name="dots" />
-          </Menu>
+          // `display: contents`: the span only lets the Page layout panel find the button.
+          <span ref={menuRef} style={{ display: 'contents' }}>
+            <Menu
+              label="Page actions"
+              testId="page-menu"
+              className={styles.menuButton}
+              items={() =>
+                pageMenuItems(pageId, {
+                  onPageLayout: () => layout.open(menuRef.current?.querySelector('button') ?? null),
+                })
+              }
+            >
+              <Icon name="dots" />
+            </Menu>
+          </span>
         )}
+        {layout.panel}
       </div>
     </header>
   );

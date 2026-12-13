@@ -146,6 +146,59 @@ describe('creating and renaming pages', () => {
     apply([paragraph(p, pageId, 'not a page')]);
     expectStoreError(() => updatePage(ws.db, { id: p, title: 'x' }), 'invalid-change');
   });
+
+  it('sets a layout and back to the default without moving "edited"', () => {
+    const { ws, pageId } = openTestWorkspace();
+    updatePage(ws.db, { id: pageId, title: 'Tuần 2', icon: '📅' }, { now: 1_000 });
+    const props = () => JSON.parse(getRow(ws, pageId)!.props as string) as Record<string, unknown>;
+
+    updatePage(ws.db, { id: pageId, layout: { width: 80, align: 'left' } }, { now: 9_000 });
+    expect(props()).toEqual({ title: 'Tuần 2', icon: '📅', layout: { width: 80, align: 'left' } });
+    expect(getRow(ws, pageId)!.updated_at).toBe(1_000);
+    expect(resolveTargets(ws.db, [pageId])[0]).toMatchObject({
+      icon: '📅',
+      layout: { width: 80, align: 'left' },
+    });
+
+    // Centred is the default alignment: stored as nothing.
+    updatePage(ws.db, { id: pageId, layout: { width: 65, align: 'center' } });
+    expect(props().layout).toEqual({ width: 65 });
+    updatePage(ws.db, { id: pageId, layout: { align: 'right' } });
+    expect(props().layout).toEqual({ align: 'right' });
+
+    // Default: no layout left; an empty layout is the same.
+    updatePage(ws.db, { id: pageId, layout: null });
+    expect(props()).toEqual({ title: 'Tuần 2', icon: '📅' });
+    expect(resolveTargets(ws.db, [pageId])[0]).not.toHaveProperty('layout');
+    updatePage(ws.db, { id: pageId, layout: { align: 'center' } });
+    expect(props()).toEqual({ title: 'Tuần 2', icon: '📅' });
+    expect(getRow(ws, pageId)!.updated_at).toBe(1_000);
+
+    // Out of range: refused, nothing written.
+    expectStoreError(
+      () => updatePage(ws.db, { id: pageId, layout: { width: 10 } }),
+      'invalid-change',
+    );
+    expect(props()).toEqual({ title: 'Tuần 2', icon: '📅' });
+  });
+
+  it('reads Full width from a development build as the whole view, and replaces it', () => {
+    const { ws, pageId } = openTestWorkspace();
+    ws.sqlite
+      .prepare('UPDATE blocks SET props = ? WHERE id = ?')
+      .run(JSON.stringify({ title: 'Cũ', fullWidth: true }), pageId);
+    expect(resolveTargets(ws.db, [pageId])[0]).toMatchObject({ layout: { width: 100 } });
+    updatePage(ws.db, { id: pageId, title: 'Mới' });
+    expect(JSON.parse(getRow(ws, pageId)!.props as string)).toEqual({
+      title: 'Mới',
+      fullWidth: true,
+    });
+    updatePage(ws.db, { id: pageId, layout: { width: 90 } });
+    expect(JSON.parse(getRow(ws, pageId)!.props as string)).toEqual({
+      title: 'Mới',
+      layout: { width: 90 },
+    });
+  });
 });
 
 describe('moving', () => {

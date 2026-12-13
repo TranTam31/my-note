@@ -20,8 +20,15 @@ import {
   toggleListItem,
 } from './text-blocks';
 
-export { page, workspace } from './page';
-export type { PageProps } from './page';
+export {
+  page,
+  pageLayoutOf,
+  pageLayoutSchema,
+  PAGE_WIDTH_MAX,
+  PAGE_WIDTH_MIN,
+  workspace,
+} from './page';
+export type { PageLayout, PageProps } from './page';
 export { database } from './database';
 export {
   column,

@@ -6,8 +6,10 @@ import {
   blockTypes,
   compareSiblings,
   duplicateTitle,
+  pageLayoutOf,
   remapMentions,
   type BlockRow,
+  type PageLayout,
   type Registry,
 } from '@mynote/model';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
@@ -55,8 +57,8 @@ export interface SidebarPage extends PageSummary {
   hasChildren: boolean;
 }
 
-function pageProps(props: unknown): { title: string; icon?: string } {
-  return props as { title: string; icon?: string };
+function pageProps(props: unknown): { title: string; icon?: string; fullWidth?: true } {
+  return props as { title: string; icon?: string; fullWidth?: true };
 }
 
 function summary(id: string, props: unknown): PageSummary {
@@ -124,9 +126,17 @@ export interface UpdatePageInput {
   title?: string | undefined;
   /** A new icon, or null to remove it. */
   icon?: string | null | undefined;
+  /** A new layout (width, alignment), or null for the default. Centred is stored as nothing. */
+  layout?:
+    | { width?: number | undefined; align?: 'left' | 'center' | 'right' | undefined }
+    | null
+    | undefined;
 }
 
-/** Renames a page or changes its icon: one row; `updated_at` moves (title and icon are content). */
+/**
+ * Renames a page, changes its icon or its layout: one row. `updated_at` moves for the title and
+ * icon (content), not for the layout.
+ */
 export function updatePage(
   db: WorkspaceDb,
   input: UpdatePageInput,
@@ -144,11 +154,30 @@ export function updatePage(
     if (input.title !== undefined) next.title = input.title;
     if (input.icon === null) delete next.icon;
     else if (input.icon !== undefined) next.icon = input.icon;
+    if (input.layout !== undefined) {
+      // Centred is the default; a layout with nothing left in it is no layout.
+      const layout: PageLayout = {
+        ...(input.layout?.width !== undefined ? { width: input.layout.width } : {}),
+        ...(input.layout?.align === 'left' || input.layout?.align === 'right'
+          ? { align: input.layout.align }
+          : {}),
+      };
+      delete next.fullWidth;
+      if (layout.width === undefined && layout.align === undefined) delete next.layout;
+      else next.layout = layout;
+    }
     const props = parseProps(definition, next);
     const p = pageProps(props);
-    if (p.title !== current.title || p.icon !== current.icon) {
+    const contentChanged = p.title !== current.title || p.icon !== current.icon;
+    const layoutChanged =
+      JSON.stringify(pageLayoutOf(props)) !== JSON.stringify(pageLayoutOf(row.props));
+    if (contentChanged || layoutChanged || p.fullWidth !== current.fullWidth) {
       tx.update(blocks)
-        .set({ props, ...derivedText(definition, props, null), updatedAt: now })
+        .set({
+          props,
+          ...derivedText(definition, props, null),
+          ...(contentChanged ? { updatedAt: now } : {}),
+        })
         .where(eq(blocks.id, input.id))
         .run();
     }
@@ -667,6 +696,8 @@ export interface ResolvedTarget {
   /** Page title, or the block's plain text. */
   title?: string;
   icon?: string;
+  /** A page's layout when it is not the default (width, alignment). */
+  layout?: PageLayout;
   /** The page the block belongs to (itself for a page). */
   pageId?: string;
 }
@@ -695,6 +726,9 @@ export function resolveTargets(
       type: row.type,
       title: row.text,
       ...(isPage && pageProps(row.props).icon ? { icon: pageProps(row.props).icon! } : {}),
+      ...(isPage && Object.keys(pageLayoutOf(row.props)).length > 0
+        ? { layout: pageLayoutOf(row.props) }
+        : {}),
       ...(page ? { pageId: page.id } : {}),
     };
   });

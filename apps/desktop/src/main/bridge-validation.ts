@@ -1,4 +1,10 @@
-import { applyChangesRequestSchema, MAX_ASSET_BYTES, parseWebUrl } from '@mynote/model';
+import {
+  applyChangesRequestSchema,
+  MAX_ASSET_BYTES,
+  PAGE_WIDTH_MAX,
+  PAGE_WIDTH_MIN,
+  parseWebUrl,
+} from '@mynote/model';
 import { z } from 'zod';
 import {
   CSV_COLUMN_TYPES,
@@ -146,7 +152,19 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
     })
     .strict(),
   'pages.update': z
-    .object({ id, title: title.optional(), icon: icon.nullable().optional() })
+    .object({
+      id,
+      title: title.optional(),
+      icon: icon.nullable().optional(),
+      layout: z
+        .object({
+          width: z.number().int().min(PAGE_WIDTH_MIN).max(PAGE_WIDTH_MAX).optional(),
+          align: z.enum(['left', 'center', 'right']).optional(),
+        })
+        .strict()
+        .nullable()
+        .optional(),
+    })
     .strict(),
   'pages.duplicate': z
     .object({ id, parentId: id.optional(), position: position.optional() })

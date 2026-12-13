@@ -1,7 +1,7 @@
 // Page operations started outside an editor (sidebar, trash, page header). Each one saves the
 // open editors first, runs in the worker, then patches the editors that show the result (§8.5).
 import type { BlockRow } from '@mynote/model';
-import type { Position, TreeChange } from '../../shared/bridge';
+import type { Operations, Position, TreeChange } from '../../shared/bridge';
 import { applyChangeEverywhere, flushEditors } from '../editor/saving/open-editors';
 import { call, errorMessage } from './bridge';
 import { notify } from './notices';
@@ -38,7 +38,7 @@ export async function createPage(
 
 export async function updatePage(
   id: string,
-  update: { title?: string; icon?: string | null },
+  update: Omit<Operations['pages.update']['payload'], 'id'>,
 ): Promise<boolean> {
   try {
     await call('pages.update', { id, ...update });

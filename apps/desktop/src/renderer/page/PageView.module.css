@@ -49,9 +49,20 @@
   max-width: 1080px;
 }
 
+/* The side peek shows the page in the same column as a tab, centred in the panel; it is narrower
+   only when the panel is (PLAN.md P13.8). */
 .peek .content {
-  max-width: none;
   padding: 34px 0 120px;
+}
+
+/* Page layout (PLAN.md P13.8): a chosen width is set on the column itself, in percent of the view;
+   the alignment moves the column to one side, in a tab and in the side peek alike. */
+.content[data-align='left'] {
+  margin-left: 0;
+}
+
+.content[data-align='right'] {
+  margin-right: 0;
 }
 
 .placeholder {

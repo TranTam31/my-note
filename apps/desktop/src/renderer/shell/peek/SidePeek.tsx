@@ -2,11 +2,12 @@
 // the main view, which makes room for it. Its bar has Close, Open as full page, the peek's own
 // save status and the page menu. The left edge is a separator: drag it, use the arrow keys, or
 // double-click it to go back to the default width.
-import { useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useTarget } from '../../services/targets';
 import { IconButton } from '../../ui/button/IconButton';
 import { Icon } from '../../ui/icon/Icon';
 import { Menu } from '../../ui/menu/Menu';
+import { usePageLayoutPanel } from '../page-layout/PageLayoutPanel';
 import { DEFAULT_PEEK_WIDTH, MAX_PEEK_WIDTH, MIN_PEEK_WIDTH } from '../tabs/tabs';
 import { pageMenuItems } from '../view/page-menu';
 import { SaveStatus } from '../view/SaveStatus';
@@ -26,6 +27,8 @@ export interface SidePeekProps {
 
 export function SidePeek({ pageId, width, onResize, onClose, onExpand, children }: SidePeekProps) {
   const target = useTarget(pageId);
+  const menuRef = useRef<HTMLSpanElement>(null);
+  const layout = usePageLayoutPanel(pageId, 'peek');
   const [resizing, setResizing] = useState(false);
 
   const startResize = (event: PointerEvent<HTMLDivElement>) => {
@@ -105,15 +108,23 @@ export function SidePeek({ pageId, width, onResize, onClose, onExpand, children 
         <span className={styles.spacer} />
         <SaveStatus statusKey={`peek:${pageId}`} testId="peek-save-status" />
         {target?.state === 'live' && (
-          <Menu
-            label="Page actions"
-            testId="peek-menu"
-            className={styles.menuButton}
-            items={() => pageMenuItems(pageId)}
-          >
-            <Icon name="dots" />
-          </Menu>
+          // `display: contents`: the span only lets the Page layout panel find the button.
+          <span ref={menuRef} style={{ display: 'contents' }}>
+            <Menu
+              label="Page actions"
+              testId="peek-menu"
+              className={styles.menuButton}
+              items={() =>
+                pageMenuItems(pageId, {
+                  onPageLayout: () => layout.open(menuRef.current?.querySelector('button') ?? null),
+                })
+              }
+            >
+              <Icon name="dots" />
+            </Menu>
+          </span>
         )}
+        {layout.panel}
       </div>
       {children}
     </aside>

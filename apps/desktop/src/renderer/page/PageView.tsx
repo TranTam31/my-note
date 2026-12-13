@@ -2,7 +2,7 @@
 // design/ui-prototype.html "Page"): icon, editable title, created / edited line, a record's
 // properties, the editor, and "Linked from". A page in the trash or deleted for good shows what
 // happened instead of an empty editor. The main view's breadcrumb is in its bar (shell/view).
-import type { BlockRow } from '@mynote/model';
+import { pageLayoutOf, type BlockRow, type PageLayout } from '@mynote/model';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Backlink, RecoveryEntry, ScrollAnchor } from '../../shared/bridge';
 import { RecordProperties } from '../blocks/database/RecordProperties';
@@ -21,6 +21,7 @@ import styles from './PageView.module.css';
 import { takeReveal } from './reveal';
 import { usePinch } from './use-pinch';
 import { applyAnchor, topAnchor } from './scroll-anchor';
+import { clearLayoutPreview, sameLayout, useLayoutPreview } from '../services/page-layout';
 import { useTarget } from '../services/targets';
 import { useRevision } from '../services/workspace';
 
@@ -31,6 +32,7 @@ type Load =
       rows: BlockRow[];
       title: string;
       icon: string | undefined;
+      layout: PageLayout;
       createdAt: number;
       editedAt: number;
     }
@@ -73,6 +75,7 @@ export function PageView(props: PageViewProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   usePinch(frameRef, scrollRef);
   const target = useTarget(pageId);
+  const preview = useLayoutPreview(pageId);
   // In the trash or deleted while shown (sidebar, another editor): no editor, a notice instead.
   const goneNow = target !== undefined && target.state !== 'live' ? target.state : null;
 
@@ -98,6 +101,7 @@ export function PageView(props: PageViewProps) {
           rows: tree.rows,
           title: props.title,
           icon: props.icon,
+          layout: pageLayoutOf(tree.root.props),
           createdAt: tree.createdAt,
           editedAt: tree.editedAt,
         };
@@ -196,14 +200,24 @@ export function PageView(props: PageViewProps) {
   );
 
   const restore = () => void restorePage(pageId).then((ok) => ok && setReloads((n) => n + 1));
+  // Width and alignment (PLAN.md P13.8): the panel's while it changes them, else the store's
+  // once known (it follows every view), else the value loaded with the page.
+  const stored: PageLayout =
+    target?.state === 'live' ? (target.layout ?? {}) : load.state === 'ready' ? load.layout : {};
+  const layout = preview ?? stored;
+  useEffect(() => {
+    if (preview && sameLayout(preview, stored)) clearLayoutPreview(pageId);
+  });
 
   return (
     // The frame clips the scroll area when a pinch magnifies it (PLAN.md P13.4, use-pinch.ts).
     <div ref={frameRef} className={styles.frame}>
       <div
         ref={scrollRef}
-        className={`${styles.scroll} ${role === 'peek' ? styles.peek : ''}`}
+        className={[styles.scroll, role === 'peek' ? styles.peek : ''].join(' ')}
         onScroll={handleScroll}
+        data-page-width={layout.width}
+        data-page-align={layout.align}
         data-testid={role === 'main' ? 'main-view' : 'peek-view'}
         data-zoom-area
         data-page-id={pageId}
@@ -216,6 +230,8 @@ export function PageView(props: PageViewProps) {
             atPosition ? styles.atPosition : '',
             placing && load.state === 'ready' ? styles.placing : '',
           ].join(' ')}
+          style={layout.width !== undefined ? { maxWidth: `${layout.width}%` } : undefined}
+          data-align={layout.align}
         >
           {goneNow && (
             <GoneView

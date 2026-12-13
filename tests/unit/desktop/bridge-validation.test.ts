@@ -21,6 +21,28 @@ describe('bridge request validation', () => {
     expect(validateRequest('ping', undefined)).toMatchObject({ ok: false });
   });
 
+  it("takes a page's layout: a width of 30–100 % and an alignment, or null", () => {
+    const id = '0b8f5e7c-3f4a-4b7e-9c1d-2a6e8f0b1c3d';
+    for (const layout of [
+      { width: 30 },
+      { width: 100, align: 'right' },
+      { align: 'center' },
+      null,
+    ]) {
+      expect(validateRequest('pages.update', { id, layout })).toMatchObject({ ok: true });
+    }
+    for (const layout of [
+      { width: 29 },
+      { width: 101 },
+      { width: 50.5 },
+      { align: 'top' },
+      { width: 50, extra: 1 },
+      'wide',
+    ]) {
+      expect(validateRequest('pages.update', { id, layout })).toMatchObject({ ok: false });
+    }
+  });
+
   it('caps clipboard text at 1,000,000 characters', () => {
     expect(validateRequest('clipboard.writeText', { text: 'const a = 1;' })).toMatchObject({
       ok: true,

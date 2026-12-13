@@ -345,7 +345,13 @@ export interface Operations {
     result: { page: BlockRow; change: TreeChange };
   };
   'pages.update': {
-    payload: { id: string; title?: string; icon?: string | null };
+    payload: {
+      id: string;
+      title?: string;
+      icon?: string | null;
+      /** Null for the default layout; `align: 'center'` is stored as no alignment. */
+      layout?: { width?: number; align?: 'left' | 'center' | 'right' } | null;
+    };
     result: PageSummary;
   };
   /** Duplicate (after the original, numbered title), or a pasted copy at a place (same title). */
