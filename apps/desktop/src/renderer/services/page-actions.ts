@@ -7,6 +7,9 @@ import { call, errorMessage } from './bridge';
 import { notify } from './notices';
 import { bumpRevision } from './workspace';
 
+/** A page dragged from the sidebar: its ID, under this drag data type. */
+export const PAGE_DRAG_TYPE = 'application/x-mynote-page';
+
 async function finish(change: TreeChange): Promise<void> {
   await applyChangeEverywhere(change);
   bumpRevision();

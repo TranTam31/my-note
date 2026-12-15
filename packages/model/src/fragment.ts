@@ -187,6 +187,50 @@ export function preparePaste(blocks: readonly FragmentBlock[], ids: PasteIds): P
   return { blocks: walk(blocks), idMap };
 }
 
+export interface PagesAsMentions {
+  blocks: FragmentBlock[];
+  /** The pages turned into mentions, by their source IDs, in order. */
+  pages: string[];
+}
+
+/**
+ * Where pages may not go (the Journal, §14.3): every page or database block of a prepared fragment
+ * becomes a paragraph holding a mention of the page it was copied from, under the block's new ID.
+ * `sources` maps new IDs back to source IDs; mentions of a converted block follow it to its source.
+ */
+export function pagesAsMentions(
+  registry: Registry,
+  blocks: readonly FragmentBlock[],
+  sources: ReadonlyMap<string, string>,
+): PagesAsMentions {
+  const converted = new Map<string, string>();
+  for (const block of fragmentBlocks(blocks)) {
+    if (registry.get(block.type)?.placementOnly) {
+      converted.set(block.id, sources.get(block.id) ?? block.id);
+    }
+  }
+  const retarget = (id: string): string => converted.get(id) ?? id;
+  const walk = (list: readonly FragmentBlock[]): FragmentBlock[] =>
+    list.map((block) => {
+      const source = converted.get(block.id);
+      if (source !== undefined) {
+        return {
+          id: block.id,
+          type: 'paragraph',
+          props: {},
+          content: [{ type: 'mention', targetId: source }],
+          children: [],
+        };
+      }
+      return {
+        ...block,
+        content: retargetMentions(block.content, retarget),
+        children: walk(block.children),
+      };
+    });
+  return { blocks: walk(blocks), pages: [...converted.values()] };
+}
+
 /** Plain random IDs and mentions of outside blocks kept: an ordinary paste or duplicate. */
 export const ORDINARY_PASTE: PasteIds = { idFor: () => newId(), outside: (id) => id };
 

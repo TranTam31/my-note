@@ -8,6 +8,7 @@ import {
   matchSequence,
   migrationId,
   ORDINARY_PASTE,
+  pagesAsMentions,
   preparePaste,
   validateFragment,
   type EditorBlock,
@@ -145,6 +146,48 @@ describe('fragments', () => {
       },
     ];
     expect(validateFragment(blockTypes, fragment)!.dropped).toBe(0);
+  });
+});
+
+describe('pages pasted where pages may not go (the Journal, §14.3)', () => {
+  it('turns pages and databases into mentions of their sources, nested ones included', () => {
+    const paragraph = (id: number, content: unknown[], children: FragmentBlock[] = []) => ({
+      id: uuid(id),
+      type: 'paragraph',
+      props: {},
+      content,
+      children,
+    });
+    const blocks: FragmentBlock[] = [
+      paragraph(1, [{ type: 'text', text: 'see', styles: {} }]),
+      { id: uuid(2), type: 'page', props: {}, content: null, children: [] },
+      {
+        ...paragraph(3, []),
+        type: 'toggleListItem',
+        children: [{ id: uuid(4), type: 'database', props: {}, content: null, children: [] }],
+      },
+      // A mention of a page in the fragment follows the page to its source.
+      paragraph(5, [{ type: 'mention', targetId: uuid(2) }]),
+    ];
+    const sources = new Map([
+      [uuid(2), uuid(20)],
+      [uuid(4), uuid(40)],
+    ]);
+    const result = pagesAsMentions(blockTypes, blocks, sources);
+    expect(result.pages).toEqual([uuid(20), uuid(40)]);
+    const mention = (id: number, target: number) => ({
+      id: uuid(id),
+      type: 'paragraph',
+      props: {},
+      content: [{ type: 'mention', targetId: uuid(target) }],
+      children: [],
+    });
+    expect(result.blocks[0]).toEqual(blocks[0]);
+    expect(result.blocks[1]).toEqual(mention(2, 20));
+    expect(result.blocks[2]!.children).toEqual([mention(4, 40)]);
+    expect(result.blocks[3]!.content).toEqual([{ type: 'mention', targetId: uuid(20) }]);
+    // What comes out is a fragment the editor accepts.
+    expect(validateFragment(blockTypes, result.blocks)?.dropped).toBe(0);
   });
 });
 

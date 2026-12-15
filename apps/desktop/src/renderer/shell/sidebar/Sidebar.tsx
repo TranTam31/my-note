@@ -11,6 +11,7 @@ import {
   createPage,
   duplicatePage,
   movePage,
+  PAGE_DRAG_TYPE,
   trashPage,
   updatePage,
 } from '../../services/page-actions';
@@ -39,7 +40,6 @@ import { Kbd } from '../../ui/button/Kbd';
 import type { SidebarState } from './useSidebar';
 
 const EXPANDED_KEY = 'mynote-sidebar-expanded';
-const DRAG_TYPE = 'application/x-mynote-page';
 
 type DropZone = 'before' | 'inside' | 'after';
 
@@ -212,8 +212,9 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
             draggable={renaming !== page.id}
             onDragStart={(event) => {
               dragged.current = page.id;
-              event.dataTransfer.setData(DRAG_TYPE, page.id);
-              event.dataTransfer.effectAllowed = 'move';
+              event.dataTransfer.setData(PAGE_DRAG_TYPE, page.id);
+              // Moved in the sidebar; linked (a mention) when dropped on the Journal (§14.3).
+              event.dataTransfer.effectAllowed = 'linkMove';
             }}
             onDragEnd={() => {
               dragged.current = null;

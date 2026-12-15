@@ -35,7 +35,7 @@ import type { RecoveryEntry, TreeChange } from '../../shared/bridge';
 import { call, errorMessage, request } from '../services/bridge';
 import { nav } from '../services/navigation';
 import { notify } from '../services/notices';
-import { restorePage } from '../services/page-actions';
+import { PAGE_DRAG_TYPE, restorePage } from '../services/page-actions';
 import { pickPage } from '../dialogs/page-picker/picker';
 import { bumpRevision, getWorkspace } from '../services/workspace';
 import { filesToStore, mediaBlock, storeFiles } from '../blocks/media/assets';
@@ -163,6 +163,9 @@ function subtreeIds(block: EditorBlock): string[] {
   return out;
 }
 
+/** Slash items that create pages or databases, left out of the Journal's menu (§14.3). */
+const CREATES_PAGES = new Set(['Page', 'Table view', 'List view']);
+
 /** Pages and databases: saved as placement only, copied and moved by ID in the worker. */
 function travelsById(type: string): boolean {
   return blockTypes.get(type)?.placementOnly === true;
@@ -229,6 +232,11 @@ export interface PageEditorProps {
   onRecoveryHandled(): void;
   /** The document is rendered (for restoring the scroll position). */
   onReady?(): void;
+  /**
+   * The editor holds a Journal week (§14.3): no Page or Database in its menus, and pages pasted or
+   * dropped into it become mentions.
+   */
+  inJournal?: boolean;
 }
 
 /** One page loaded from the store, saved block by block as it is edited (ARCHITECTURE.md §8). */
@@ -240,6 +248,7 @@ export function PageEditor({
   recovery,
   onRecoveryHandled,
   onReady,
+  inJournal = false,
 }: PageEditorProps) {
   const [initialReveal] = useState(reveal);
   const initialContent = useMemo(
@@ -491,6 +500,7 @@ export function PageEditor({
         for (const id of ids) if (!tracker.savedKeys.has(id)) tracker.markDirty(id);
       },
       applyChange,
+      pagesAsMentions: inJournal,
     };
 
     /** The in-app clipboard: blocks in stored form, plus HTML and Markdown for other apps (§3.5). */
@@ -703,6 +713,51 @@ export function PageEditor({
     };
     container.addEventListener('dragover', onFileDragOver, { capture: true });
     container.addEventListener('drop', onFileDrop, { capture: true });
+
+    // A page dragged from the sidebar onto a Journal week becomes a mention of it (§14.3), after
+    // the block under the pointer (at the end of the day under it), or instead of an empty line.
+    const onPageDragOver = (event: DragEvent) => {
+      if (!inJournal || inIsland(event.target)) return;
+      if (!event.dataTransfer?.types.includes(PAGE_DRAG_TYPE)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'link';
+    };
+    const onPageDrop = (event: DragEvent) => {
+      if (!inJournal || inIsland(event.target)) return;
+      const targetId = event.dataTransfer?.getData(PAGE_DRAG_TYPE);
+      if (!targetId) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const target = blockAt(event.clientX, event.clientY);
+      if (!target) return;
+      const anchor: InsertAnchor = isEmptyParagraph(target)
+        ? { replace: target.id }
+        : { after: target.id };
+      const mention = {
+        id: newId(),
+        type: 'paragraph',
+        props: {},
+        content: [{ type: 'mention', targetId }],
+        children: [],
+      };
+      void insertFragment(insertContext, [mention], new Map(), anchor, 'drop').then(
+        ({ inserted }) => editor.setTextCursorPosition(inserted[0] ?? target.id, 'end'),
+      );
+    };
+    /** The block under a point: a text block, else the last block of the day there, else the last. */
+    const blockAt = (x: number, y: number): EditorBlock | undefined => {
+      const element = document.elementFromPoint(x, y);
+      const get = (id: string | undefined) =>
+        id ? (editor.getBlock(id) as unknown as EditorBlock | undefined) : undefined;
+      const under = element?.closest<HTMLElement>('.bn-block-outer[data-id]');
+      if (under && container.contains(under)) return get(under.dataset.id);
+      const day = element?.closest<HTMLElement>('[data-node-type="journalDay"][data-id]');
+      const inDay =
+        day && container.contains(day) ? get(day.dataset.id)?.children.at(-1) : undefined;
+      return inDay ?? (editor.document.at(-1) as unknown as EditorBlock | undefined);
+    };
+    container.addEventListener('dragover', onPageDragOver, { capture: true });
+    container.addEventListener('drop', onPageDrop, { capture: true });
 
     const handle: EditorHandle = {
       role,
@@ -921,6 +976,8 @@ export function PageEditor({
       container.removeEventListener('cut', onTextClipboard, { capture: true });
       container.removeEventListener('dragover', onFileDragOver, { capture: true });
       container.removeEventListener('drop', onFileDrop, { capture: true });
+      container.removeEventListener('dragover', onPageDragOver, { capture: true });
+      container.removeEventListener('drop', onPageDrop, { capture: true });
       unregisterFlush();
       unregisterEditor();
       reportRetry(statusKey, null);
@@ -933,7 +990,7 @@ export function PageEditor({
         removeStatus(statusKey);
       });
     };
-  }, [editor, pageId, rows, role, initialReveal]);
+  }, [editor, pageId, rows, role, initialReveal, inJournal]);
 
   // A recovery file from an earlier session: restore it as ordinary edits, saved like any change.
   const restoreRecovery = async () => {
@@ -1029,12 +1086,14 @@ export function PageEditor({
           ]
         : []),
     ];
+    // The Journal holds no pages or databases (§14.3).
+    const allowed = inJournal ? own.filter((item) => !CREATES_PAGES.has(item.title)) : own;
     return filterSuggestionItems(
       [
         ...withMyNoteItems(editor, getDefaultReactSlashMenuItems(editor)).map((item) =>
           newBlockFromSlash(editor, item),
         ),
-        ...own,
+        ...allowed,
       ],
       query,
     );
@@ -1047,7 +1106,7 @@ export function PageEditor({
       <DragHandleMenu>
         <TurnIntoMenu
           turnInto={(id, target) => commandsRef.current?.turnInto(id, target)}
-          turnIntoPage={(id) => void commandsRef.current?.turnIntoPage(id)}
+          turnIntoPage={inJournal ? undefined : (id) => void commandsRef.current?.turnIntoPage(id)}
         />
         <BlockActionItem
           label="Unwrap columns"
@@ -1081,8 +1140,8 @@ export function PageEditor({
     return function MyNoteSideMenu() {
       return <SideMenu dragHandleMenu={DragMenu} />;
     };
-    // The editor never changes for this component, so the menu is still made once.
-  }, [editor]);
+    // Neither changes for this component, so the menu is still made once.
+  }, [editor, inJournal]);
   const tableHandle = useMemo(
     () =>
       function MyNoteTableHandle(props: TableHandleProps) {

@@ -78,13 +78,16 @@ function SubMenu({
   );
 }
 
-/** Turn into (§2.1): text types keep ID, content and children; Page goes through the worker. */
+/**
+ * Turn into (§2.1): text types keep ID, content and children; Page goes through the worker, and is
+ * left out without `turnIntoPage` (the Journal, §14.3).
+ */
 export function TurnIntoMenu({
   turnInto,
   turnIntoPage,
 }: {
   turnInto(id: string, target: TurnIntoTarget): void;
-  turnIntoPage(id: string): void;
+  turnIntoPage?(id: string): void;
 }) {
   const block = useMenuBlock();
   const definition = block ? blockTypes.forEditorBlock(block) : undefined;
@@ -101,9 +104,11 @@ export function TurnIntoMenu({
           {target.label}
         </MenuItem>
       ))}
-      <MenuItem testId="turn-into-page" onClick={() => turnIntoPage(block.id)}>
-        Page
-      </MenuItem>
+      {turnIntoPage && (
+        <MenuItem testId="turn-into-page" onClick={() => turnIntoPage(block.id)}>
+          Page
+        </MenuItem>
+      )}
     </SubMenu>
   );
 }

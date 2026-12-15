@@ -189,6 +189,7 @@ function JournalWeek({
             reveal={null}
             recovery={recovery}
             onRecoveryHandled={onRecoveryHandled}
+            inJournal
           />
         </EditorBoundary>
       )}

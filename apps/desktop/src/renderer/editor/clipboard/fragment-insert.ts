@@ -1,9 +1,15 @@
 // Inserts a prepared fragment (new IDs, mentions remapped) into an editor: ordinary blocks in one
 // transaction, so one undo step removes them all (§3.5); pages it carries are copied or moved in
 // the worker afterwards and arrive as patches (§8.5), since a page's body is not in the editor.
-import { blockTypes, fragmentToEditorBlocks, type FragmentBlock } from '@mynote/model';
+import {
+  blockTypes,
+  fragmentToEditorBlocks,
+  pagesAsMentions,
+  type FragmentBlock,
+} from '@mynote/model';
 import type { Position, TreeChange } from '../../../shared/bridge';
 import { call, errorMessage } from '../../services/bridge';
+import { restorePage } from '../../services/page-actions';
 import { bumpRevision } from '../../services/workspace';
 import type { MyNoteEditor } from '../schema';
 
@@ -15,6 +21,11 @@ export interface InsertContext {
   /** Marks blocks for saving even if unchanged (a fresh empty line a page goes next to). */
   ensureSaved(ids: readonly string[]): void;
   applyChange(change: TreeChange): Promise<void>;
+  /**
+   * Pages may not go here (a Journal week, §14.3): pasted pages become mentions of themselves, and
+   * a cut page goes back where it was.
+   */
+  pagesAsMentions?: boolean;
 }
 
 /** Where the blocks go: next to a block, or instead of an empty one. */
@@ -74,6 +85,19 @@ export async function insertFragment(
   pageMode: PageMode,
 ): Promise<InsertResult> {
   const { editor } = ctx;
+  if (ctx.pagesAsMentions && pageMode !== 'drop') {
+    const mentioned = pagesAsMentions(blockTypes, blocks, sources);
+    const result = await insertFragment(
+      { ...ctx, pagesAsMentions: false },
+      mentioned.blocks,
+      sources,
+      anchor,
+      'drop',
+    );
+    // A cut put its pages in the trash (their blocks left the source page): take them back out.
+    if (pageMode === 'move') for (const id of mentioned.pages) await restorePage(id);
+    return result;
+  }
   const pages: PagePlacement[] = [];
   const ordinary = strip(blocks, null, sources, pages);
   const anchorId =

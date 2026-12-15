@@ -1,13 +1,14 @@
 // The Journal's week editor (PLAN.md P14.1): a week opens in an editor rooted at it, its days are
 // layout blocks holding ordinary blocks, and editing across days keeps every day where it is,
-// saves, and comes back after a restart.
+// saves, and comes back after a restart. No pages in the Journal (P14.2): its menus offer none,
+// and a page pasted or dropped into it becomes a mention.
 import { randomUUID } from 'node:crypto';
 import { keysBetween, localDate, weekDays, weekStartOf, type BlockChange } from '@mynote/model';
 import { applyChanges, setUpWeek, type Workspace } from '@mynote/store';
 import { expect, test, type Page } from '@playwright/test';
 import { launchApp, type LaunchedApp } from './helpers/app';
 import { endUndoStep, waitForSaved, waitForWorkspace } from './helpers/editor';
-import { preparedProfile } from './helpers/pages';
+import { addPage, mainView, preparedProfile, sidebarRow } from './helpers/pages';
 
 let launched: LaunchedApp | null = null;
 
@@ -104,8 +105,12 @@ function selected(page: Page): Promise<string[]> {
 }
 
 /** A profile whose current week is set up, with these texts in its days (one block each). */
-function weekWith(texts: Record<string, string[]>): string {
-  return preparedProfile((ws: Workspace) => {
+function weekWith(
+  texts: Record<string, string[]>,
+  more?: (ws: Workspace, starterPageId: string) => void,
+): string {
+  return preparedProfile((ws: Workspace, starterPageId: string) => {
+    more?.(ws, starterPageId);
     const { week } = setUpWeek(ws.db, { weekStart: THIS_WEEK });
     const days = ws.sqlite
       .prepare<[string], { id: string; props: string }>(
@@ -139,13 +144,21 @@ async function openJournal(profile?: string): Promise<Page> {
   launched = await launchApp(profile ? { userDataDir: profile } : {});
   const { page } = launched;
   await waitForWorkspace(page);
+  await showJournal(page);
+  return page;
+}
+
+async function showJournal(page: Page): Promise<void> {
   await page.getByTestId('open-journal').click();
   await expect(
     page.locator(`[data-testid="journal-week"][data-week-start="${THIS_WEEK}"] .bn-editor`),
   ).toBeVisible();
   await expect(dayCount(page)).toHaveCount(7);
-  return page;
 }
+
+/** Mentions of this page in the current week. */
+const mentionsOf = (page: Page, id: string) =>
+  page.locator(`[data-week-start="${THIS_WEEK}"] [data-testid="mention"][data-target-id="${id}"]`);
 
 test('the Journal opens on the current week, set up with seven days', async () => {
   const page = await openJournal();
@@ -287,4 +300,84 @@ test('blocks copied from one day and pasted in another land in that day', async 
     .toEqual({ [MON]: ['one', 'two'], [TUE]: ['start', 'one', 'two'] });
   await expect(dayCount(page)).toHaveCount(7);
   await waitForSaved(page);
+});
+
+test("the Journal's slash menu and Turn into offer no Page or Database", async () => {
+  const page = await openJournal(weekWith({ [MON]: ['start'] }));
+  await caretAt(page, 'start', 'End');
+  await page.keyboard.press('Enter');
+  const menu = page.locator('.bn-suggestion-menu');
+  await page.keyboard.type('/page');
+  await expect(menu).toContainText('Link to page');
+  await expect(menu.getByText('Page', { exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Backspace');
+  await page.keyboard.type('/view');
+  await expect(menu.getByText('Table view', { exact: true })).toHaveCount(0);
+  await expect(menu.getByText('List view', { exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  await line(page, 'start').hover();
+  await page.locator('.bn-side-menu [draggable="true"]').click();
+  await page.getByTestId('turn-into').hover();
+  await expect(page.getByTestId('turn-into-heading1')).toBeVisible();
+  await expect(page.getByTestId('turn-into-page')).toHaveCount(0);
+});
+
+test('a page copied or cut into a day becomes a mention; a cut page stays where it was', async () => {
+  let pageId = '';
+  const profile = weekWith({ [MON]: ['start'] }, (ws, starter) => {
+    pageId = addPage(ws, starter, 'Reading list');
+  });
+  launched = await launchApp({ userDataDir: profile });
+  const { page } = launched;
+  await waitForWorkspace(page);
+  const pageBlock = mainView(page).locator(`[data-testid="page-block"][data-page-id="${pageId}"]`);
+  const takeBlock = async (key: string) => {
+    await pageBlock.hover();
+    await page.locator('.bn-side-menu [draggable="true"]').click({ modifiers: ['Shift'] });
+    await page.keyboard.press(key);
+  };
+
+  // Copied: the page stays in its page, the day gets a mention of it.
+  await takeBlock('Control+c');
+  await showJournal(page);
+  await caretAt(page, 'start', 'End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+v');
+  await expect(mentionsOf(page, pageId)).toHaveCount(1);
+  await expect(mentionsOf(page, pageId)).toContainText('Reading list');
+  await waitForSaved(page);
+
+  // Cut: the mention again, and the page goes back where it was instead of to the trash.
+  await page.getByTestId('history-back').click();
+  await expect(pageBlock).toBeVisible();
+  await takeBlock('Control+x');
+  await expect(pageBlock).toHaveCount(0);
+  await showJournal(page);
+  await caretAt(page, 'start', 'End');
+  await page.keyboard.press('Control+v');
+  await expect(mentionsOf(page, pageId)).toHaveCount(2);
+  expect((await written(page)).days[MON]).toEqual(['start', '📄Reading list', '📄Reading list']);
+  await waitForSaved(page);
+  await page.getByTestId('history-back').click();
+  await expect(pageBlock).toBeVisible();
+});
+
+test('a page dropped from the sidebar onto a day becomes a mention there', async () => {
+  let pageId = '';
+  const page = await openJournal(
+    weekWith({ [MON]: ['start'], [TUE]: ['other'] }, (ws) => {
+      pageId = addPage(ws, ws.rootId, 'Reading list');
+    }),
+  );
+  await sidebarRow(page, 'Reading list').dragTo(line(page, 'start'));
+  await expect(mentionsOf(page, pageId)).toHaveCount(1);
+  expect((await written(page)).days).toEqual({
+    [MON]: ['start', '📄Reading list'],
+    [TUE]: ['other'],
+  });
+  await waitForSaved(page);
+  // The page itself has not moved.
+  await expect(sidebarRow(page, 'Reading list')).toBeVisible();
 });
