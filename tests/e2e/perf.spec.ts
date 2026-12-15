@@ -1,10 +1,12 @@
 // In-app budgets (ARCHITECTURE.md §12.2): typing on a 10,000-block page shows no visible delay
 // (PLAN.md P2.14); cold start, opening a 2,000-block page and memory (P10.2).
 // Runs only with MYNOTE_E2E_PERF=1 (`pnpm bench:e2e`); timings are recorded in PLAN.md.
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, tmpdir, totalmem } from 'node:os';
 import { dirname, join } from 'node:path';
-import { createPage, listChildPages, openWorkspace } from '@mynote/store';
+import { addDays, keysBetween, localDate, weekStartOf, type BlockChange } from '@mynote/model';
+import { applyChanges, createPage, listChildPages, openWorkspace, setUpWeek } from '@mynote/store';
 import { expect, test } from '@playwright/test';
 import { fillPage, insertPages } from '../helpers/fixtures';
 import { STORE_MIGRATIONS } from '../helpers/temp-dir';
@@ -15,6 +17,7 @@ import { sidebarRow } from './helpers/pages';
 const REPORT = join(import.meta.dirname, '../../.tmp/bench-typing.md');
 const OPEN_REPORT = join(import.meta.dirname, '../../.tmp/bench-open.md');
 const SWITCH_REPORT = join(import.meta.dirname, '../../.tmp/bench-switch.md');
+const JOURNAL_REPORT = join(import.meta.dirname, '../../.tmp/bench-journal.md');
 /**
  * An off-screen test window gets no steady vsync from Windows' compositor, so now and then its
  * frames wait up to half a second with the page idle (keys then took 500 ms to show, with no long
@@ -328,6 +331,186 @@ test('switching back to a kept tab is instant, and what keeping a large page cos
     process.stdout.write(`\n${report}\n`);
 
     expect(median).toBeLessThan(150);
+  } finally {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test('the Journal with 20 weeks of writing: opening, scrolling and memory (P14.1)', async () => {
+  test.setTimeout(300_000);
+  const profile = mkdtempSync(join(tmpdir(), 'mynote-e2e-'));
+  const WEEKS = 20;
+  const BLOCKS_PER_DAY = 5;
+  try {
+    // 20 weeks up to the current one, each day holding five short paragraphs and the week two
+    // items of its own: about 750 blocks, a few months of daily writing.
+    const ws = openWorkspace({
+      dir: join(profile, 'workspace'),
+      create: true,
+      migrationsFolder: STORE_MIGRATIONS,
+    });
+    const current = weekStartOf(localDate(new Date()));
+    for (let w = 0; w < WEEKS; w += 1) {
+      const { week } = setUpWeek(ws.db, { weekStart: addDays(current, -7 * w) });
+      const children = ws.sqlite
+        .prepare<[string], { id: string; type: string; sort_key: string }>(
+          `SELECT id, type, sort_key FROM blocks WHERE parent_id = ? AND deleted_at IS NULL
+           ORDER BY sort_key`,
+        )
+        .all(week.id);
+      const changes: BlockChange[] = [];
+      const text = (t: string) => [{ type: 'text' as const, text: t, styles: {} }];
+      const firstDay = children.find((c) => c.type === 'journalDay')!.sort_key;
+      for (const [i, key] of keysBetween(children[0]!.sort_key, firstDay, 2).entries()) {
+        changes.push({
+          op: 'upsert',
+          id: randomUUID(),
+          type: 'paragraph',
+          parentId: week.id,
+          sortKey: key,
+          content: text(`Week item ${i + 1}: plans and a longer note about what to practise`),
+          props: {},
+        });
+      }
+      for (const day of children.filter((c) => c.type === 'journalDay')) {
+        keysBetween('a1', null, BLOCKS_PER_DAY).forEach((sortKey, i) =>
+          changes.push({
+            op: 'upsert',
+            id: randomUUID(),
+            type: i === 0 ? 'paragraph' : 'bulletListItem',
+            parentId: day.id,
+            sortKey,
+            content: text(`Ghi chú ${i + 1}: luyện ngón, đọc sách và một câu dài hơn một chút`),
+            props: {},
+          }),
+        );
+      }
+      applyChanges(ws.db, { batchId: randomUUID(), rootId: week.id, changes });
+    }
+    ws.close();
+
+    const { app, page } = await launchApp({
+      userDataDir: profile,
+      args: [...PERF_ARGS, '--js-flags=--expose-gc'],
+    });
+    await waitForWorkspace(page);
+    // Collected first, so released editors do not count.
+    const rendererMb = async () =>
+      (await page.evaluate(() => (window as unknown as { gc?: () => void }).gc?.())) ??
+      Math.round(
+        (
+          await app.evaluate(({ app: electronApp }) =>
+            electronApp.getAppMetrics().filter((m) => m.type === 'Tab'),
+          )
+        ).reduce((sum, m) => sum + m.memory.workingSetSize, 0) / 1024,
+      );
+    // The JavaScript heap after a collection, from the DevTools protocol (`performance.memory`
+    // is rounded to steps unless Chromium is told otherwise).
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Performance.enable');
+    const heapMb = async () => {
+      await cdp.send('HeapProfiler.collectGarbage');
+      const { metrics } = await cdp.send('Performance.getMetrics');
+      const used = metrics.find((m) => m.name === 'JSHeapUsedSize')?.value ?? 0;
+      const { nodes } = await cdp.send('Memory.getDOMCounters');
+      return `${Math.round(used / 2 ** 20)} MB / ${nodes} DOM nodes`;
+    };
+    const before = await rendererMb();
+    const heapBefore = await heapMb();
+
+    // Click → the first week's editor shows its blocks → every week's editor is rendered.
+    const timing = page.evaluate(
+      (weeks) =>
+        new Promise<{ firstWeek: number; allWeeks: number }>((resolve) => {
+          void weeks;
+          const w = window as unknown as { __clickedAt?: number };
+          let firstWeek = 0;
+          const tick = () => {
+            const at = w.__clickedAt;
+            if (at !== undefined) {
+              const editors = document.querySelectorAll(
+                '[data-testid="journal-week"] .bn-editor [data-node-type="blockOuter"]',
+              ).length;
+              if (!firstWeek && editors > 0) firstWeek = performance.now() - at;
+              if (firstWeek) {
+                resolve({ firstWeek, allWeeks: performance.now() - at });
+                return;
+              }
+            }
+            requestAnimationFrame(tick);
+          };
+          document.addEventListener(
+            'pointerdown',
+            () => {
+              w.__clickedAt ??= performance.now();
+            },
+            { capture: true, once: true },
+          );
+          requestAnimationFrame(tick);
+        }),
+      WEEKS,
+    );
+    await page.getByTestId('open-journal').click();
+    const opened = await timing;
+    await page.waitForTimeout(1_000);
+    const withJournal = await rendererMb();
+    const heapOpen = await heapMb();
+    const liveAtOpen = await page.locator('[data-testid="journal-week"][data-live]').count();
+
+    // Scrolling from the top to the bottom, 300 px a frame: the slowest frames and long tasks.
+    const scrolling = await page.evaluate(
+      () =>
+        new Promise<{ frames: number; p95: number; worst: number; longTasks: number }>(
+          (resolve) => {
+            const view = document.querySelector<HTMLElement>('[data-testid="main-view"]')!;
+            const longTasks: number[] = [];
+            const observer = new PerformanceObserver((list) => {
+              for (const entry of list.getEntries()) longTasks.push(entry.duration);
+            });
+            observer.observe({ type: 'longtask' });
+            view.scrollTop = 0;
+            const gaps: number[] = [];
+            let last = performance.now();
+            const step = () => {
+              const now = performance.now();
+              gaps.push(now - last);
+              last = now;
+              if (view.scrollTop + view.clientHeight >= view.scrollHeight - 1) {
+                observer.disconnect();
+                const sorted = [...gaps].sort((a, b) => a - b);
+                resolve({
+                  frames: gaps.length,
+                  p95: sorted[Math.floor(sorted.length * 0.95)] ?? 0,
+                  worst: sorted.at(-1) ?? 0,
+                  longTasks: longTasks.length,
+                });
+                return;
+              }
+              view.scrollTop += 300;
+              requestAnimationFrame(step);
+            };
+            requestAnimationFrame(step);
+          },
+        ),
+    );
+    await page.waitForTimeout(1_000);
+    const afterScroll = await rendererMb();
+    const heapEnd = await heapMb();
+    const liveAtEnd = await page.locator('[data-testid="journal-week"][data-live]').count();
+    await app.close();
+
+    const report = [
+      `Electron app, ${hardware()}`,
+      '',
+      `- Journal with ${WEEKS} weeks ; a week becomes an editor within a screen of the view and stops being one beyond three screens:`,
+      `  - open from the sidebar: first week shown ${opened.firstWeek.toFixed(0)} ms, ${liveAtOpen} weeks live`,
+      `  - renderer memory: ${before} MB with the starter page, ${withJournal} MB with the Journal open, ${afterScroll} MB after scrolling to the end with ${liveAtEnd} weeks live; JavaScript heap and live DOM nodes ${heapBefore}, ${heapOpen} and ${heapEnd}`,
+      `  - scrolling top to bottom at 300 px a frame, weeks turning into editors: ${scrolling.frames} frames, 95th percentile ${scrolling.p95.toFixed(0)} ms, slowest ${scrolling.worst.toFixed(0)} ms, ${scrolling.longTasks} long tasks`,
+      '',
+    ].join('\n');
+    mkdirSync(dirname(JOURNAL_REPORT), { recursive: true });
+    writeFileSync(JOURNAL_REPORT, report);
+    process.stdout.write(`\n${report}\n`);
   } finally {
     rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
   }

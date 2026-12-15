@@ -14,6 +14,7 @@ import { columnBlockSpec, columnListBlockSpec } from '../blocks/columns/ColumnBl
 import { databaseBlockSpec } from '../blocks/database/DatabaseBlock';
 import { equationBlockSpec, inlineEquationSpec } from '../blocks/equation/EquationBlocks';
 import { fallbackBlockSpec } from '../blocks/fallback/FallbackBlock';
+import { journalDayBlockSpec } from '../blocks/journal/JournalDayBlock';
 import {
   bookmarkBlockSpec,
   embedBlockSpec,
@@ -80,6 +81,7 @@ export const schema = BlockNoteSchema.create({
     file: fileBlockSpec(),
     bookmark: bookmarkBlockSpec(),
     embed: embedBlockSpec(),
+    journalDay: journalDayBlockSpec(),
   },
   inlineContentSpecs: {
     ...defaultInlineContentSpecs,

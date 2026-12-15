@@ -107,8 +107,8 @@ async function boot(): Promise<Boot> {
   if (lock.ok && lock.value.locked) return { state: 'locked', status: lock.value };
   const info = await request('workspace.info', {});
   if (!info.ok) return { state: 'failed', error: info.error };
-  const { workspaceId, rootId, missingAssets } = info.value;
-  setWorkspace({ workspaceId, rootId });
+  const { workspaceId, rootId, journalId, missingAssets } = info.value;
+  setWorkspace({ workspaceId, rootId, journalId });
   // Files deleted or moved out of the workspace folder by hand (§6.9).
   if (missingAssets > 0) {
     notify(

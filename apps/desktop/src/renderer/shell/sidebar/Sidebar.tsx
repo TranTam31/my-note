@@ -32,7 +32,7 @@ import styles from './Sidebar.module.css';
 import { openSettings } from '../../dialogs/settings/settings';
 import { ThemeSwitch } from './ThemeSwitch';
 import { WorkspaceMenu } from './WorkspaceMenu';
-import { useRevision } from '../../services/workspace';
+import { getWorkspace, useRevision } from '../../services/workspace';
 import { Icon } from '../../ui/icon/Icon';
 import { IconButton } from '../../ui/button/IconButton';
 import { Kbd } from '../../ui/button/Kbd';
@@ -333,6 +333,25 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
             <Icon name="search" />
             Search
             <Kbd>Ctrl K</Kbd>
+          </button>
+          {/* A fixed entry, not a page in the tree (§14.3). */}
+          <button
+            type="button"
+            className={styles.item}
+            data-testid="open-journal"
+            onClick={(event) => {
+              const journalId = getWorkspace()?.journalId;
+              // The Journal is a view of its own, never in the side peek.
+              const how = howFromEvent(event);
+              if (journalId) nav.openPage(journalId, how === 'peek' ? 'replace' : how);
+            }}
+            onAuxClick={(event) => {
+              const journalId = getWorkspace()?.journalId;
+              if (event.button === 1 && journalId) nav.openPage(journalId, 'newTab');
+            }}
+          >
+            <Icon name="clock" />
+            Journal
           </button>
           <button
             type="button"

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { call } from '../../services/bridge';
 import { useTarget } from '../../services/targets';
 import { usePageZoom, useZoomFlash, zoomPages } from '../../services/zoom';
-import { useRevision } from '../../services/workspace';
+import { isJournal, useRevision } from '../../services/workspace';
 import { IconButton } from '../../ui/button/IconButton';
 import { Icon } from '../../ui/icon/Icon';
 import { Menu } from '../../ui/menu/Menu';
@@ -26,7 +26,9 @@ export interface ViewBarProps {
 
 export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: ViewBarProps) {
   const target = useTarget(pageId);
-  const live = target?.state === 'live';
+  const journal = isJournal(pageId);
+  // The Journal has no backlinks or page menu of its own (§14.3).
+  const live = target?.state === 'live' && !journal;
   const zoom = usePageZoom();
   const zoomFlash = useZoomFlash('page');
   const menuRef = useRef<HTMLSpanElement>(null);
@@ -51,7 +53,13 @@ export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: 
           onClick={onForward}
         />
       </div>
-      <Breadcrumbs key={pageId} pageId={pageId} />
+      {journal ? (
+        <span className={[styles.crumbs, styles.current].join(' ')} data-testid="breadcrumb">
+          Journal
+        </span>
+      ) : (
+        <Breadcrumbs key={pageId} pageId={pageId} />
+      )}
       <SaveStatus />
       <div className={styles.actions}>
         <ZoomIndicator zoom={zoom} flash={zoomFlash} onChange={zoomPages} />

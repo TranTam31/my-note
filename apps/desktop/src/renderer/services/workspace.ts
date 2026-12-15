@@ -5,6 +5,8 @@ import { useSyncExternalStore } from 'react';
 export interface WorkspaceContext {
   workspaceId: string;
   rootId: string;
+  /** The Journal: a view naming it shows the Journal view instead of a page (§14.3). */
+  journalId: string;
 }
 
 let current: WorkspaceContext | null = null;
@@ -15,6 +17,11 @@ export function setWorkspace(context: WorkspaceContext): void {
 
 export function getWorkspace(): WorkspaceContext | null {
   return current;
+}
+
+/** Whether a view's ID names the Journal rather than a page. */
+export function isJournal(id: string): boolean {
+  return current !== null && current.journalId === id;
 }
 
 let revision = 0;

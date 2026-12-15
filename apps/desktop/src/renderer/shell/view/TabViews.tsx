@@ -5,7 +5,9 @@ import { memo, useCallback, useRef } from 'react';
 import type { RecoveryEntry, ScrollAnchor, Tab } from '../../../shared/bridge';
 import { PageFind } from '../../page/PageFind';
 import findStyles from '../../page/PageFind.module.css';
+import { JournalView } from '../../page/journal/JournalView';
 import { PageView } from '../../page/PageView';
+import { isJournal } from '../../services/workspace';
 import { useFind } from '../../services/find';
 import { SidePeek } from '../peek/SidePeek';
 import { ViewBar } from './ViewBar';
@@ -60,19 +62,27 @@ export const TabViews = memo(function TabViews({
             <PageFind key={view.main} view={mainView} />
           </div>
         )}
-        <PageView
-          key={view.main}
-          pageId={view.main}
-          role="main"
-          initialScroll={view.scroll?.main ?? 0}
-          initialAnchor={view.scroll?.mainAnchor}
-          onScroll={(top, anchor) => actions.scroll(tab.id, 'main', top, anchor)}
-          onLoaded={actions.loaded}
-          recoveries={recoveries}
-          onRecoveryHandled={actions.recoveryHandled}
-          onBack={canGoBack ? actions.back : undefined}
-          onCloseTab={() => actions.closeTab(tab.id)}
-        />
+        {isJournal(view.main) ? (
+          <JournalView
+            journalId={view.main}
+            recoveries={recoveries}
+            onRecoveryHandled={actions.recoveryHandled}
+          />
+        ) : (
+          <PageView
+            key={view.main}
+            pageId={view.main}
+            role="main"
+            initialScroll={view.scroll?.main ?? 0}
+            initialAnchor={view.scroll?.mainAnchor}
+            onScroll={(top, anchor) => actions.scroll(tab.id, 'main', top, anchor)}
+            onLoaded={actions.loaded}
+            recoveries={recoveries}
+            onRecoveryHandled={actions.recoveryHandled}
+            onBack={canGoBack ? actions.back : undefined}
+            onCloseTab={() => actions.closeTab(tab.id)}
+          />
+        )}
       </div>
       {view.peek !== undefined && (
         <SidePeek

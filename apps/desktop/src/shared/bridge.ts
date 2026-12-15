@@ -244,6 +244,8 @@ export interface PingResult {
 export interface WorkspaceInfo {
   workspaceId: string;
   rootId: string;
+  /** The Journal (§14.3): a view names it as it names a page, and shows its weeks. */
+  journalId: string;
   /** Top-level pages in sidebar order. */
   pages: SidebarPage[];
   /** Stored assets whose file was missing when the workspace opened (§6.9). */
@@ -563,6 +565,14 @@ export interface Operations {
   'sites.remove': { payload: { id: string }; result: null };
   /** Moves a site before `beforeId` (null: to the end); answers the new order. */
   'sites.move': { payload: { id: string; beforeId: string | null }; result: SavedSite[] };
+  /**
+   * Sets up the week starting on this Monday when it does not exist yet: the week, a block for
+   * its own items and seven days, in one transaction (§14.3). `created` is false when it existed.
+   */
+  'journal.setUpWeek': {
+    payload: { weekStart: string };
+    result: { week: BlockRow; created: boolean };
+  };
   'trash.list': { payload: Record<string, never>; result: TrashEntry[] };
   'trash.purge': { payload: { ids?: string[] }; result: { purged: number } };
   'recovery.save': { payload: RecoveryEntry; result: null };
@@ -687,6 +697,7 @@ export const OPERATION_NAMES = [
   'sites.update',
   'sites.remove',
   'sites.move',
+  'journal.setUpWeek',
   'trash.list',
   'trash.purge',
   'recovery.save',

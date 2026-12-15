@@ -78,6 +78,8 @@ import {
   searchBlocks,
   restoreBlock,
   findBareLinks,
+  findJournal,
+  setUpWeek,
   mentionBareLinks,
   StoreError,
   trashBlock,
@@ -172,6 +174,7 @@ const handlers: { [K in WorkerOperationName]: Handler<K> } = {
   'workspace.info': (ws) => ({
     workspaceId: ws.workspaceId,
     rootId: ws.rootId,
+    journalId: journalOf(ws),
     pages: listChildPages(ws.db, ws.rootId),
     missingAssets,
   }),
@@ -230,11 +233,18 @@ const handlers: { [K in WorkerOperationName]: Handler<K> } = {
     return null;
   },
   'sites.move': (ws, input) => moveSite(ws.db, input),
+  'journal.setUpWeek': (ws, input) => setUpWeek(ws.db, input),
   'trash.list': (ws) => listTrash(ws.db),
   'trash.purge': (ws, input) => purgeBlocks(ws.db, input),
   'assets.add': (ws, input) => storeAssetBytes(ws, input),
   'assets.describe': (ws, { ids }) => describeAssets(ws.db, ids),
 };
+
+function journalOf(ws: Workspace): string {
+  const journalId = findJournal(ws.db);
+  if (!journalId) throw new StoreError('not-found', 'This workspace has no Journal.');
+  return journalId;
+}
 
 type InternalHandler<K extends InternalOperationName> = (
   ws: Workspace,

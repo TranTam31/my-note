@@ -83,6 +83,7 @@ import {
   inlineEquationFromSelection,
   openBlockEquation,
 } from './equation-input';
+import { journalDaysExtension } from './journal-days';
 import { pageContainmentExtension } from './page-containment';
 import {
   captureNextPaste,
@@ -266,6 +267,7 @@ export function PageEditor({
         islandEventsExtension,
         spellcheckClickExtension,
         pageContainmentExtension,
+        journalDaysExtension,
         dividerCaretExtension,
         codeBlockInputExtension,
         equationInputExtension(),

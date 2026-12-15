@@ -1,0 +1,33 @@
+/* The Journal view (PLAN.md P14.1, P14.3): weeks one under another in the reading column. */
+.content {
+  padding-top: 40px;
+}
+
+.title {
+  margin: 0 0 24px;
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.week {
+  margin-bottom: 40px;
+}
+
+.weekHeading {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.weekTitle {
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+/* A week whose editor is not built yet keeps about a week's height, so the scroll bar and the
+   reading position stay steady while weeks turn into editors. */
+.pending {
+  min-height: 480px;
+}

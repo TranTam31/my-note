@@ -1,5 +1,6 @@
 import {
   applyChangesRequestSchema,
+  isWeekStart,
   MAX_ASSET_BYTES,
   PAGE_WIDTH_MAX,
   PAGE_WIDTH_MIN,
@@ -346,6 +347,7 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
     .strict(),
   'sites.remove': z.object({ id }).strict(),
   'sites.move': z.object({ id, beforeId: id.nullable() }).strict(),
+  'journal.setUpWeek': z.object({ weekStart: z.string().refine(isWeekStart) }).strict(),
   'links.mention': z
     .object({
       previews: z

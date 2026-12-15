@@ -21,6 +21,15 @@ describe('bridge request validation', () => {
     expect(validateRequest('ping', undefined)).toMatchObject({ ok: false });
   });
 
+  it('sets up a Journal week only from a Monday', () => {
+    expect(validateRequest('journal.setUpWeek', { weekStart: '2026-12-14' })).toMatchObject({
+      ok: true,
+    });
+    for (const weekStart of ['2026-12-15', '2026-02-30', '14/12/2026', 20261214]) {
+      expect(validateRequest('journal.setUpWeek', { weekStart })).toMatchObject({ ok: false });
+    }
+  });
+
   it("takes a page's layout: a width of 30–100 % and an alignment, or null", () => {
     const id = '0b8f5e7c-3f4a-4b7e-9c1d-2a6e8f0b1c3d';
     for (const layout of [
