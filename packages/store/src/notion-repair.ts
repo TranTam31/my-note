@@ -15,6 +15,7 @@ import {
 } from '@mynote/model';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { derivedText } from './blocks';
+import { HistoryRecorder } from './history';
 import { blocks, importOrigins } from './schema';
 import { CHUNK, immediate, rowColumns, toBlockRow, type Row, type TreeChange } from './tree';
 import type { WorkspaceDb } from './workspace';
@@ -124,6 +125,7 @@ export function repairFromNotionExport(
     }
 
     const now = Date.now();
+    const history = new HistoryRecorder(tx, { registry, now });
     const changed: Row[] = [];
     let equations = 0;
     let images = 0;
@@ -142,6 +144,7 @@ export function repairFromNotionExport(
       const webDefinition = web ? registry.get(web.type) : undefined;
       if (web && webDefinition?.props.safeParse(web.props).success) {
         const { text, searchText } = derivedText(webDefinition, web.props, null);
+        history.change(row);
         tx.update(blocks)
           .set({
             type: web.type,
@@ -163,6 +166,7 @@ export function repairFromNotionExport(
         const pageDefinition = registry.get('page');
         if (pageProps.icon === undefined && pageDefinition?.props.safeParse(props).success) {
           const { text, searchText } = derivedText(pageDefinition, props, row.content);
+          history.change(row);
           tx.update(blocks)
             .set({ props, text, searchText, updatedAt: now })
             .where(eq(blocks.id, row.id))
@@ -194,6 +198,7 @@ export function repairFromNotionExport(
       equations += found;
 
       const { text, searchText } = derivedText(definition, props, content);
+      history.change(row);
       tx.update(blocks)
         .set({ props, content, text, searchText, updatedAt: now })
         .where(eq(blocks.id, row.id))

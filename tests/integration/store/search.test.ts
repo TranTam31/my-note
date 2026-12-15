@@ -347,8 +347,15 @@ describe('search indexes', () => {
 
       const workspaceDir = join(dir, 'workspace');
       ws = openWorkspace({ dir: workspaceDir, create: true, migrationsFolder: before });
-      const pageId = createPage(ws.db, { parentId: ws.rootId, title: 'Nhật ký' }).page.id;
-      const [block] = write(ws, pageId, 'Bán xe cũ hôm qua');
+      // That schema has no edit history either (0007): write as the code of the time did.
+      const old = { history: false };
+      const pageId = createPage(ws.db, { parentId: ws.rootId, title: 'Nhật ký' }, old).page.id;
+      const block = id();
+      applyChanges(
+        ws.db,
+        { batchId: id(), rootId: pageId, changes: [paragraph(block, pageId, 'Bán xe cũ hôm qua')] },
+        old,
+      );
       ws.close();
 
       ws = openWorkspace({ dir: workspaceDir, migrationsFolder: STORE_MIGRATIONS });

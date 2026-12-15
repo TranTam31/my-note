@@ -168,6 +168,11 @@ describe('archive round trip', () => {
     expect(tableRows(copy, 'saved_sites', 'sort_key')).toEqual(
       tableRows(ws, 'saved_sites', 'sort_key'),
     );
+    // The edit history (P14.4): the created page, the paragraph and the trashed page.
+    expect(written.manifest.counts.history).toBeGreaterThan(0);
+    expect(tableRows(copy, 'block_history', 'block_id, day')).toEqual(
+      tableRows(ws, 'block_history', 'block_id, day'),
+    );
     const trashed = copy.sqlite
       .prepare<[string], { deleted_at: number | null }>(
         'SELECT deleted_at FROM blocks WHERE id = ?',
@@ -245,9 +250,18 @@ function craft(
     enc.encode(JSON.stringify({ importRuns: rows.importRuns, origins: rows.origins })),
   );
   for (const [hash, bytes] of Object.entries(assets)) files.set(`assets/${hash}`, bytes);
+  // Rows with history make a version 3 archive (sites and history); others a version 1.
+  const withHistory = rows.history.length > 0;
+  if (withHistory) {
+    files.set('sites.json', enc.encode(JSON.stringify(rows.sites)));
+    files.set(
+      'history/0001.jsonl',
+      enc.encode(rows.history.map((h) => JSON.stringify(h)).join('\n')),
+    );
+  }
   const manifest: Record<string, unknown> = {
     format: 'mynote-archive',
-    version: 1,
+    version: withHistory ? 3 : 1,
     createdAt: 1,
     app: 'test',
     workspaceId: rows.meta.workspace_id,
@@ -256,8 +270,10 @@ function craft(
       assets: rows.assets.length,
       importRuns: rows.importRuns.length,
       origins: rows.origins.length,
+      ...(withHistory ? { sites: rows.sites.length, history: rows.history.length } : {}),
     },
     blockFiles: ['blocks/0001.jsonl'],
+    ...(withHistory ? { historyFiles: ['history/0001.jsonl'] } : {}),
     files: Object.fromEntries(
       [...files].map(([name, bytes]) => [name, { size: bytes.length, sha256: sha(bytes) }]),
     ),
@@ -319,6 +335,26 @@ describe('refused archives', () => {
     // A version 1 archive, written before saved sites, opens with none.
     expect(archive.manifest.version).toBe(1);
     expect(archive.rows.sites).toEqual([]);
+    expect(archive.rows.history).toEqual([]);
+  });
+
+  it('history rows that do not fit the workspace, or a version 3 manifest without them', async () => {
+    const { rows, assets } = await small();
+    const page = rows.blocks.find((b) => b.type === 'page')!;
+    const entry = { blockId: page.id, day: '2026-12-15', pageId: page.id, before: null };
+    // Valid: it opens.
+    const good = { ...rows, history: [{ ...entry, kind: 'created' as const }] };
+    expect((await open(craft(good, assets))).rows.history).toEqual(good.history);
+    // A row for a block the archive does not hold, or a change with no earlier state.
+    await expectRefusedRestore(
+      { ...rows, history: [{ ...entry, blockId: randomUUID(), kind: 'created' }] },
+      assets,
+    );
+    await expectRefusedRestore({ ...rows, history: [{ ...entry, kind: 'changed' }] }, assets);
+    await expectArchiveError(
+      craft(good, assets, { manifest: (m) => delete m.historyFiles }),
+      'invalid',
+    );
   });
 
   it('a ZIP without a manifest, or another format', async () => {
@@ -333,7 +369,7 @@ describe('refused archives', () => {
   it('a newer version', async () => {
     const { rows, assets } = await small();
     await expectArchiveError(
-      craft(rows, assets, { manifest: (m) => (m.version = 3) }),
+      craft(rows, assets, { manifest: (m) => (m.version = 4) }),
       'newer-version',
     );
   });

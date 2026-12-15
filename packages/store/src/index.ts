@@ -40,3 +40,11 @@ export * from './notion-repair';
 export * from './link-mentions';
 export * from './sites';
 export * from './journal';
+export {
+  editedPagesOn,
+  pageHistory,
+  type EditedPage,
+  type HistoryBefore,
+  type HistoryEntry,
+  type HistoryKind,
+} from './history';

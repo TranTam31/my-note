@@ -17,6 +17,7 @@ import {
 import { and, eq, isNull } from 'drizzle-orm';
 import { canonicalJson, derivedText } from './blocks';
 import { StoreError } from './errors';
+import { recorderFor } from './history';
 import { blocks } from './schema';
 import {
   checkNewParent,
@@ -127,6 +128,7 @@ export function createDatabase(
         updatedAt: now,
       })
       .run();
+    recorderFor(tx, options, now).create(id, 'database', input.parentId);
     const database: BlockRow = {
       id,
       type: 'database',
@@ -170,6 +172,7 @@ export function updateDatabase(
     const contentChanged =
       props.title !== current.title ||
       canonicalJson(props.properties) !== canonicalJson(current.properties);
+    recorderFor(tx, options, now).change(row);
     tx.update(blocks)
       .set({
         props,
@@ -225,6 +228,7 @@ export function addRecord(
         updatedAt: now,
       })
       .run();
+    recorderFor(tx, options, now).create(id, 'page', input.databaseId);
     return {
       record: { id, type: 'page', parentId: input.databaseId, sortKey, content: null, props },
     };
@@ -258,6 +262,7 @@ export function updateRecord(
       ...rest,
       ...(Object.keys(values).length > 0 ? { values } : {}),
     });
+    recorderFor(tx, options, now).change(row);
     tx.update(blocks)
       .set({ props, ...derivedText(definition, props, null), updatedAt: now })
       .where(eq(blocks.id, input.id))

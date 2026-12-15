@@ -16,6 +16,7 @@ import {
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { derivedText } from './blocks';
 import { StoreError } from './errors';
+import { recorderFor } from './history';
 import { blocks, meta } from './schema';
 import {
   getRow,
@@ -206,6 +207,7 @@ export function setWeekTitle(
     const current = row.props as { weekStart: string; title?: string };
     const props = { weekStart: current.weekStart, ...(title ? { title } : {}) };
     if ((current.title ?? '') !== title) {
+      recorderFor(tx, options, now).change(row);
       tx.update(blocks)
         .set({
           props,

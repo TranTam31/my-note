@@ -3,6 +3,7 @@ import {
   allowsChild,
   blockTypes,
   inWeek,
+  isIsoDate,
   JOURNAL_REFUSED_TYPES,
   isWebTabUrl,
   keyBetween,
@@ -28,7 +29,8 @@ export interface WorkspaceProblem {
     | 'search-index'
     | 'missing-asset'
     | 'saved-site'
-    | 'journal';
+    | 'journal'
+    | 'history';
   blockId?: string;
   message: string;
 }
@@ -185,6 +187,7 @@ export function checkWorkspace(
   }
 
   problems.push(...checkJournal(rows, byId));
+  problems.push(...checkHistory(db, byId));
 
   // 7. Saved sites (PLAN.md P12.3): a web address, a valid position, an icon that exists.
   const sites = db.all<{ id: string; url: string; sort_key: string; icon_asset_id: string | null }>(
@@ -220,6 +223,50 @@ export function checkWorkspace(
     }
   }
   return problems;
+}
+
+/**
+ * 9. The edit history (§14.1): a known kind and a real date; the block and its page exist (purging
+ * deletes both their rows); `before` is empty for a block created that day and a block row
+ * otherwise. `before` is not checked against the registry: it may predate a format change.
+ */
+function checkHistory(db: WorkspaceDb, byId: ReadonlyMap<string, Row>): WorkspaceProblem[] {
+  const problems: WorkspaceProblem[] = [];
+  const entries = db.all<{
+    block_id: string;
+    day: string;
+    page_id: string;
+    kind: string;
+    before: string | null;
+  }>(sql`SELECT block_id, day, page_id, kind, before FROM block_history`);
+  for (const entry of entries) {
+    const problem = (message: string) =>
+      problems.push({ kind: 'history', blockId: entry.block_id, message });
+    if (!['created', 'changed', 'deleted'].includes(entry.kind) || !isIsoDate(entry.day)) {
+      problem(`A history row has an invalid kind or day (${entry.kind}, ${entry.day}).`);
+      continue;
+    }
+    if (!byId.has(entry.block_id)) problem('History of a block that does not exist.');
+    if (!byId.has(entry.page_id)) problem('History counted under a page that does not exist.');
+    const before = entry.before === null ? null : (JSON.parse(entry.before) as unknown);
+    if (entry.kind === 'created' ? before !== null : !isBlockState(before)) {
+      problem(`The ${entry.kind} history row of ${entry.day} has an invalid earlier state.`);
+    }
+  }
+  return problems;
+}
+
+function isBlockState(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.type === 'string' &&
+    (v.parentId === null || typeof v.parentId === 'string') &&
+    typeof v.sortKey === 'string' &&
+    typeof v.props === 'object' &&
+    v.props !== null &&
+    'content' in v
+  );
 }
 
 /**

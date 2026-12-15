@@ -51,6 +51,16 @@ export interface WorkspaceRows {
   origins: { importRunId: string; sourceSystem: string; sourceId: string; localId: string }[];
   /** Saved sites of the start page (PLAN.md P12.3); none in archives written before them. */
   sites: WorkspaceSiteRow[];
+  /** Edit history by day (§14.1); none in archives written before it. */
+  history: WorkspaceHistoryRow[];
+}
+
+export interface WorkspaceHistoryRow {
+  blockId: string;
+  day: string;
+  pageId: string;
+  kind: 'created' | 'changed' | 'deleted';
+  before: unknown;
 }
 
 export interface WorkspaceSiteRow {
@@ -103,7 +113,12 @@ export function collectWorkspaceRows(db: WorkspaceDb): WorkspaceRows {
       .from(schema.savedSites)
       .orderBy(asc(schema.savedSites.sortKey), asc(schema.savedSites.id))
       .all();
-    return { meta, blocks, assets, importRuns, origins, sites };
+    const history = tx
+      .select()
+      .from(schema.blockHistory)
+      .orderBy(asc(schema.blockHistory.day), asc(schema.blockHistory.blockId))
+      .all();
+    return { meta, blocks, assets, importRuns, origins, sites, history };
   });
 }
 
@@ -209,6 +224,11 @@ export async function restoreWorkspace(input: RestoreInput): Promise<RestoreResu
       for (const run of rows.importRuns) db.insert(schema.importRuns).values(run).run();
       for (const origin of rows.origins) db.insert(schema.importOrigins).values(origin).run();
       for (const site of rows.sites) db.insert(schema.savedSites).values(site).run();
+      for (const entry of rows.history) {
+        db.insert(schema.blockHistory)
+          .values({ ...entry, before: entry.before ?? null })
+          .run();
+      }
     })();
     refreshSearchText(db, sqlite);
     const problems = checkWorkspace(db, sqlite, registry);

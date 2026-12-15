@@ -133,3 +133,25 @@ export const savedSites = sqliteTable(
   },
   (t) => [index('saved_sites_order').on(t.sortKey)],
 );
+
+/**
+ * Edit history kept per day (§14.1): at most one row per block per local day, with the block as
+ * it was before that day's first change (`before`, empty for a block created that day). `page_id`
+ * is the nearest page, database or Journal week, so a deleted block still counts for its page.
+ */
+export const blockHistory = sqliteTable(
+  'block_history',
+  {
+    blockId: text('block_id').notNull(),
+    /** The writing computer's local date, `YYYY-MM-DD`. */
+    day: text('day').notNull(),
+    pageId: text('page_id').notNull(),
+    kind: text('kind', { enum: ['created', 'changed', 'deleted'] }).notNull(),
+    before: text('before', { mode: 'json' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.blockId, t.day] }),
+    index('block_history_page').on(t.pageId, t.day),
+    index('block_history_day').on(t.day),
+  ],
+);

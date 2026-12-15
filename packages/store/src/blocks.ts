@@ -16,6 +16,7 @@ import {
 } from '@mynote/model';
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import { StoreError } from './errors';
+import { HistoryRecorder, withoutUiState } from './history';
 import { checkJournalRow, ensureJournal } from './journal';
 import { appliedBatches, blockLinks, blocks, meta } from './schema';
 import { inJournal } from './tree';
@@ -244,6 +245,8 @@ export function orderChanges(changes: readonly BlockChange[]): BlockChange[] {
 export interface ApplyOptions {
   now?: number;
   registry?: Registry;
+  /** False only for measurements (`pnpm bench`): no edit history written. */
+  history?: boolean;
 }
 
 /**
@@ -276,7 +279,8 @@ export function applyChanges(
         return previous.result as ApplyChangesResult;
       }
 
-      const writer = new BatchWriter(tx, registry, request.rootId, now);
+      const history = new HistoryRecorder(tx, { registry, now, enabled: options.history });
+      const writer = new BatchWriter(tx, registry, request.rootId, now, history);
       for (const change of orderChanges(request.changes)) writer.apply(change);
       writer.checkRetypedChildren();
 
@@ -311,6 +315,7 @@ class BatchWriter {
     private readonly registry: Registry,
     private readonly rootId: string,
     private readonly now: number,
+    private readonly history: HistoryRecorder,
   ) {
     const root = this.get(rootId);
     if (!root || root.deletedAt !== null)
@@ -462,6 +467,7 @@ class BatchWriter {
           updatedAt: this.now,
         })
         .run();
+      this.history.create(change.id, change.type, change.parentId);
       this.rowsWritten += 1;
       this.rebuildLinks(change.id, definition, props, content);
       return;
@@ -481,6 +487,13 @@ class BatchWriter {
     if (!contentChanged && !propsChanged && !placementChanged && !restored) return;
 
     if (existing.type !== change.type) this.retyped.add(change.id);
+    // A toggle opened or closed is UI state, not an edit (§14.1).
+    const recorded =
+      contentChanged ||
+      placementChanged ||
+      restored ||
+      canonicalJson(withoutUiState(existing.props)) !== canonicalJson(withoutUiState(props));
+    if (recorded) this.history.change(existing, { parentId: change.parentId, type: change.type });
     this.tx
       .update(blocks)
       .set({
@@ -519,6 +532,7 @@ class BatchWriter {
     }
     this.inScope.add(change.id);
     if (!moved && existing.sortKey === change.sortKey && existing.deletedAt === null) return;
+    this.history.change(existing, { parentId: change.parentId });
     this.tx
       .update(blocks)
       .set({ parentId: change.parentId, sortKey: change.sortKey, deletedAt: null })
@@ -532,6 +546,7 @@ class BatchWriter {
     // Blocks created and deleted between two saves never reached the store; deleting twice is a no-op.
     if (!existing || existing.deletedAt !== null) return;
     this.checkCurrentPlace(id, existing);
+    this.history.delete(existing);
     this.tx.update(blocks).set({ deletedAt: this.now }).where(eq(blocks.id, id)).run();
     this.rowsWritten += 1;
   }

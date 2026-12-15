@@ -224,6 +224,8 @@ export function writeLinks(
 export interface OperationOptions {
   now?: number;
   registry?: Registry;
+  /** False only for measurements (`pnpm bench`): no edit history written (§14.1). */
+  history?: boolean;
 }
 
 export function immediate<T>(db: WorkspaceDb, fn: (tx: Tx) => T): T {

@@ -18,6 +18,7 @@ import {
   applyChanges,
   canonicalJson,
   createDatabase,
+  duplicatePage,
   listChildPages,
   loadTree,
   openWorkspace,
@@ -228,6 +229,40 @@ describe.each([
         rawApplyOne(ws, s, page2k, { ...target, text: `edited ${n}` });
       }, 300);
       row(`${label}: apply one changed block`, apply, applyRaw, 5);
+      // Edit history (§14.1): the runs above touch a block that already has a row today. A
+      // block's first change of the day writes its earlier state; history off is the baseline.
+      const paragraphs = ws.sqlite
+        .prepare<[string], { id: string; parent_id: string; sort_key: string }>(
+          "SELECT id, parent_id, sort_key FROM blocks WHERE parent_id = ? AND type = 'paragraph' LIMIT 400 OFFSET 1",
+        )
+        .all(page2k);
+      const editOne = (p: (typeof paragraphs)[number], history = true) => {
+        n += 1;
+        applyChanges(
+          ws.db,
+          {
+            batchId: randomUUID(),
+            rootId: page2k,
+            changes: [
+              {
+                op: 'upsert',
+                id: p.id,
+                type: 'paragraph',
+                parentId: p.parent_id,
+                sortKey: p.sort_key,
+                content: [{ type: 'text', text: `edited ${n}`, styles: {} }],
+                props: {},
+              },
+            ],
+          },
+          { history },
+        );
+      };
+      let next = 0;
+      const firstOfDay = measure(() => editOne(paragraphs[next++]!), 300);
+      row(`${label}: apply one changed block, its first change that day`, firstOfDay, null, 5);
+      const historyOff = measure(() => editOne(paragraphs[0]!, false), 300);
+      row(`${label}: apply one changed block, history off`, historyOff, null);
 
       const load = measure(() => loadTree(ws.db, page2k), 50);
       const loadRaw = measure(() => {
@@ -257,6 +292,21 @@ describe.each([
       }, 100);
       row(`${label}: list 1,001 page rows`, list, listRaw, 20);
       expect(listChildPages(ws.db, ws.rootId)).toHaveLength(1_001);
+
+      // Copies go inside the 10,000-block page, measured already, so the page list stays as it is.
+      const duplicateOn = measure(
+        () => duplicatePage(ws.db, { id: page2k, parentId: fixture.page10k }),
+        5,
+      );
+      const duplicateOff = measure(
+        () => duplicatePage(ws.db, { id: page2k, parentId: fixture.page10k }, { history: false }),
+        5,
+      );
+      row(`${label}: duplicate a 2,000-block page, history on`, duplicateOn, null);
+      row(`${label}: duplicate a 2,000-block page, history off`, duplicateOff, null);
+      notes.push(
+        `${label}: duplicating with history costs ${(duplicateOn.median / duplicateOff.median).toFixed(2)}× the time without it`,
+      );
 
       // A 1,000-record database: filter on Status and text, sort by a number, first 50 (§6.7).
       const { database } = createDatabase(ws.db, { parentId: page2k, layout: 'table' });

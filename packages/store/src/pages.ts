@@ -15,6 +15,7 @@ import {
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { derivedText } from './blocks';
 import { StoreError } from './errors';
+import { deleteHistory, recorderFor, type HistoryRecorder } from './history';
 import { blockLinks, blocks } from './schema';
 import {
   ancestors,
@@ -110,6 +111,7 @@ export function createPage(
         updatedAt: now,
       })
       .run();
+    recorderFor(tx, options, now).create(id, 'page', input.parentId);
     const page: BlockRow = {
       id,
       type: 'page',
@@ -173,6 +175,7 @@ export function updatePage(
     const layoutChanged =
       JSON.stringify(pageLayoutOf(props)) !== JSON.stringify(pageLayoutOf(row.props));
     if (contentChanged || layoutChanged || p.fullWidth !== current.fullWidth) {
+      recorderFor(tx, options, now).change(row);
       tx.update(blocks)
         .set({
           props,
@@ -209,7 +212,7 @@ export function moveBlock(
   options: OperationOptions = {},
 ): { previous: BlockRow; change: TreeChange } {
   const registry = options.registry ?? blockTypes;
-  return immediate(db, (tx) => moveIn(tx, registry, input));
+  return immediate(db, (tx) => moveIn(tx, registry, input, recorderFor(tx, options)));
 }
 
 /**
@@ -223,9 +226,10 @@ export function moveBlocks(
 ): TreeChange {
   const registry = options.registry ?? blockTypes;
   return immediate(db, (tx) => {
+    const history = recorderFor(tx, options);
     const rows: BlockRow[] = [];
     for (const id of input.ids) {
-      rows.push(...moveIn(tx, registry, { id, parentId: input.parentId }).change.rows);
+      rows.push(...moveIn(tx, registry, { id, parentId: input.parentId }, history).change.rows);
     }
     return { rows, removed: [] };
   });
@@ -235,6 +239,7 @@ function moveIn(
   tx: Db,
   registry: Registry,
   input: MoveInput,
+  history: HistoryRecorder,
 ): { previous: BlockRow; change: TreeChange } {
   const row = input.revive ? getRow(tx, input.id) : requireLive(tx, input.id);
   if (!row) throw new StoreError('not-found', 'This page was deleted for good.');
@@ -245,6 +250,9 @@ function moveIn(
   }
   checkNewParent(tx, registry, definition, input.parentId, input.id);
   const sortKey = input.sortKey ?? keyAt(tx, input.parentId, input.position ?? {}, input.id);
+  if (row.parentId !== input.parentId || row.sortKey !== sortKey || row.deletedAt !== null) {
+    history.change(row, { parentId: input.parentId });
+  }
   tx.update(blocks)
     .set({ parentId: input.parentId, sortKey, deletedAt: null })
     .where(eq(blocks.id, input.id))
@@ -327,6 +335,10 @@ export function duplicatePage(
       .filter((s) => s.type === original.type)
       .map((s) => pageProps(s.props).title);
     let page: BlockRow | null = null;
+    const pageTypes = new Set(
+      registry.definitions.filter((d) => d.isPage || d.placementOnly).map((d) => d.type),
+    );
+    const copiedPages = new Map<string, string>();
     for (const row of subtree) {
       const rowDefinition = definitionOf(registry, row.type);
       const isRoot = row.id === input.id;
@@ -364,8 +376,15 @@ export function duplicatePage(
         })
         .run();
       writeLinks(tx, copy.id, rowDefinition, props, content);
+      copiedPages.set(
+        copy.id,
+        pageTypes.has(copy.type) ? copy.id : copiedPages.get(copy.parentId!)!,
+      );
       if (isRoot) page = copy;
     }
+    recorderFor(tx, options, now).createMany(
+      [...copiedPages].map(([id, pageId]) => ({ id, pageId })),
+    );
     return {
       page: page!,
       idMap: Object.fromEntries(ids),
@@ -389,6 +408,7 @@ export function trashBlock(
       throw invalid('The Journal, its weeks and its days cannot be deleted.');
     }
     if (row.deletedAt === null) {
+      recorderFor(tx, options, now).delete(row);
       tx.update(blocks).set({ deletedAt: now }).where(eq(blocks.id, input.id)).run();
     }
     return { rows: [], removed: [input.id] };
@@ -419,6 +439,7 @@ export function restoreBlock(
       parentId = target;
       sortKey = keyAt(tx, target, {}, input.id);
     }
+    recorderFor(tx, options).change(row, { parentId });
     tx.update(blocks)
       .set({ parentId, sortKey, deletedAt: null })
       .where(eq(blocks.id, input.id))
@@ -457,6 +478,7 @@ function wholeSubtreeDeepestFirst(db: Db, rootId: string): string[] {
 }
 
 function deleteForGood(db: Db, ids: readonly string[]): void {
+  deleteHistory(db, ids);
   for (let i = 0; i < ids.length; i += CHUNK) {
     const chunk = ids.slice(i, i + CHUNK);
     db.delete(blockLinks).where(inArray(blockLinks.sourceId, chunk)).run();
@@ -588,6 +610,7 @@ export function turnIntoPage(
     checkNewParent(tx, registry, definition, row.parentId!);
     const title = current.text({ props: row.props, content: row.content }).trim().slice(0, 10_000);
     const props = parseProps(definition, { title });
+    recorderFor(tx, options, now).change(row, { type: 'page' });
     tx.update(blocks)
       .set({
         type: 'page',

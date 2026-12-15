@@ -63,6 +63,7 @@ function snapshot(ws: Workspace) {
     links: tableRows(ws, 'block_links', 'source_id, target_id'),
     assets: tableRows(ws, 'assets', 'id'),
     meta: tableRows(ws, 'meta', 'key'),
+    history: tableRows(ws, 'block_history', 'block_id, day'),
   };
 }
 
@@ -112,6 +113,8 @@ describe('backup', () => {
   it('copies the open workspace, and a restore reproduces it in a new folder', async () => {
     const { ws, sha256 } = seeded();
     const before = snapshot(ws);
+    // The edit history travels with the database (§14.1).
+    expect(before.history.length).toBeGreaterThan(0);
     const parent = tempDir();
     const written = await backUp(ws, parent);
 

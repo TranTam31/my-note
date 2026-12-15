@@ -5,6 +5,7 @@
 //   assets.jsonl       every asset row
 //   imports.json       import runs and the origins of imported blocks
 //   sites.json         saved sites of the web tabs' start page (version 2 on)
+//   history/NNNN.jsonl edit history by day, a chunk per file (version 3 on)
 //   assets/<sha256>    every stored file, under its own hash
 // Writing: manifest last, into a `.partial` file renamed when complete. Reading: the file list
 // must match the manifest exactly and every file its checksum before anything is used. Turning
@@ -16,8 +17,11 @@ import { ZIP_LIMITS, type ZipArchive } from './zip';
 import { ZipWriter } from './zip-writer';
 
 export const ARCHIVE_FORMAT = 'mynote-archive';
-/** 2 added `sites.json` (PLAN.md P12.3); version 1 archives are read with no saved sites. */
-export const ARCHIVE_VERSION = 2;
+/**
+ * 2 added `sites.json` (PLAN.md P12.3); version 1 archives are read with no saved sites.
+ * 3 added `history/` (PLAN.md P14.4); older archives are read with no history.
+ */
+export const ARCHIVE_VERSION = 3;
 
 export const ARCHIVE_LIMITS = {
   /** Block rows per `blocks/NNNN.jsonl` file, and bytes before a chunk is closed early. */
@@ -76,6 +80,15 @@ export interface ArchiveSite {
   updatedAt: number;
 }
 
+/** One row of the edit history (ARCHITECTURE.md §14.1). */
+export interface ArchiveHistoryRow {
+  blockId: string;
+  day: string;
+  pageId: string;
+  kind: 'created' | 'changed' | 'deleted';
+  before: unknown;
+}
+
 /** Every row an archive carries. */
 export interface ArchiveRows {
   meta: Record<string, string>;
@@ -84,6 +97,7 @@ export interface ArchiveRows {
   importRuns: ArchiveImportRun[];
   origins: ArchiveOrigin[];
   sites: ArchiveSite[];
+  history: ArchiveHistoryRow[];
 }
 
 const fileSchema = z.object({
@@ -103,8 +117,13 @@ const manifestSchema = z.object({
     importRuns: z.number().int().min(0),
     origins: z.number().int().min(0),
     sites: z.number().int().min(0).optional(),
+    history: z.number().int().min(0).optional(),
   }),
   blockFiles: z.array(z.string().regex(/^blocks\/\d{4,6}\.jsonl$/)).max(100_000),
+  historyFiles: z
+    .array(z.string().regex(/^history\/\d{4,6}\.jsonl$/))
+    .max(100_000)
+    .optional(),
   files: z.record(z.string(), fileSchema),
 });
 
@@ -173,6 +192,15 @@ const sitesSchema = z.array(
     })
     .strict(),
 );
+const historySchema = z
+  .object({
+    blockId: z.string().min(1).max(100),
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    pageId: z.string().min(1).max(100),
+    kind: z.enum(['created', 'changed', 'deleted']),
+    before: z.unknown(),
+  })
+  .strict();
 const metaSchema = z.record(z.string().max(200), z.string().max(10_000));
 
 export type ArchiveErrorCode =
@@ -230,25 +258,31 @@ export async function writeArchive(
     const json = (value: unknown) => encoder.encode(JSON.stringify(value));
 
     await add('meta.json', json(rows.meta));
-    const blockFiles: string[] = [];
-    let lines: string[] = [];
-    let bytes = 0;
-    const flush = async () => {
-      if (lines.length === 0) return;
-      const name = `blocks/${String(blockFiles.length + 1).padStart(4, '0')}.jsonl`;
-      blockFiles.push(name);
-      await add(name, encoder.encode(`${lines.join('\n')}\n`));
-      lines = [];
-      bytes = 0;
+    /** Writes rows as JSON lines in numbered chunks under `folder`, and returns the file names. */
+    const addChunks = async (folder: string, values: readonly unknown[]): Promise<string[]> => {
+      const names: string[] = [];
+      let lines: string[] = [];
+      let bytes = 0;
+      const flush = async () => {
+        if (lines.length === 0) return;
+        const name = `${folder}/${String(names.length + 1).padStart(4, '0')}.jsonl`;
+        names.push(name);
+        await add(name, encoder.encode(`${lines.join('\n')}\n`));
+        lines = [];
+        bytes = 0;
+      };
+      for (const value of values) {
+        const line = JSON.stringify(value);
+        lines.push(line);
+        bytes += line.length;
+        if (lines.length >= ARCHIVE_LIMITS.chunkRows || bytes >= ARCHIVE_LIMITS.chunkBytes)
+          await flush();
+      }
+      await flush();
+      return names;
     };
-    for (const block of rows.blocks) {
-      const line = JSON.stringify(block);
-      lines.push(line);
-      bytes += line.length;
-      if (lines.length >= ARCHIVE_LIMITS.chunkRows || bytes >= ARCHIVE_LIMITS.chunkBytes)
-        await flush();
-    }
-    await flush();
+    const blockFiles = await addChunks('blocks', rows.blocks);
+    const historyFiles = await addChunks('history', rows.history);
     await add(
       'assets.jsonl',
       encoder.encode(rows.assets.map((a) => `${JSON.stringify(a)}\n`).join('')),
@@ -275,8 +309,10 @@ export async function writeArchive(
         importRuns: rows.importRuns.length,
         origins: rows.origins.length,
         sites: rows.sites.length,
+        history: rows.history.length,
       },
       blockFiles,
+      historyFiles,
       files,
     };
     await zip.add('manifest.json', json(manifest));
@@ -389,20 +425,31 @@ export async function openArchive(zip: ZipArchive): Promise<OpenedArchive> {
   };
 
   const meta = check(metaSchema, await readSmall('meta.json'), 'meta.json');
-  const blocks: ArchiveBlock[] = [];
-  for (const name of manifest.blockFiles) {
-    const text = decoder.decode(await readVerified(name));
-    for (const line of text.split('\n')) {
-      if (line === '') continue;
-      let value: unknown;
-      try {
-        value = JSON.parse(line);
-      } catch {
-        throw new ArchiveError('invalid', `${name} in the archive cannot be read.`);
+  const readChunks = async <T>(names: readonly string[], schema: z.ZodType<T>): Promise<T[]> => {
+    const out: T[] = [];
+    for (const name of names) {
+      const text = decoder.decode(await readVerified(name));
+      for (const line of text.split('\n')) {
+        if (line === '') continue;
+        let value: unknown;
+        try {
+          value = JSON.parse(line);
+        } catch {
+          throw new ArchiveError('invalid', `${name} in the archive cannot be read.`);
+        }
+        out.push(check(schema, value, name));
       }
-      blocks.push(check(blockSchema, value, name) as ArchiveBlock);
     }
+    return out;
+  };
+  const blocks = (await readChunks(manifest.blockFiles, blockSchema)) as ArchiveBlock[];
+  // The history came with version 3; an older archive has none.
+  const hasHistory = manifest.version >= 3;
+  if (hasHistory !== (manifest.historyFiles !== undefined)) {
+    throw new ArchiveError('invalid', 'manifest.json in the archive is not valid.');
   }
+  const historyFiles = manifest.historyFiles ?? [];
+  const history = (await readChunks(historyFiles, historySchema)) as ArchiveHistoryRow[];
   const assets = decoder
     .decode(await readVerified('assets.jsonl'))
     .split('\n')
@@ -427,6 +474,7 @@ export async function openArchive(zip: ZipArchive): Promise<OpenedArchive> {
     importRuns: imports.importRuns.length,
     origins: imports.origins.length,
     ...(hasSites ? { sites: sites.length } : {}),
+    ...(hasHistory ? { history: history.length } : {}),
   };
   if (JSON.stringify(counts) !== JSON.stringify(manifest.counts)) {
     throw new ArchiveError(
@@ -459,6 +507,7 @@ export async function openArchive(zip: ZipArchive): Promise<OpenedArchive> {
     'imports.json',
     ...(hasSites ? ['sites.json'] : []),
     ...manifest.blockFiles,
+    ...historyFiles,
     ...[...assetRows].map((s) => `assets/${s}`),
   ]);
   for (const name of listed) {
@@ -479,6 +528,7 @@ export async function openArchive(zip: ZipArchive): Promise<OpenedArchive> {
       importRuns: imports.importRuns,
       origins: imports.origins,
       sites,
+      history,
     },
     readAsset: (hash) => readVerified(`assets/${hash}`),
   };

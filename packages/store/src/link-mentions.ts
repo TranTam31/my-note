@@ -14,6 +14,7 @@ import {
 } from '@mynote/model';
 import { and, eq, isNull, like } from 'drizzle-orm';
 import { derivedText } from './blocks';
+import { HistoryRecorder } from './history';
 import { blocks } from './schema';
 import { immediate, rowColumns, toBlockRow, type Row, type TreeChange } from './tree';
 import type { WorkspaceDb } from './workspace';
@@ -108,6 +109,7 @@ export function mentionBareLinks(
   const bySource = new Map(previews.map((p) => [p.source, p.preview]));
   return immediate(db, (tx) => {
     const now = Date.now();
+    const history = new HistoryRecorder(tx, { registry, now });
     const changed: Row[] = [];
     let links = 0;
     if (bySource.size === 0) return { links, blocks: 0, change: { rows: [], removed: [] } };
@@ -120,6 +122,7 @@ export function mentionBareLinks(
       if (!replaced || !definition.content!.safeParse(replaced.content).success) continue;
       const content = replaced.content;
       const { text, searchText } = derivedText(definition, row.props, content);
+      history.change(row);
       tx.update(blocks)
         .set({ content, text, searchText, updatedAt: now })
         .where(eq(blocks.id, row.id))
