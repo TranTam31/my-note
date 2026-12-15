@@ -15,6 +15,7 @@ import {
   type Registry,
 } from '@mynote/model';
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
+import { ensureHistoryStart } from './edited-pages';
 import { StoreError } from './errors';
 import { HistoryRecorder, withoutUiState } from './history';
 import { checkJournalRow, ensureJournal } from './journal';
@@ -66,6 +67,7 @@ export function ensureWorkspaceContent(db: WorkspaceDb, now = Date.now()): Works
   if (existing) {
     // Workspaces made before the Journal get it at their next open (§14.3).
     ensureJournal(db, now);
+    ensureHistoryStart(db, now);
     return { rootId: existing.value };
   }
   const rootId = randomUUID();
@@ -99,6 +101,7 @@ export function ensureWorkspaceContent(db: WorkspaceDb, now = Date.now()): Works
     .run();
   db.insert(meta).values({ key: 'root_block_id', value: rootId }).run();
   ensureJournal(db, now);
+  ensureHistoryStart(db, now);
   return { rootId };
 }
 

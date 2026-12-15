@@ -190,6 +190,11 @@ button.crumb:hover {
   gap: 6px;
 }
 
+.toggleButton[aria-pressed='true'] {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
 .todayButton {
   border: 1px solid var(--border-strong);
   font-weight: 500;

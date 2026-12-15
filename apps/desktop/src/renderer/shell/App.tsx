@@ -60,6 +60,7 @@ import { loadTheme } from '../services/theme';
 import { loadPageZoom, webTabZoomed, zoomPages, zoomWebTab } from '../services/zoom';
 import { wheelZoom, zoomKey } from '../../shared/zoom';
 import { ctrlHeld, watchCtrlKey } from '../ui/zoom/ctrl-key';
+import { loadEditedPagesSwitch } from '../services/edited-pages';
 import {
   closeFind,
   getFind,
@@ -104,6 +105,7 @@ async function boot(): Promise<Boot> {
   void loadTheme();
   void loadPageZoom();
   void loadFindOptions();
+  void loadEditedPagesSwitch();
   // An encrypted workspace starts on the password screen; nothing else is loaded (§4.3).
   const lock = await request('lock.status', {});
   if (lock.ok && lock.value.locked) return { state: 'locked', status: lock.value };

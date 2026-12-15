@@ -1,5 +1,6 @@
 import {
   applyChangesRequestSchema,
+  isIsoDate,
   isWeekStart,
   MAX_ASSET_BYTES,
   PAGE_WIDTH_MAX,
@@ -350,6 +351,10 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'sites.move': z.object({ id, beforeId: id.nullable() }).strict(),
   'journal.setUpWeek': z.object({ weekStart: z.string().refine(isWeekStart) }).strict(),
   'journal.setWeekTitle': z.object({ id, title: z.string().max(2_000) }).strict(),
+  'journal.editedPages': z
+    .object({ from: z.string().refine(isIsoDate), to: z.string().refine(isIsoDate) })
+    .strict(),
+  'history.dayChanges': z.object({ pageId: id, day: z.string().refine(isIsoDate) }).strict(),
   'links.mention': z
     .object({
       previews: z
@@ -393,6 +398,8 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'pageZoom.set': z.object({ zoom: z.number().finite().refine(isZoomStep) }).strict(),
   'findOptions.get': empty,
   'findOptions.set': z.object({ options: findOptions }).strict(),
+  'editedPages.get': empty,
+  'editedPages.set': z.object({ on: z.boolean() }).strict(),
   'spellcheck.get': empty,
   'spellcheck.set': z
     .object({

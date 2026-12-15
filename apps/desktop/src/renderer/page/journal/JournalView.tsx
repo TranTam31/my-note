@@ -29,6 +29,7 @@ import { EditorBoundary } from '../EditorBoundary';
 import pageStyles from '../PageView.module.css';
 import styles from './JournalView.module.css';
 import { currentWeek, subscribeToday, takeToday } from './today';
+import { useEditedPages } from './use-edited-pages';
 
 export interface JournalViewProps {
   journalId: string;
@@ -88,6 +89,9 @@ export function JournalView({
   useEffect(() => {
     loadRef.current = load;
   });
+  useEditedPages(
+    load.state === 'ready' && load.weeks.length > 0 ? weekStartOfRow(load.weeks.at(-1)!) : null,
+  );
   /**
    * Goes to a week (set up first when it is not stored yet), waits for its editor, and puts the
    * caret at the end of the block `pick` names in it.

@@ -1,7 +1,8 @@
 // UI state for this device in `<userData>/ui-state.json`: tab sessions per workspace ID
 // (ARCHITECTURE.md §9.2), the theme setting under `theme` (§9.3) and the zoom of note pages under
-// `pageZoom` (§9.2) and the toggles of find and search under `findOptions` (PLAN.md P13.5b). Never
-// in the workspace database, backups or exports.
+// `pageZoom` (§9.2), the toggles of find and search under `findOptions` (PLAN.md P13.5b) and the
+// Journal's Edited pages switch under `editedPages` (§14.3). Never in the workspace database,
+// backups or exports.
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -23,6 +24,7 @@ const THEME_KEY = 'theme';
 const PAGE_ZOOM_KEY = 'pageZoom';
 const pageZoomSchema = z.number().refine(isZoomStep);
 const FIND_OPTIONS_KEY = 'findOptions';
+const EDITED_PAGES_KEY = 'editedPages';
 
 export class UiStateStore {
   constructor(private readonly file: string) {}
@@ -75,6 +77,15 @@ export class UiStateStore {
 
   saveFindOptions(options: FindOptions): void {
     this.write(FIND_OPTIONS_KEY, options);
+  }
+
+  /** The Journal's Edited pages switch; off when none is saved. */
+  loadEditedPages(): boolean {
+    return this.readAll()[EDITED_PAGES_KEY] === true;
+  }
+
+  saveEditedPages(on: boolean): void {
+    this.write(EDITED_PAGES_KEY, on);
   }
 
   /** Replaces one key atomically (temporary file, then rename), keeping the others. */

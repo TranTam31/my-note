@@ -59,6 +59,11 @@
 
   /* MyNote only (not in the prototype). */
   --highlight: rgba(255, 212, 0, 0.3);
+  /* Edited pages (§14.3): a day's added and changed blocks in the side peek. */
+  --edit-added: rgba(68, 131, 97, 0.13);
+  --edit-added-bar: #4e9a6f;
+  --edit-changed: rgba(203, 145, 47, 0.15);
+  --edit-changed-bar: #cb912f;
   --block-selected: rgba(35, 131, 226, 0.14);
   --notice-bg: #2f2f2f;
   --notice-text: #f1f1ef;
@@ -124,6 +129,10 @@
     --c-pink-tx: #eb9ac4;
 
     --highlight: rgba(255, 212, 0, 0.22);
+    --edit-added: rgba(78, 160, 115, 0.2);
+    --edit-added-bar: #5fb383;
+    --edit-changed: rgba(214, 158, 58, 0.2);
+    --edit-changed-bar: #d69e3a;
     --block-selected: rgba(59, 147, 234, 0.24);
     --notice-bg: #3a3a3a;
     --notice-text: #f1f1ef;

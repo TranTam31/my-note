@@ -119,6 +119,19 @@ describe('tab session file (§9.2)', () => {
     expect(validateRequest('theme.get', {}).ok).toBe(true);
   });
 
+  it('keeps the Journal’s Edited pages switch beside the sessions (PLAN.md P14.5)', () => {
+    dir = mkdtempSync(join(tmpdir(), 'mynote-test-ui-'));
+    const file = join(dir, 'ui-state.json');
+    const store = new UiStateStore(file);
+    expect(store.loadEditedPages()).toBe(false);
+    store.save(WS, session);
+    store.saveEditedPages(true);
+    expect(store.loadEditedPages()).toBe(true);
+    expect(store.load(WS)).toEqual(session);
+    writeFileSync(file, JSON.stringify({ editedPages: 'yes' }));
+    expect(store.loadEditedPages()).toBe(false);
+  });
+
   it('keeps the zoom of note pages beside the sessions (PLAN.md P13.3)', () => {
     dir = mkdtempSync(join(tmpdir(), 'mynote-test-ui-'));
     const file = join(dir, 'ui-state.json');

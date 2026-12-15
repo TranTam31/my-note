@@ -19,6 +19,8 @@ import { howFromEvent, nav } from '../services/navigation';
 import { restorePage, updatePage } from '../services/page-actions';
 import styles from './PageView.module.css';
 import { takeReveal } from './reveal';
+import { DayChanges } from './DayChanges';
+import { useDayChanges } from '../services/edited-pages';
 import { usePinch } from './use-pinch';
 import { applyAnchor, topAnchor } from './scroll-anchor';
 import { clearLayoutPreview, sameLayout, useLayoutPreview } from '../services/page-layout';
@@ -75,6 +77,8 @@ export function PageView(props: PageViewProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   usePinch(frameRef, scrollRef);
   const target = useTarget(pageId);
+  // Opened from the Journal's Edited pages: that day's changes are tinted (§14.3).
+  const changesDay = useDayChanges(pageId);
   const preview = useLayoutPreview(pageId);
   // In the trash or deleted while shown (sidebar, another editor): no editor, a notice instead.
   const goneNow = target !== undefined && target.state !== 'live' ? target.state : null;
@@ -212,6 +216,9 @@ export function PageView(props: PageViewProps) {
   return (
     // The frame clips the scroll area when a pinch magnifies it (PLAN.md P13.4, use-pinch.ts).
     <div ref={frameRef} className={styles.frame}>
+      {changesDay !== null && load.state === 'ready' && !goneNow && (
+        <DayChanges key={changesDay} pageId={pageId} day={changesDay} scrollRef={scrollRef} />
+      )}
       <div
         ref={scrollRef}
         className={[styles.scroll, role === 'peek' ? styles.peek : ''].join(' ')}
@@ -221,6 +228,7 @@ export function PageView(props: PageViewProps) {
         data-testid={role === 'main' ? 'main-view' : 'peek-view'}
         data-zoom-area
         data-page-id={pageId}
+        data-day-changes={changesDay ?? undefined}
       >
         <div
           ref={contentRef}

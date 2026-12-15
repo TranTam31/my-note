@@ -28,6 +28,18 @@ export const ICONS = {
       />
     </>
   ),
+  'chev-up': (
+    <>
+      <path
+        d="M4 10l4-4 4 4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
   search: (
     <>
       <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
@@ -801,6 +813,25 @@ export const ICONS = {
         strokeLinecap="round"
       />
       <circle cx="8" cy="10.2" r="1.6" fill="currentColor" />
+    </>
+  ),
+  history: (
+    <>
+      <path
+        d="M2.6 8a5.4 5.4 0 1 0 1.6-3.8M2.5 2.5v3h3"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M8 5v3.2l2.2 1.4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
     </>
   ),
 } satisfies Record<string, ReactNode>;

@@ -1,0 +1,94 @@
+/* A day's changes above a page (design/journal.html `.changes-bar`, `.before-tip`). */
+.bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.bar b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.legend {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.legendButton {
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.legendButton:hover {
+  background: var(--bg-hover);
+}
+
+.addedSwatch,
+.changedSwatch,
+.removedSwatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.addedSwatch {
+  background: var(--edit-added-bar);
+}
+
+.changedSwatch {
+  background: var(--edit-changed-bar);
+}
+
+.removedSwatch {
+  border: 1px dashed var(--c-red-tx);
+}
+
+.stepper {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.removedList {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0 0 2px 18px;
+  color: var(--text-3);
+}
+
+.tip {
+  position: fixed;
+  z-index: 30;
+  max-width: 360px;
+  padding: 6px 9px;
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-pop);
+  color: var(--text-2);
+  font-size: 12.5px;
+  pointer-events: none;
+  white-space: pre-wrap;
+}
+
+.tipHeading {
+  margin-bottom: 2px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+}

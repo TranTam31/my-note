@@ -5,6 +5,7 @@
 // and they stay `placeable: 'anywhere'`). A day holds any block except another day.
 import { createReactBlockSpec, type ReactCustomBlockFrameProps } from '@blocknote/react';
 import { dayLabel, isIsoDate, localDate, weekdayLabel } from '@mynote/model';
+import { EditedPages } from './EditedPages';
 import styles from './journal.module.css';
 
 const journalDayConfig = {
@@ -37,7 +38,10 @@ function JournalDayFrame({ block, slotRef }: ReactCustomBlockFrameProps<typeof j
           </time>
         ) : null}
       </div>
-      <div ref={slotRef} className={styles.slot} />
+      <div className={styles.body}>
+        <div ref={slotRef} className={styles.slot} />
+        {valid && <EditedPages date={date} />}
+      </div>
     </div>
   );
 }

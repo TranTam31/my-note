@@ -48,3 +48,12 @@ export {
   type HistoryEntry,
   type HistoryKind,
 } from './history';
+export {
+  dayChanges,
+  editedPagesBetween,
+  EDITED_PAGES_MAX_DAYS,
+  historyStart,
+  type DayChanges,
+  type EditedDay,
+  type EditedPageRow,
+} from './edited-pages';

@@ -12,14 +12,19 @@ import {
   checkWorkspace,
   createDatabase,
   createPage,
+  dayChanges,
   duplicatePage,
+  editedPagesBetween,
   editedPagesOn,
+  ensureWorkspaceContent,
+  historyStart,
   moveBlock,
   pageHistory,
   purgeBlocks,
   restoreBlock,
   setUpWeek,
   setWeekTitle,
+  StoreError,
   storeAssetBytes,
   trashBlock,
   turnIntoPage,
@@ -324,5 +329,112 @@ describe('the workspace check', () => {
       'History counted under a page that does not exist.',
       `The created history row of ${day2} has an invalid earlier state.`,
     ]);
+  });
+});
+
+describe('Edited pages (P14.5)', () => {
+  const DAY0 = new Date(2026, 11, 13, 10).getTime();
+  const day0 = localDate(new Date(DAY0));
+
+  it('lists the pages edited each day with their path, leaving out the Journal and the trash', () => {
+    const { ws, pageId, apply } = openTestWorkspace();
+    ws.sqlite.prepare(`UPDATE meta SET value = ? WHERE key = 'history_since'`).run(day1);
+    const sub = createPage(ws.db, { parentId: pageId, title: 'Sub' }, { now: DAY1 }).page.id;
+    apply([paragraph(id(), sub, 'In sub', nextKey())], { rootId: sub, now: DAY1 });
+    apply([paragraph(id(), pageId, 'Top', nextKey())], { now: DAY2 });
+    const { week } = setUpWeek(ws.db, { weekStart: '2026-12-14' }, { now: DAY1 });
+    const dayId = ws.sqlite
+      .prepare<[string], { id: string }>(
+        `SELECT id FROM blocks WHERE parent_id = ? AND type = 'journalDay' LIMIT 1`,
+      )
+      .get(week.id)!.id;
+    apply([paragraph(id(), dayId, 'Journal text', nextKey())], { rootId: week.id, now: DAY1 });
+    const gone = createPage(ws.db, { parentId: pageId, title: 'Gone' }, { now: DAY1 }).page.id;
+    trashBlock(ws.db, { id: gone }, { now: DAY2 });
+
+    expect(editedPagesBetween(ws.db, { from: day1, to: day2 })).toEqual([
+      {
+        day: day1,
+        approximate: false,
+        pages: [
+          // The page created that day and its first block.
+          {
+            pageId: sub,
+            title: 'Sub',
+            path: ['Getting started'],
+            added: 2,
+            changed: 0,
+            removed: 0,
+          },
+        ],
+      },
+      {
+        day: day2,
+        approximate: false,
+        pages: [{ pageId, title: 'Getting started', path: [], added: 1, changed: 0, removed: 0 }],
+      },
+    ]);
+    expect(() => editedPagesBetween(ws.db, { from: day2, to: day1 })).toThrow(StoreError);
+  });
+
+  it('approximates days before the history began from created and edited times, imports left out', () => {
+    const { ws, pageId, apply } = openTestWorkspace();
+    const block = id();
+    const key = nextKey();
+    apply([paragraph(block, pageId, 'Old', key)], { now: DAY0, history: false });
+    apply([paragraph(block, pageId, 'Old, edited', key)], { now: DAY1, history: false });
+    // An imported block from that day is not listed.
+    const imported = id();
+    apply([paragraph(imported, pageId, 'Imported', nextKey())], { now: DAY1, history: false });
+    ws.sqlite.prepare(`INSERT INTO import_runs VALUES ('run', 'markdown', 'x', '{}', 1)`).run();
+    ws.sqlite
+      .prepare(`INSERT INTO import_origins VALUES ('run', 'markdown', 'x.md', ?)`)
+      .run(imported);
+    ws.sqlite.prepare(`UPDATE meta SET value = ? WHERE key = 'history_since'`).run(day2);
+    // Only each block's latest edit is known: today's edit goes to another block.
+    apply([paragraph(id(), pageId, 'Now', nextKey())], { now: DAY2 });
+
+    const days = editedPagesBetween(ws.db, { from: day0, to: day2 });
+    expect(days.map((d) => [d.day, d.approximate, d.pages[0]!.added, d.pages[0]!.changed])).toEqual(
+      [
+        [day0, true, 1, 0],
+        [day1, true, 0, 1],
+        [day2, false, 1, 0],
+      ],
+    );
+  });
+
+  it('starts the history at its first day, or at open for a workspace with none', () => {
+    const { ws, pageId, apply } = openTestWorkspace();
+    expect(historyStart(ws.db)).toBe(localDate(new Date()));
+    apply([paragraph(id(), pageId, 'Earlier', nextKey())], { now: DAY0 });
+    ws.sqlite.prepare(`DELETE FROM meta WHERE key = 'history_since'`).run();
+    ensureWorkspaceContent(ws.db);
+    expect(historyStart(ws.db)).toBe(day0);
+  });
+
+  it('gives a page’s changes on a day, with the text of changed and removed blocks before it', () => {
+    const { ws, pageId, apply } = openTestWorkspace();
+    const kept = id();
+    const removed = id();
+    const keptKey = nextKey();
+    apply(
+      [paragraph(kept, pageId, 'Kept', keptKey), paragraph(removed, pageId, 'Removed', nextKey())],
+      { now: DAY1 },
+    );
+    const added = id();
+    apply(
+      [
+        paragraph(kept, pageId, 'Kept, edited', keptKey),
+        { op: 'delete', id: removed },
+        paragraph(added, pageId, 'Added', nextKey()),
+      ],
+      { now: DAY2 },
+    );
+    expect(dayChanges(ws.db, { pageId, day: day2 })).toEqual({
+      added: [added],
+      changed: [{ id: kept, before: 'Kept' }],
+      removed: [{ id: removed, before: 'Removed' }],
+    });
   });
 });

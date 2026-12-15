@@ -169,6 +169,11 @@ async function handleMain(
       case 'findOptions.set':
         options.uiState.saveFindOptions((payload as Payload<'findOptions.set'>).options);
         return { ok: true, value: null };
+      case 'editedPages.get':
+        return { ok: true, value: options.uiState.loadEditedPages() };
+      case 'editedPages.set':
+        options.uiState.saveEditedPages((payload as Payload<'editedPages.set'>).on);
+        return { ok: true, value: null };
       case 'pageZoom.get':
         return { ok: true, value: options.uiState.loadPageZoom() };
       case 'pageZoom.set':

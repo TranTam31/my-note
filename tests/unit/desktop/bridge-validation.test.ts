@@ -51,6 +51,23 @@ describe('bridge request validation', () => {
     expect(validateRequest('uiState.save', session('2026-12-15'))).toMatchObject({ ok: false });
   });
 
+  it('takes the Edited pages reads and switch (P14.5)', () => {
+    const pageId = '0b8f5e7c-3f4a-4b7e-9c1d-2a6e8f0b1c3d';
+    const ok = (op: Parameters<typeof validateRequest>[0], payload: unknown) =>
+      expect(validateRequest(op, payload)).toMatchObject({ ok: true });
+    const refused = (op: Parameters<typeof validateRequest>[0], payload: unknown) =>
+      expect(validateRequest(op, payload)).toMatchObject({ ok: false });
+    ok('journal.editedPages', { from: '2026-12-14', to: '2026-12-20' });
+    refused('journal.editedPages', { from: '2026-13-01', to: '2026-12-20' });
+    refused('journal.editedPages', { from: '2026-12-14' });
+    ok('history.dayChanges', { pageId, day: '2026-12-15' });
+    refused('history.dayChanges', { pageId: 'x', day: '2026-12-15' });
+    refused('history.dayChanges', { pageId, day: 'today' });
+    ok('editedPages.get', {});
+    ok('editedPages.set', { on: true });
+    refused('editedPages.set', { on: 'yes' });
+  });
+
   it("takes a page's layout: a width of 30–100 % and an alignment, or null", () => {
     const id = '0b8f5e7c-3f4a-4b7e-9c1d-2a6e8f0b1c3d';
     for (const layout of [

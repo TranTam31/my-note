@@ -16,6 +16,9 @@ import type {
   BlockLocation,
   DatabaseDetails,
   DatabaseQueryResult,
+  DayChanges,
+  EditedDay,
+  EditedPageRow,
   RecordDetails,
   PageListEntry,
   PagePath,
@@ -38,6 +41,9 @@ export type {
   BlockLocation,
   DatabaseDetails,
   DatabaseQueryResult,
+  DayChanges,
+  EditedDay,
+  EditedPageRow,
   RecordDetails,
   PageListEntry,
   PagePath,
@@ -577,6 +583,10 @@ export interface Operations {
   };
   /** A week's own title (§14.3); blank removes it. Answers the week as stored. */
   'journal.setWeekTitle': { payload: { id: string; title: string }; result: BlockRow };
+  /** The pages edited on each day of a range, with their counts (§14.3 Edited pages). */
+  'journal.editedPages': { payload: { from: string; to: string }; result: EditedDay[] };
+  /** One page's changes on one day, for the side peek's tints (§14.3). */
+  'history.dayChanges': { payload: { pageId: string; day: string }; result: DayChanges };
   'trash.list': { payload: Record<string, never>; result: TrashEntry[] };
   'trash.purge': { payload: { ids?: string[] }; result: { purged: number } };
   'recovery.save': { payload: RecoveryEntry; result: null };
@@ -593,6 +603,9 @@ export interface Operations {
   /** The toggles of Ctrl+F and Ctrl+K for this device (PLAN.md P13.5b). */
   'findOptions.get': { payload: Record<string, never>; result: FindOptions };
   'findOptions.set': { payload: { options: FindOptions }; result: null };
+  /** The Journal's Edited pages switch for this device (§14.3). */
+  'editedPages.get': { payload: Record<string, never>; result: boolean };
+  'editedPages.set': { payload: { on: boolean }; result: null };
   /** Spellcheck on this device (PLAN.md P13.6): the setting, the languages Windows can check and
    * the personal dictionary. */
   'spellcheck.get': { payload: Record<string, never>; result: SpellcheckState };
@@ -703,6 +716,8 @@ export const OPERATION_NAMES = [
   'sites.move',
   'journal.setUpWeek',
   'journal.setWeekTitle',
+  'journal.editedPages',
+  'history.dayChanges',
   'trash.list',
   'trash.purge',
   'recovery.save',
@@ -716,6 +731,8 @@ export const OPERATION_NAMES = [
   'pageZoom.set',
   'findOptions.get',
   'findOptions.set',
+  'editedPages.get',
+  'editedPages.set',
   'spellcheck.get',
   'spellcheck.set',
   'spellcheck.addWord',
@@ -744,6 +761,8 @@ export const MAIN_OPERATIONS = [
   'pageZoom.set',
   'findOptions.get',
   'findOptions.set',
+  'editedPages.get',
+  'editedPages.set',
   'spellcheck.get',
   'spellcheck.set',
   'spellcheck.addWord',

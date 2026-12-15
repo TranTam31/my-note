@@ -10,6 +10,7 @@ import { IconButton } from '../../ui/button/IconButton';
 import { Icon } from '../../ui/icon/Icon';
 import { Menu } from '../../ui/menu/Menu';
 import { requestToday } from '../../page/journal/today';
+import { setEditedPagesOn, useEditedPagesOn } from '../../services/edited-pages';
 import { usePageLayoutPanel } from '../page-layout/PageLayoutPanel';
 import { Breadcrumbs } from './Breadcrumbs';
 import { pageMenuItems } from './page-menu';
@@ -34,6 +35,7 @@ export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: 
   const zoomFlash = useZoomFlash('page');
   const menuRef = useRef<HTMLSpanElement>(null);
   const layout = usePageLayoutPanel(pageId, 'main');
+  const editedPages = useEditedPagesOn();
   return (
     <header className={styles.bar} data-testid="view-bar">
       <div className={styles.nav}>
@@ -68,6 +70,20 @@ export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: 
       <SaveStatus />
       <div className={styles.actions}>
         <ZoomIndicator zoom={zoom} flash={zoomFlash} onChange={zoomPages} />
+        {journal && (
+          // The switch is one setting for this device, for every Journal tab (§14.3).
+          <button
+            type="button"
+            className={[styles.textButton, styles.toggleButton].join(' ')}
+            title="Show the pages edited each day"
+            aria-pressed={editedPages}
+            data-testid="journal-edited"
+            onClick={() => setEditedPagesOn(!editedPages)}
+          >
+            <Icon name="history" size={15} />
+            Edited pages
+          </button>
+        )}
         {journal && (
           // design/journal.html: Today in the Journal's bar (Ctrl+J anywhere).
           <button
