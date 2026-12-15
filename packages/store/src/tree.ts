@@ -3,12 +3,13 @@
 import {
   allowsChild,
   compareSiblings,
+  JOURNAL_REFUSED_TYPES,
   keyBetween,
   type AnyBlockTypeDefinition,
   type BlockRow,
   type Registry,
 } from '@mynote/model';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { StoreError } from './errors';
 import { blockLinks, blocks } from './schema';
 import type { WorkspaceDb } from './workspace';
@@ -155,12 +156,53 @@ export function checkNewParent(
   if (!allowsChild(parentDefinition, definition)) {
     throw invalid(`A ${definition.type} cannot go inside a ${parentDefinition.type}.`);
   }
+  const above = ancestors(db, parentId);
   if (movingId !== undefined) {
-    if (parentId === movingId || ancestors(db, parentId).some((a) => a.id === movingId)) {
+    if (parentId === movingId || above.some((a) => a.id === movingId)) {
       throw invalid('A page or block cannot be moved inside itself.');
     }
   }
+  if (JOURNAL_STRUCTURE_TYPES.includes(definition.type) && movingId !== undefined) {
+    throw invalid('The Journal, its weeks and its days cannot be moved.');
+  }
+  if (parent.type === 'journal' || above.some((a) => a.type === 'journal')) {
+    checkJournalContent(db, definition.type, movingId);
+  }
   return parent;
+}
+
+/** Types that make up the Journal itself: set up by the store, never moved or trashed (§14.3). */
+export const JOURNAL_STRUCTURE_TYPES: readonly string[] = ['journal', 'journalWeek', 'journalDay'];
+
+/** Whether the block, or one of its ancestors, is the Journal. */
+export function inJournal(db: Db, id: string): boolean {
+  const row = getRow(db, id);
+  if (!row) return false;
+  return row.type === 'journal' || ancestors(db, id).some((a) => a.type === 'journal');
+}
+
+/**
+ * Refuses a page or database anywhere under the Journal (§14.3): the block itself, or, for a
+ * block moved in, anything live in its subtree.
+ */
+export function checkJournalContent(db: Db, type: string, movingId?: string): void {
+  if (JOURNAL_REFUSED_TYPES.includes(type)) {
+    throw invalid('Pages and databases cannot go in the Journal.');
+  }
+  if (movingId === undefined) return;
+  const refused = sql.join(
+    JOURNAL_REFUSED_TYPES.map((t) => sql`${t}`),
+    sql`, `,
+  );
+  const found = db.all<{ id: string }>(sql`
+    WITH RECURSIVE tree AS (
+      SELECT id, type, 0 AS depth FROM blocks WHERE parent_id = ${movingId} AND deleted_at IS NULL
+      UNION ALL
+      SELECT c.id, c.type, t.depth + 1 FROM blocks c JOIN tree t ON c.parent_id = t.id
+      WHERE c.deleted_at IS NULL AND t.depth < ${MAX_DEPTH}
+    )
+    SELECT id FROM tree WHERE type IN (${refused}) LIMIT 1`);
+  if (found.length > 0) throw invalid('Pages and databases cannot go in the Journal.');
 }
 
 export function writeLinks(

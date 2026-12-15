@@ -5,6 +5,7 @@ import {
   allowsChild,
   blockTypes,
   blockSearchText,
+  JOURNAL_REFUSED_TYPES,
   keyBetween,
   type AnyBlockTypeDefinition,
   type ApplyChangesRequest,
@@ -15,7 +16,9 @@ import {
 } from '@mynote/model';
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import { StoreError } from './errors';
+import { checkJournalRow, ensureJournal } from './journal';
 import { appliedBatches, blockLinks, blocks, meta } from './schema';
+import { inJournal } from './tree';
 import type { WorkspaceDb } from './workspace';
 
 /** Applied batches are kept this long for resends after a lost acknowledgement (§6.9). */
@@ -54,12 +57,16 @@ export function derivedText(
 }
 
 /**
- * Creates the workspace root and a starter page on first open, and returns the root ID
- * (§6.5). Runs inside the caller's transaction.
+ * Creates the workspace root and a starter page on first open, and the Journal when it is
+ * missing, and returns the root ID (§6.5, §14.3). Runs inside the caller's transaction.
  */
 export function ensureWorkspaceContent(db: WorkspaceDb, now = Date.now()): WorkspaceContent {
   const existing = db.select().from(meta).where(eq(meta.key, 'root_block_id')).get();
-  if (existing) return { rootId: existing.value };
+  if (existing) {
+    // Workspaces made before the Journal get it at their next open (§14.3).
+    ensureJournal(db, now);
+    return { rootId: existing.value };
+  }
   const rootId = randomUUID();
   const pageId = randomUUID();
   const page = blockTypes.get('page')!;
@@ -90,6 +97,7 @@ export function ensureWorkspaceContent(db: WorkspaceDb, now = Date.now()): Works
     })
     .run();
   db.insert(meta).values({ key: 'root_block_id', value: rootId }).run();
+  ensureJournal(db, now);
   return { rootId };
 }
 
@@ -295,6 +303,8 @@ class BatchWriter {
   /** Blocks known to sit inside the editor's root (the root itself included). */
   private readonly inScope = new Set<string>();
   private readonly retyped = new Set<string>();
+  /** The editor's root is the Journal or inside it: no page or database may come in (§14.3). */
+  private readonly inJournal: boolean;
 
   constructor(
     private readonly tx: Tx,
@@ -306,6 +316,7 @@ class BatchWriter {
     if (!root || root.deletedAt !== null)
       throw new StoreError('not-found', 'The page being saved no longer exists.');
     this.inScope.add(rootId);
+    this.inJournal = inJournal(tx, rootId);
   }
 
   apply(change: BlockChange): void {
@@ -427,6 +438,12 @@ class BatchWriter {
     const moved = existing !== undefined && existing.parentId !== change.parentId;
     if (existing) this.checkCurrentPlace(change.id, existing);
     this.checkParent(change.id, definition, change.parentId, moved);
+    checkJournalRow(this.tx, {
+      id: change.id,
+      type: change.type,
+      parentId: change.parentId,
+      props,
+    });
     this.inScope.add(change.id);
     const text = derivedText(definition, props, content);
 
@@ -489,6 +506,17 @@ class BatchWriter {
     const moved = existing.parentId !== change.parentId;
     this.checkCurrentPlace(change.id, existing);
     this.checkParent(change.id, definition, change.parentId, moved);
+    if (this.inJournal && JOURNAL_REFUSED_TYPES.includes(existing.type)) {
+      throw invalid('Pages and databases cannot go in the Journal.');
+    }
+    if (moved || existing.deletedAt !== null) {
+      checkJournalRow(this.tx, {
+        id: change.id,
+        type: existing.type,
+        parentId: change.parentId,
+        props: existing.props,
+      });
+    }
     this.inScope.add(change.id);
     if (!moved && existing.sortKey === change.sortKey && existing.deletedAt === null) return;
     this.tx

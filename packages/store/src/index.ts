@@ -39,3 +39,4 @@ export * from './password-lock';
 export * from './notion-repair';
 export * from './link-mentions';
 export * from './sites';
+export * from './journal';

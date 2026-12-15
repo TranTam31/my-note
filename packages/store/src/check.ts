@@ -2,6 +2,8 @@
 import {
   allowsChild,
   blockTypes,
+  inWeek,
+  JOURNAL_REFUSED_TYPES,
   isWebTabUrl,
   keyBetween,
   referencedAssets,
@@ -25,7 +27,8 @@ export interface WorkspaceProblem {
     | 'links'
     | 'search-index'
     | 'missing-asset'
-    | 'saved-site';
+    | 'saved-site'
+    | 'journal';
   blockId?: string;
   message: string;
 }
@@ -38,6 +41,7 @@ interface Row {
   props: string;
   text: string;
   search_text: string;
+  deleted_at: number | null;
 }
 
 /** Checks every block, live or deleted. Returns an empty list for a healthy workspace. */
@@ -48,7 +52,7 @@ export function checkWorkspace(
 ): WorkspaceProblem[] {
   const problems: WorkspaceProblem[] = [];
   const rows = db.all<Row>(
-    sql`SELECT id, type, parent_id, content, props, text, search_text FROM blocks`,
+    sql`SELECT id, type, parent_id, content, props, text, search_text, deleted_at FROM blocks`,
   );
   const byId = new Map(rows.map((row) => [row.id, row]));
   const assetIds = new Set(db.all<{ id: string }>(sql`SELECT id FROM assets`).map((a) => a.id));
@@ -180,6 +184,8 @@ export function checkWorkspace(
     });
   }
 
+  problems.push(...checkJournal(rows, byId));
+
   // 7. Saved sites (PLAN.md P12.3): a web address, a valid position, an icon that exists.
   const sites = db.all<{ id: string; url: string; sort_key: string; icon_asset_id: string | null }>(
     sql`SELECT id, url, sort_key, icon_asset_id FROM saved_sites`,
@@ -211,6 +217,71 @@ export function checkWorkspace(
         kind: 'search-index',
         message: `Search index ${table} check failed: ${String(error)}`,
       });
+    }
+  }
+  return problems;
+}
+
+/**
+ * 8. The Journal (§14.3), over live blocks: at most one Journal; no page or database anywhere
+ * under it; one week per Monday; each day inside its week's dates, once.
+ */
+function checkJournal(rows: readonly Row[], byId: ReadonlyMap<string, Row>): WorkspaceProblem[] {
+  const problems: WorkspaceProblem[] = [];
+  const live = rows.filter((row) => row.deleted_at === null);
+  const journals = live.filter((row) => row.type === 'journal');
+  if (journals.length > 1) {
+    problems.push({ kind: 'journal', message: `Expected one Journal, found ${journals.length}.` });
+  }
+  const weeks = new Map<string, string>();
+  const days = new Map<string, Set<string>>();
+  for (const row of live) {
+    const props = JSON.parse(row.props) as { weekStart?: string; date?: string };
+    if (row.type === 'journalWeek' && props.weekStart) {
+      if (weeks.has(props.weekStart)) {
+        problems.push({
+          kind: 'journal',
+          blockId: row.id,
+          message: `Two weeks start on ${props.weekStart}.`,
+        });
+      }
+      weeks.set(props.weekStart, row.id);
+    }
+    if (row.type === 'journalDay' && props.date && row.parent_id) {
+      const week = byId.get(row.parent_id);
+      const weekStart = week && (JSON.parse(week.props) as { weekStart?: string }).weekStart;
+      if (!weekStart || !inWeek(weekStart, props.date)) {
+        problems.push({
+          kind: 'journal',
+          blockId: row.id,
+          message: `The day ${props.date} is not in its week.`,
+        });
+      }
+      const seen = days.get(row.parent_id) ?? new Set<string>();
+      if (seen.has(props.date)) {
+        problems.push({
+          kind: 'journal',
+          blockId: row.id,
+          message: `The day ${props.date} appears twice in its week.`,
+        });
+      }
+      seen.add(props.date);
+      days.set(row.parent_id, seen);
+    }
+    if (JOURNAL_REFUSED_TYPES.includes(row.type)) {
+      let current = row.parent_id === null ? undefined : byId.get(row.parent_id);
+      for (let depth = 0; current && depth < 10_000; depth += 1) {
+        if (current.deleted_at !== null) break;
+        if (current.type === 'journal') {
+          problems.push({
+            kind: 'journal',
+            blockId: row.id,
+            message: `A ${row.type} sits in the Journal.`,
+          });
+          break;
+        }
+        current = current.parent_id === null ? undefined : byId.get(current.parent_id);
+      }
     }
   }
   return problems;

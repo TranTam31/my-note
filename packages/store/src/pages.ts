@@ -25,6 +25,7 @@ import {
   immediate,
   invalid,
   isReachable,
+  JOURNAL_STRUCTURE_TYPES,
   keyAt,
   liveChildren,
   MAX_DEPTH,
@@ -384,6 +385,9 @@ export function trashBlock(
     const row = getRow(tx, input.id);
     if (!row) throw new StoreError('not-found', 'This page does not exist.');
     if (row.parentId === null) throw invalid('The workspace root cannot be deleted.');
+    if (JOURNAL_STRUCTURE_TYPES.includes(row.type)) {
+      throw invalid('The Journal, its weeks and its days cannot be deleted.');
+    }
     if (row.deletedAt === null) {
       tx.update(blocks).set({ deletedAt: now }).where(eq(blocks.id, input.id)).run();
     }
