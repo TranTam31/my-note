@@ -1,0 +1,1159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyNote: Journal and topics (design)</title>
+<!--
+  Design for PLAN P14 (Journal), ARCHITECTURE.md §14.3. Separate from ui-prototype.html on purpose:
+  it reuses the prototype's tokens and shapes, but only draws what P14 adds.
+  Pick a state in the panel at the bottom right; each state lists what it means to build.
+-->
+<style>
+:root {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --bg: #ffffff;
+  --bg-sidebar: #f7f7f5;
+  --bg-hover: rgba(55, 53, 47, 0.06);
+  --bg-active: rgba(55, 53, 47, 0.10);
+  --bg-elevated: #ffffff;
+  --bg-subtle: #fbfbfa;
+  --text: #37352f;
+  --text-2: #6b6a66;
+  --text-3: #9b9a97;
+  --border: rgba(55, 53, 47, 0.10);
+  --border-strong: rgba(55, 53, 47, 0.18);
+  --accent: #2383e2;
+  --accent-soft: rgba(35, 131, 226, 0.12);
+  --danger: #d44c47;
+  --success: #448361;
+  --shadow-pop: 0 0 0 1px rgba(15, 15, 15, 0.05), 0 3px 6px rgba(15, 15, 15, 0.08), 0 9px 24px rgba(15, 15, 15, 0.16);
+  --shadow-peek: -1px 0 0 rgba(15, 15, 15, 0.06), -12px 0 32px rgba(15, 15, 15, 0.08);
+  --scrim: rgba(15, 15, 15, 0.38);
+  --c-gray-bg: rgba(120, 119, 116, 0.16); --c-gray-tx: #6b6a66;
+  --c-blue-bg: rgba(35, 131, 226, 0.14); --c-blue-tx: #1f6fbf;
+  --c-green-bg: rgba(68, 131, 97, 0.16); --c-green-tx: #33714f;
+  --c-amber-bg: rgba(203, 145, 47, 0.18); --c-amber-tx: #8a5f12;
+  --c-red-bg: rgba(212, 76, 71, 0.14); --c-red-tx: #b13a35;
+  --c-purple-bg: rgba(144, 101, 176, 0.16); --c-purple-tx: #7a4f99;
+  --c-pink-bg: rgba(193, 76, 138, 0.15); --c-pink-tx: #a8336f;
+  --c-orange-bg: rgba(217, 115, 13, 0.16); --c-orange-tx: #a8560c;
+  /* Edited pages: what changed on a day. */
+  --added: rgba(68, 131, 97, 0.13);
+  --added-bar: #4e9a6f;
+  --changed: rgba(203, 145, 47, 0.15);
+  --changed-bar: #cb912f;
+  --heat-0: rgba(55, 53, 47, 0.06);
+  --heat: 35, 131, 226;
+  --sidebar-w: 240px;
+  --peek-w: min(560px, 46vw);
+  --radius: 6px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #191919;
+  --bg-sidebar: #202020;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --bg-active: rgba(255, 255, 255, 0.09);
+  --bg-elevated: #252525;
+  --bg-subtle: #1e1e1e;
+  --text: #e6e6e4;
+  --text-2: #a3a29e;
+  --text-3: #6f6e6a;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --accent: #3b93ea;
+  --accent-soft: rgba(59, 147, 234, 0.18);
+  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 4px 10px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow-peek: -1px 0 0 rgba(255, 255, 255, 0.06), -14px 0 36px rgba(0, 0, 0, 0.35);
+  --scrim: rgba(0, 0, 0, 0.55);
+  --c-gray-bg: rgba(255, 255, 255, 0.10); --c-gray-tx: #b5b4b0;
+  --c-blue-bg: rgba(59, 147, 234, 0.22); --c-blue-tx: #79b8f2;
+  --c-green-bg: rgba(78, 160, 115, 0.22); --c-green-tx: #7fcca0;
+  --c-amber-bg: rgba(214, 158, 58, 0.22); --c-amber-tx: #e5b766;
+  --c-red-bg: rgba(226, 92, 86, 0.22); --c-red-tx: #f08a84;
+  --c-purple-bg: rgba(165, 120, 200, 0.24); --c-purple-tx: #c7a2e3;
+  --c-pink-bg: rgba(210, 100, 160, 0.24); --c-pink-tx: #eb93c4;
+  --c-orange-bg: rgba(230, 130, 40, 0.24); --c-orange-tx: #f0a65e;
+  --added: rgba(78, 160, 115, 0.18);
+  --added-bar: #63b386;
+  --changed: rgba(214, 158, 58, 0.18);
+  --changed-bar: #d69e3a;
+  --heat-0: rgba(255, 255, 255, 0.06);
+  --heat: 59, 147, 234;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font: 14px/1.5 var(--font); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+input { font: inherit; color: inherit; }
+svg { display: block; flex: none; }
+
+/* ---------- Frame (as in the prototype) ---------- */
+.app { display: grid; grid-template-columns: var(--sidebar-w) 1fr; height: 100vh; }
+.sidebar { background: var(--bg-sidebar); border-right: 1px solid var(--border); padding: 8px 6px; display: flex; flex-direction: column; gap: 1px; }
+.ws { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px; font-weight: 600; }
+.ws-avatar { width: 22px; height: 22px; border-radius: 5px; background: linear-gradient(135deg, #2f80d1, #7b5cc9); color: #fff; display: grid; place-items: center; font-size: 12px; }
+.sb-item { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: var(--radius); color: var(--text-2); font-weight: 500; text-align: left; }
+.sb-item:hover { background: var(--bg-hover); color: var(--text); }
+.sb-item.active { background: var(--bg-active); color: var(--text); }
+.sb-item .em { width: 16px; text-align: center; }
+.sb-item.child { padding-left: 28px; font-weight: 400; }
+.sb-label { font-size: 12px; font-weight: 600; color: var(--text-3); padding: 12px 10px 4px; }
+.kbd { font: 11px/1 var(--font); color: var(--text-3); border: 1px solid var(--border); border-radius: 4px; padding: 2px 5px; margin-left: auto; white-space: nowrap; }
+
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.icon-btn { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--radius); color: var(--text-2); }
+.icon-btn:hover { background: var(--bg-hover); color: var(--text); }
+.icon-btn[disabled] { opacity: 0.4; pointer-events: none; }
+
+/* Tab strip */
+.tabstrip { height: 40px; flex: none; display: flex; align-items: flex-end; padding: 0 8px; background: var(--bg-sidebar); user-select: none; }
+.tablist { display: flex; align-items: flex-end; flex: 1; min-width: 0; padding: 0 8px; }
+.wtab { position: relative; flex: 0 1 210px; min-width: 46px; height: 34px; padding: 0 6px 0 10px; display: flex; align-items: center; gap: 7px; border-radius: 9px 9px 0 0; color: var(--text-2); }
+.wtab:hover { background: var(--bg-hover); color: var(--text); }
+.wtab.active { background: var(--bg); color: var(--text); }
+.wtab.active::before, .wtab.active::after { content: ""; position: absolute; bottom: 0; width: 9px; height: 9px; }
+.wtab.active::before { left: -9px; background: radial-gradient(circle at 0 0, transparent 8.5px, var(--bg) 9px); }
+.wtab.active::after { right: -9px; background: radial-gradient(circle at 100% 0, transparent 8.5px, var(--bg) 9px); }
+.wtab-icon { width: 18px; display: grid; place-items: center; font-size: 14px; flex: none; color: var(--text-2); }
+.wtab-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; font-size: 13px; mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
+.wtab.active .wtab-title { font-weight: 500; }
+.wtab-close { width: 20px; height: 20px; border-radius: 4px; display: grid; place-items: center; color: var(--text-3); }
+
+/* View bar */
+.view-bar { height: 44px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 10px; }
+.crumb { padding: 3px 6px; border-radius: 4px; color: var(--text-2); display: inline-flex; align-items: center; gap: 5px; }
+.crumb:last-of-type { color: var(--text); }
+.crumb-sep { color: var(--text-3); }
+.spacer { flex: 1; }
+.seg { display: flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--bg-hover); }
+.seg button { height: 24px; padding: 0 10px; border-radius: 5px; color: var(--text-2); font-weight: 500; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.seg button[aria-pressed="true"] { background: var(--bg-elevated); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+.bar-btn { height: 28px; padding: 0 9px; border-radius: var(--radius); display: flex; align-items: center; gap: 6px; color: var(--text-2); font-weight: 500; font-size: 13px; }
+.bar-btn:hover { background: var(--bg-hover); color: var(--text); }
+.bar-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.bar-btn .kbd { margin-left: 2px; }
+.bar-btn.today { border: 1px solid var(--border-strong); }
+
+.scroller { flex: 1; overflow: auto; min-height: 0; }
+.main.peek-open .scroller { padding-right: var(--peek-w); }
+.main.peek-open .journal { padding-left: 40px; padding-right: 24px; }
+
+/* ---------- Blocks (shared by every view) ---------- */
+.blk { position: relative; padding: 2px 0; line-height: 1.65; }
+.blk.bul { padding-left: 22px; }
+.blk.bul::before { content: ""; position: absolute; left: 8px; top: 12px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.blk.tgl { padding-left: 22px; }
+.blk.tgl > .tri { position: absolute; left: 2px; top: 3px; width: 18px; height: 22px; display: grid; place-items: center; color: var(--text-2); font-size: 11px; }
+.kids { padding-left: 0; }
+.blk.ph { color: var(--text-3); }
+.blk .caret { display: inline-block; width: 1.5px; height: 1.1em; background: var(--text); vertical-align: -2px; margin-left: 1px; animation: blink 1.1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.pmention { display: inline-flex; align-items: baseline; gap: 4px; padding: 0 2px; border-radius: 3px; }
+.pmention span { border-bottom: 1px solid var(--border-strong); font-weight: 500; }
+.blk.sel { background: var(--accent-soft); border-radius: 4px; }
+.blk-handle { position: absolute; left: -48px; top: 3px; display: flex; opacity: 0; }
+.blk-handle .icon-btn { width: 22px; height: 24px; color: var(--text-3); }
+.blk.hover .blk-handle, .blk:hover > .blk-handle { opacity: 1; }
+.blk.bul > .blk-handle, .blk.tgl > .blk-handle { left: -70px; }
+
+/* Topic chip at the end of a tagged block's line (a style rule keyed by data-id in the app). */
+.tchip { display: inline-flex; align-items: center; gap: 3px; height: 19px; padding: 0 6px; margin-left: 6px; border-radius: 4px; font-size: 12px; font-weight: 500; vertical-align: 1px; white-space: nowrap; cursor: pointer; }
+.tchip::before { content: "#"; opacity: 0.6; }
+.c-gray { background: var(--c-gray-bg); color: var(--c-gray-tx); }
+.c-blue { background: var(--c-blue-bg); color: var(--c-blue-tx); }
+.c-green { background: var(--c-green-bg); color: var(--c-green-tx); }
+.c-amber { background: var(--c-amber-bg); color: var(--c-amber-tx); }
+.c-red { background: var(--c-red-bg); color: var(--c-red-tx); }
+.c-purple { background: var(--c-purple-bg); color: var(--c-purple-tx); }
+.c-pink { background: var(--c-pink-bg); color: var(--c-pink-tx); }
+.c-orange { background: var(--c-orange-bg); color: var(--c-orange-tx); }
+.dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.dot.c-gray { background: var(--c-gray-tx); } .dot.c-blue { background: var(--c-blue-tx); } .dot.c-green { background: var(--c-green-tx); }
+.dot.c-amber { background: var(--c-amber-tx); } .dot.c-red { background: var(--c-red-tx); } .dot.c-purple { background: var(--c-purple-tx); }
+.dot.c-pink { background: var(--c-pink-tx); } .dot.c-orange { background: var(--c-orange-tx); }
+
+/* ---------- Journal: weeks ---------- */
+.journal { max-width: 860px; margin: 0 auto; padding: 8px 72px 160px 96px; }
+.month-head { position: sticky; top: 0; z-index: 3; background: var(--bg); font: 700 26px/1.2 var(--font-display); padding: 18px 0 10px; margin: 0 0 6px; display: flex; align-items: baseline; gap: 10px; }
+.month-head small { font: 500 13px var(--font); color: var(--text-3); }
+.week { margin: 0 0 48px; }
+.week-head { display: flex; align-items: baseline; gap: 10px; padding: 6px 0 10px; border-bottom: 1px solid var(--border); margin-bottom: 10px; }
+.week-no { font: 600 17px/1.3 var(--font-display); }
+.week-range { color: var(--text-3); font-size: 13px; }
+.week-title { color: var(--text-2); font-weight: 500; }
+.week-title::before { content: "·"; margin-right: 8px; color: var(--text-3); }
+.week-title.add { color: var(--text-3); font-weight: 400; opacity: 0; }
+.week-head:hover .week-title.add { opacity: 1; }
+.week-head .live { margin-left: auto; font-size: 11.5px; color: var(--text-3); display: flex; align-items: center; gap: 5px; }
+.week-items { padding: 2px 0 12px; }
+.days { display: flex; flex-direction: column; }
+.day { display: grid; grid-template-columns: 64px 1fr; gap: 14px; padding: 6px 0; border-top: 1px dashed var(--border); }
+.day:first-child { border-top: 0; }
+.day-label { padding-top: 2px; color: var(--text-3); font-size: 12px; line-height: 1.2; user-select: none; }
+.day-label b { display: block; font: 600 19px/1.15 var(--font-display); color: var(--text-2); }
+.day.today .day-label, .day.today .day-label b { color: var(--accent); }
+.day.today .day-label i { display: inline-block; margin-top: 4px; font-style: normal; font-size: 10.5px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+.day.empty { padding: 3px 0; }
+.day.empty .day-label b { font-size: 14px; display: inline; margin-left: 4px; color: var(--text-3); }
+.day.empty .day-body { min-height: 24px; }
+.day.empty:hover .day-body::before { content: "Write…"; color: var(--text-3); line-height: 1.65; }
+.week-empty { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px dashed var(--border-strong); border-radius: 10px; color: var(--text-3); margin-bottom: 24px; }
+.week-empty b { color: var(--text-2); font-weight: 600; }
+.week-empty .btn { margin-left: auto; }
+
+/* Edited pages under a day: frame chrome outside the editable slot. */
+.act { margin: 6px 0 4px; padding: 4px; border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border); user-select: none; }
+.act-label { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--text-3); padding: 2px 6px 2px; }
+.act-label .approx { margin-left: auto; font-weight: 500; display: flex; align-items: center; gap: 4px; }
+.act-row { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 6px; border-radius: 5px; text-align: left; }
+.act-row:hover, .act-row.hl { background: var(--bg-hover); }
+.act-row.hl { box-shadow: inset 2px 0 0 var(--accent); }
+.act-row .t { font-weight: 500; white-space: nowrap; }
+.act-row .p { color: var(--text-3); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.counts { margin-left: auto; display: flex; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.n-add { color: var(--c-green-tx); } .n-chg { color: var(--c-amber-tx); } .n-del { color: var(--c-red-tx); }
+
+/* ---------- Ordinary page ---------- */
+.page { max-width: 720px; margin: 0 auto; padding: 40px 72px 120px; }
+.page-icon { font-size: 52px; line-height: 1; margin-bottom: 8px; }
+.page h1 { font: 700 36px/1.2 var(--font-display); margin: 0 0 10px; }
+.page-meta { display: flex; gap: 14px; flex-wrap: wrap; color: var(--text-3); font-size: 12.5px; margin-bottom: 18px; align-items: center; }
+.topic-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.topic-row .tchip { margin: 0; height: 24px; padding: 0 8px; font-size: 12.5px; }
+.topic-row .tchip .path { opacity: 0.65; font-weight: 400; }
+.topic-row .tchip .x { opacity: 0; display: grid; place-items: center; margin-left: 2px; }
+.topic-row .tchip:hover .x { opacity: 0.8; }
+.add-topic { height: 24px; padding: 0 8px; border-radius: 4px; color: var(--text-3); font-size: 12.5px; display: inline-flex; align-items: center; gap: 4px; }
+.add-topic:hover { background: var(--bg-hover); color: var(--text-2); }
+.page h2 { font: 600 20px/1.3 var(--font-display); margin: 22px 0 6px; }
+
+/* ---------- Side peek with the day's changes ---------- */
+.peek { position: absolute; top: 40px; right: 0; bottom: 0; width: var(--peek-w); background: var(--bg); box-shadow: var(--shadow-peek); display: flex; flex-direction: column; z-index: 20; animation: peekIn 340ms var(--ease-out); }
+@keyframes peekIn { from { transform: translateX(40px); opacity: 0; } }
+.peek-bar { height: 44px; display: flex; align-items: center; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--border); flex: none; }
+.changes-bar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--bg-subtle); border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--text-2); flex: none; flex-wrap: wrap; }
+.changes-bar b { color: var(--text); font-weight: 600; }
+.legend { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.stepper { margin-left: auto; display: flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
+.stepper .icon-btn { width: 24px; height: 24px; }
+.peek-scroll { flex: 1; overflow: auto; }
+.peek .page { padding: 28px 40px 100px; max-width: none; }
+.peek .page h1 { font-size: 30px; }
+.peek .page-icon { font-size: 40px; }
+.chg { margin: 0 -8px; padding-left: 8px; padding-right: 8px; border-radius: 4px; }
+.chg.added { background: var(--added); box-shadow: inset 3px 0 0 var(--added-bar); }
+.chg.changed { background: var(--changed); box-shadow: inset 3px 0 0 var(--changed-bar); }
+.chg.bul::before { left: 16px; }
+.chg.bul { padding-left: 30px; }
+.chg.current { outline: 2px solid var(--accent); outline-offset: 1px; }
+.removed { margin: 4px -8px; padding: 6px 10px; border: 1px dashed var(--border-strong); border-radius: 6px; color: var(--text-3); font-size: 13px; }
+.removed s { color: var(--text-2); }
+.removed .lbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--c-red-tx); margin-right: 6px; }
+.before-tip { position: absolute; z-index: 25; width: 300px; padding: 10px 12px; border-radius: 8px; background: var(--bg-elevated); box-shadow: var(--shadow-pop); font-size: 13px; animation: menuIn 160ms var(--ease-out); }
+.before-tip .h { font-size: 11.5px; font-weight: 600; color: var(--text-3); margin-bottom: 4px; }
+
+/* ---------- Popovers, menus, dialogs ---------- */
+.menu { position: absolute; z-index: 30; min-width: 240px; padding: 5px; background: var(--bg-elevated); border-radius: 8px; box-shadow: var(--shadow-pop); animation: menuIn 160ms var(--ease-out); }
+@keyframes menuIn { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
+.menu-item { display: flex; align-items: center; gap: 10px; width: 100%; height: 30px; padding: 0 8px; border-radius: 5px; text-align: left; white-space: nowrap; }
+.menu-item:hover, .menu-item.hl { background: var(--bg-hover); }
+.menu-item svg { color: var(--text-2); }
+.menu-item .kbd { margin-left: auto; }
+.menu-item .chev { margin-left: auto; color: var(--text-3); }
+.menu-item.danger, .menu-item.danger svg { color: var(--danger); }
+.menu-sep { height: 1px; background: var(--border); margin: 5px 4px; }
+
+.picker { width: 340px; padding: 0; overflow: hidden; }
+.picker-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px 0; }
+.picker-chips .tchip { margin: 0; }
+.picker-chips .tchip .x { opacity: 0.7; margin-left: 2px; display: grid; place-items: center; }
+.picker-search { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-bottom: 1px solid var(--border); }
+.picker-search input { flex: 1; border: 0; outline: 0; background: none; }
+.picker-search svg { color: var(--text-3); }
+.picker-list { padding: 5px; max-height: 300px; overflow: auto; }
+.prow { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border-radius: 5px; text-align: left; }
+.prow:hover, .prow.hl { background: var(--bg-hover); }
+.prow .box { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--border-strong); display: grid; place-items: center; flex: none; }
+.prow .box.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.prow .path { color: var(--text-3); }
+.prow mark { background: none; color: inherit; font-weight: 700; }
+.prow .create { color: var(--accent); font-weight: 500; }
+.picker-foot { display: flex; gap: 12px; padding: 7px 12px; border-top: 1px solid var(--border); color: var(--text-3); font-size: 11.5px; }
+.picker-foot span { display: inline-flex; align-items: center; gap: 4px; }
+.picker-foot .kbd { margin: 0; }
+
+.scrim { position: absolute; inset: 0; z-index: 40; background: var(--scrim); display: grid; place-items: start center; padding-top: 8vh; }
+.dialog { width: min(620px, calc(100% - 32px)); max-height: 84vh; display: flex; flex-direction: column; background: var(--bg-elevated); border-radius: 12px; box-shadow: var(--shadow-pop); overflow: hidden; animation: dialogIn 240ms var(--ease-out); }
+@keyframes dialogIn { from { opacity: 0; transform: translateY(-10px) scale(0.98); } }
+.dialog-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
+.dialog-head h2 { font: 600 17px/1.3 var(--font-display); margin: 0; }
+.dialog-head .sub { color: var(--text-3); font-size: 12.5px; }
+.dialog-body { overflow: auto; padding: 0 10px 10px; }
+.dialog-foot { display: flex; gap: 10px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--border); color: var(--text-3); font-size: 12.5px; }
+.dialog-foot .grow { flex: 1; }
+.btn { height: 30px; padding: 0 12px; border-radius: var(--radius); border: 1px solid var(--border-strong); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.btn:hover { background: var(--bg-hover); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.danger { color: var(--danger); border-color: var(--c-red-bg); }
+.btn.sm { height: 26px; padding: 0 9px; font-size: 13px; }
+
+/* Manage topics */
+.trow { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px; border-radius: 6px; }
+.trow:hover { background: var(--bg-hover); }
+.trow .grip { color: var(--text-3); opacity: 0; }
+.trow:hover .grip { opacity: 1; }
+.trow .tw { width: 16px; color: var(--text-3); display: grid; place-items: center; }
+.trow .name { font-weight: 500; }
+.trow .uses { margin-left: auto; color: var(--text-3); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.trow .icon-btn { width: 24px; height: 24px; opacity: 0; }
+.trow:hover .icon-btn, .trow.editing .icon-btn { opacity: 1; }
+.trow.editing { background: var(--bg-hover); }
+.trow.editing input { height: 26px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); background: var(--bg); outline: 0; width: 180px; }
+.swatches { display: flex; gap: 4px; margin-left: 8px; }
+.swatches .dot { width: 16px; height: 16px; cursor: pointer; }
+.swatches .dot.on { box-shadow: 0 0 0 2px var(--bg-elevated), 0 0 0 4px var(--accent); }
+.confirm { margin: 6px 8px 4px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--c-red-bg); background: var(--bg-subtle); }
+.confirm b { display: block; margin-bottom: 4px; }
+.confirm p { margin: 0 0 10px; color: var(--text-2); font-size: 13px; }
+.confirm .row { display: flex; gap: 8px; }
+
+/* ---------- Topic view ---------- */
+.topic-view { display: grid; grid-template-columns: 220px 1fr; min-height: 100%; }
+.topic-nav { border-right: 1px solid var(--border); padding: 14px 8px; position: sticky; top: 0; align-self: start; max-height: calc(100vh - 84px); overflow: auto; }
+.topic-nav .head { font-size: 12px; font-weight: 600; color: var(--text-3); padding: 0 8px 6px; display: flex; align-items: center; }
+.topic-nav .head button { margin-left: auto; font-weight: 500; color: var(--text-2); padding: 1px 6px; border-radius: 4px; }
+.topic-nav .head button:hover { background: var(--bg-hover); }
+.nrow { display: flex; align-items: center; gap: 7px; width: 100%; height: 28px; padding: 0 8px; border-radius: 5px; text-align: left; color: var(--text-2); }
+.nrow:hover { background: var(--bg-hover); color: var(--text); }
+.nrow.on { background: var(--bg-active); color: var(--text); font-weight: 500; }
+.nrow.within { color: var(--text); }
+.nrow .tw { width: 12px; color: var(--text-3); font-size: 10px; }
+.nrow .n { margin-left: auto; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.topic-main { padding: 22px 48px 120px; max-width: 900px; }
+.topic-title { display: flex; align-items: center; gap: 10px; }
+.topic-title h1 { font: 700 30px/1.2 var(--font-display); margin: 0; }
+.topic-title h1 .hash { color: var(--c-purple-tx); }
+.topic-sub { color: var(--text-3); font-size: 13px; margin: 4px 0 14px; }
+.filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+.src { height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--border-strong); color: var(--text-2); font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; }
+.src[aria-pressed="true"] { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 500; }
+.src .n { opacity: 0.7; font-variant-numeric: tabular-nums; }
+.tweek { margin-top: 18px; }
+.tweek-head { display: flex; align-items: baseline; gap: 10px; font-weight: 600; padding: 6px 0; position: sticky; top: 0; background: var(--bg); z-index: 1; }
+.tweek-head span { font-weight: 400; color: var(--text-3); font-size: 13px; }
+.titem { display: grid; grid-template-columns: 64px 1fr; gap: 14px; padding: 4px 0; }
+.titem .d { color: var(--text-3); font-size: 12.5px; padding-top: 3px; }
+.titem .from { color: var(--text-3); font-size: 12px; margin-top: 1px; display: flex; align-items: center; gap: 5px; }
+.titem .act-row { height: 30px; border: 1px solid var(--border); background: var(--bg-subtle); }
+.week-item-tag { font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); }
+.more-weeks { margin: 26px 0 0; display: flex; align-items: center; gap: 10px; color: var(--text-3); font-size: 12.5px; }
+.more-weeks .line { flex: 1; height: 1px; background: var(--border); }
+
+/* ---------- Month and year ---------- */
+.reader { max-width: 900px; margin: 0 auto; padding: 18px 72px 140px 96px; }
+.reader-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.reader-head h1 { font: 700 28px/1.2 var(--font-display); margin: 0 6px 0 0; }
+.reader-hint { color: var(--text-3); font-size: 12.5px; margin-bottom: 18px; }
+.mweek { border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px 10px; margin-bottom: 14px; position: relative; }
+.mweek:hover { border-color: var(--border-strong); }
+.mweek .open { position: absolute; top: 10px; right: 10px; opacity: 0; }
+.mweek:hover .open { opacity: 1; }
+.mweek .week-head { border: 0; margin: 0; padding: 0 0 6px; }
+.mweek .items { padding: 2px 0 8px; border-bottom: 1px dashed var(--border); margin-bottom: 6px; }
+.mday { display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; padding: 3px 0; font-size: 13.5px; }
+.mday .d { color: var(--text-3); font-size: 12.5px; padding-top: 1px; }
+.mday .x { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mday .m { color: var(--text-3); font-size: 12px; white-space: nowrap; }
+.heat-wrap { border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px 12px; margin-bottom: 22px; overflow-x: auto; }
+.heat-months { white-space: nowrap; display: grid; grid-template-columns: 24px repeat(53, 11px); gap: 2px; font-size: 11px; color: var(--text-3); margin-bottom: 4px; height: 14px; }
+.heat { display: grid; grid-template-columns: 24px repeat(53, 11px); grid-template-rows: repeat(7, 11px); grid-auto-flow: column; gap: 2px; }
+.heat .wd { font-size: 10px; color: var(--text-3); line-height: 11px; }
+.cell { width: 11px; height: 11px; border-radius: 2.5px; background: var(--heat-0); }
+.cell.l1 { background: rgba(var(--heat), 0.25); } .cell.l2 { background: rgba(var(--heat), 0.45); }
+.cell.l3 { background: rgba(var(--heat), 0.7); } .cell.l4 { background: rgba(var(--heat), 0.95); }
+.cell.none { background: transparent; }
+.cell.today { box-shadow: 0 0 0 1.5px var(--text); }
+.heat-legend { display: flex; align-items: center; gap: 4px; justify-content: flex-end; font-size: 11.5px; color: var(--text-3); margin-top: 10px; }
+.heat-legend .cell { display: inline-block; }
+.ystats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 22px; }
+.stat { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+.stat b { display: block; font: 600 22px/1.2 var(--font-display); }
+.stat span { color: var(--text-3); font-size: 12.5px; }
+.ymonth { display: grid; grid-template-columns: 120px 1fr auto; gap: 14px; align-items: center; height: 38px; padding: 0 10px; border-radius: 8px; }
+.ymonth:hover { background: var(--bg-hover); }
+.ymonth .bar { height: 6px; border-radius: 3px; background: rgba(var(--heat), 0.6); }
+.ymonth .m { color: var(--text-3); font-size: 12.5px; white-space: nowrap; }
+
+/* ---------- Conversion review ---------- */
+.conv .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0 6px 10px; }
+.check { display: flex; align-items: center; gap: 8px; margin: 0 6px 12px; padding: 8px 12px; border-radius: 8px; background: var(--c-green-bg); color: var(--c-green-tx); font-size: 13px; font-weight: 500; }
+.rv-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: 12px; font-weight: 600; color: var(--text-3); }
+.rv { display: grid; grid-template-columns: 1fr 190px; gap: 12px; padding: 10px 10px; border-top: 1px solid var(--border); }
+.rv .where { color: var(--text-3); font-size: 12px; }
+.rv .what { margin: 2px 0; }
+.rv .why { font-size: 12px; color: var(--c-amber-tx); display: flex; align-items: center; gap: 5px; }
+.choice { align-self: start; height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border-strong); display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.choice svg { margin-left: auto; color: var(--text-3); }
+.choice.done { border-color: transparent; background: var(--bg-hover); }
+
+/* ---------- Design controls (not part of the app) ---------- */
+.design { position: fixed; right: 14px; bottom: 14px; z-index: 100; width: 340px; max-height: calc(100vh - 28px); overflow: auto; background: #111; color: #eee; border-radius: 12px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35); font-size: 12.5px; }
+.design header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #2a2a2a; font-weight: 600; }
+.design header button { margin-left: auto; padding: 3px 8px; border-radius: 6px; background: #2a2a2a; color: #eee; }
+.design header button + button { margin-left: 0; }
+.states { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 10px 12px; }
+.states button { text-align: left; padding: 6px 8px; border-radius: 6px; background: #1d1d1d; color: #ccc; }
+.states button[aria-pressed="true"] { background: #2383e2; color: #fff; }
+.notes { padding: 0 14px 12px; color: #bbb; line-height: 1.55; }
+.notes h3 { font-size: 13px; color: #fff; margin: 4px 0 6px; }
+.notes ul { margin: 0; padding-left: 16px; }
+.notes li { margin: 3px 0; }
+.notes b { color: #fff; font-weight: 600; }
+.notes code { color: #9fd0ff; }
+.design.min .states, .design.min .notes { display: none; }
+
+[data-show] { display: none !important; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-back" viewBox="0 0 16 16"><path d="M13 8H3.5M7.5 4L3.5 8l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-fwd" viewBox="0 0 16 16"><path d="M3 8h9.5M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-left" viewBox="0 0 16 16"><path d="M10 4L6 8l4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-down" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-up" viewBox="0 0 16 16"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="12.5" cy="8" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 16 16"><g fill="currentColor"><circle cx="6" cy="3.5" r="1.2"/><circle cx="10" cy="3.5" r="1.2"/><circle cx="6" cy="8" r="1.2"/><circle cx="10" cy="8" r="1.2"/><circle cx="6" cy="12.5" r="1.2"/><circle cx="10" cy="12.5" r="1.2"/></g></symbol>
+  <symbol id="i-page" viewBox="0 0 16 16"><path d="M4 1.8h5.2L12.5 5v9.2H4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M9 2v3.3h3.3" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-journal" viewBox="0 0 16 16"><path d="M4 1.8h8a.8.8 0 0 1 .8.8v10.8a.8.8 0 0 1-.8.8H4A1.5 1.5 0 0 1 2.5 12.7V3.3A1.5 1.5 0 0 1 4 1.8z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 1.8v12.4M8 5h2.8M8 7.5h2.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-hash" viewBox="0 0 16 16"><path d="M6.2 2.5L5 13.5M11 2.5L9.8 13.5M2.8 6h11M2.2 10h11" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-today" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 6.5h12M5.5 1.8v2.4M10.5 1.8v2.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="10.2" r="1.6" fill="currentColor"/></symbol>
+  <symbol id="i-history" viewBox="0 0 16 16"><path d="M2.6 8a5.4 5.4 0 1 0 1.6-3.8M2.5 2.5v3h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 5v3.2l2.2 1.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-tick" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 16 16"><path d="M10.5 2.8l2.7 2.7L6 12.7 3 13l.3-3 7.2-7.2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 16 16"><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.2l6.2 11H1.8L8 2.2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 6.5v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.4" r="0.85" fill="currentColor"/></symbol>
+  <symbol id="i-turn" viewBox="0 0 16 16"><path d="M3 5.5h8.5L9 3M13 10.5H4.5L7 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-color" viewBox="0 0 16 16"><path d="M4 13L8 3l4 10M5.4 9.5h5.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-link" viewBox="0 0 16 16"><path d="M7 9a3 3 0 0 0 4.2.3l2-2a3 3 0 0 0-4.2-4.2l-1 1M9 7a3 3 0 0 0-4.2-.3l-2 2a3 3 0 0 0 4.2 4.2l1-1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-dup" viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 10.5V4a1.5 1.5 0 0 1 1.5-1.5H11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 6.5h12M5.5 1.8v2.4M10.5 1.8v2.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-import" viewBox="0 0 16 16"><path d="M8 2.5v7.5M5 7l3 3 3-3M3 12.5h10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="ws"><span class="ws-avatar">L</span> Life</div>
+    <button class="sb-item"><svg width="16" height="16"><use href="#i-search"/></svg>Search<span class="kbd">Ctrl K</span></button>
+    <button class="sb-item" id="sb-journal"><svg width="16" height="16"><use href="#i-journal"/></svg>Journal<span class="kbd">Ctrl J</span></button>
+    <button class="sb-item"><svg width="16" height="16"><use href="#i-plus"/></svg>New page</button>
+    <div class="sb-label">Pages</div>
+    <button class="sb-item"><span class="em">🎵</span>Music</button>
+    <button class="sb-item child" id="sb-piano"><span class="em">🎹</span>Piano practice</button>
+    <button class="sb-item child"><span class="em">🎸</span>Guitar songs</button>
+    <button class="sb-item"><span class="em">🎓</span>Database course</button>
+    <button class="sb-item"><span class="em">💼</span>Work log</button>
+    <button class="sb-item"><span class="em">📚</span>Reading list</button>
+  </aside>
+
+  <section class="main" id="main">
+    <div class="tabstrip">
+      <div class="tablist">
+        <div class="wtab" data-tab="journal"><span class="wtab-icon"><svg width="15" height="15"><use href="#i-journal"/></svg></span><span class="wtab-title">Journal</span><button class="wtab-close" aria-label="Close tab"><svg width="12" height="12"><use href="#i-x"/></svg></button></div>
+        <div class="wtab" data-tab="journal2" title="A second Journal tab, at another time"><span class="wtab-icon"><svg width="15" height="15"><use href="#i-journal"/></svg></span><span class="wtab-title">Journal · March 2026</span><button class="wtab-close" aria-label="Close tab"><svg width="12" height="12"><use href="#i-x"/></svg></button></div>
+        <div class="wtab" data-tab="topic"><span class="wtab-icon"><svg width="15" height="15"><use href="#i-hash"/></svg></span><span class="wtab-title">Music</span><button class="wtab-close" aria-label="Close tab"><svg width="12" height="12"><use href="#i-x"/></svg></button></div>
+        <div class="wtab" data-tab="page"><span class="wtab-icon">🎹</span><span class="wtab-title">Piano practice</span><button class="wtab-close" aria-label="Close tab"><svg width="12" height="12"><use href="#i-x"/></svg></button></div>
+      </div>
+    </div>
+
+    <!-- ===== Journal view bar ===== -->
+    <div class="view-bar" data-in="bar-journal">
+      <button class="icon-btn" aria-label="Back"><svg width="16" height="16"><use href="#i-back"/></svg></button>
+      <button class="icon-btn" aria-label="Forward" disabled><svg width="16" height="16"><use href="#i-fwd"/></svg></button>
+      <span class="crumb"><svg width="14" height="14"><use href="#i-journal"/></svg>Journal</span>
+      <span class="spacer"></span>
+      <div class="seg" role="group" aria-label="Show">
+        <button id="m-weeks">Weeks</button>
+        <button id="m-month">Month</button>
+        <button id="m-year">Year</button>
+      </div>
+      <button class="bar-btn" id="tg-edited" title="Show the pages edited each day"><svg width="15" height="15"><use href="#i-history"/></svg>Edited pages</button>
+      <button class="bar-btn" title="Topics"><svg width="15" height="15"><use href="#i-hash"/></svg>Topics</button>
+      <button class="bar-btn today" title="Today (Ctrl+J)"><svg width="15" height="15"><use href="#i-today"/></svg>Today</button>
+      <button class="icon-btn" aria-label="More"><svg width="16" height="16"><use href="#i-dots"/></svg></button>
+    </div>
+
+    <!-- ===== Page view bar ===== -->
+    <div class="view-bar" data-in="bar-page">
+      <button class="icon-btn" aria-label="Back"><svg width="16" height="16"><use href="#i-back"/></svg></button>
+      <button class="icon-btn" aria-label="Forward" disabled><svg width="16" height="16"><use href="#i-fwd"/></svg></button>
+      <span class="crumb">🎵 Music</span><span class="crumb-sep">/</span><span class="crumb">🎹 Piano practice</span>
+      <span class="spacer"></span>
+      <button class="icon-btn" aria-label="Page menu" id="page-menu-btn"><svg width="16" height="16"><use href="#i-dots"/></svg></button>
+    </div>
+
+    <!-- ===== Topic view bar ===== -->
+    <div class="view-bar" data-in="bar-topic">
+      <button class="icon-btn" aria-label="Back"><svg width="16" height="16"><use href="#i-back"/></svg></button>
+      <button class="icon-btn" aria-label="Forward" disabled><svg width="16" height="16"><use href="#i-fwd"/></svg></button>
+      <span class="crumb"><svg width="14" height="14"><use href="#i-journal"/></svg>Journal</span><span class="crumb-sep">/</span><span class="crumb">Topics</span><span class="crumb-sep">/</span><span class="crumb"><svg width="14" height="14"><use href="#i-hash"/></svg>Music</span>
+      <span class="spacer"></span>
+      <button class="bar-btn" title="Manage topics"><svg width="15" height="15"><use href="#i-edit"/></svg>Manage topics</button>
+    </div>
+
+    <!-- ================= Journal: weeks ================= -->
+    <div class="scroller" data-in="v-weeks" id="weeks-scroller">
+      <div class="journal">
+        <div class="month-head">December 2026</div>
+
+        <!-- Week 51: the current week, a live editor -->
+        <section class="week">
+          <header class="week-head">
+            <span class="week-no">Week 51</span><span class="week-range">14 – 20 Dec</span><span class="week-title">Exam week</span>
+          </header>
+          <div class="week-items">
+            <div class="blk tgl"><span class="blk-handle"><button class="icon-btn"><svg width="14" height="14"><use href="#i-plus"/></svg></button><button class="icon-btn"><svg width="14" height="14"><use href="#i-grip"/></svg></button></span><span class="tri">▼</span><b>Practice plan for December</b><span class="tchip c-purple">Piano</span>
+              <div class="kids">
+                <div class="blk bul">Scales in every key, ten minutes a day</div>
+                <div class="blk bul">The first page of the Nocturne, hands together by Sunday</div>
+              </div>
+            </div>
+            <div class="blk">Main thing this week: finish the database course before Friday. Notes in <span class="pmention">🎓 <span>Database course</span></span>.</div>
+          </div>
+          <div class="days">
+            <div class="day">
+              <div class="day-label">Mon<b>14</b></div>
+              <div class="day-body">
+                <div class="blk bul">Started the indexing chapter; B-trees finally make sense<span class="tchip c-blue">Databases</span></div>
+                <div class="blk bul">Evening: thirty minutes of piano, hands separately<span class="tchip c-purple">Technique</span></div>
+                <div class="act" data-in="edited">
+                  <div class="act-label"><svg width="12" height="12"><use href="#i-history"/></svg>Edited pages</div>
+                  <button class="act-row"><span>🎓</span><span class="t">Database course</span><span class="p">› Indexing</span><span class="counts"><span class="n-add">+7</span><span class="n-chg">~2</span></span></button>
+                </div>
+              </div>
+            </div>
+            <div class="day today">
+              <div class="day-label">Tue<b>15</b><i>Today</i></div>
+              <div class="day-body">
+                <div class="blk bul" id="b-target"><span class="blk-handle"><button class="icon-btn"><svg width="14" height="14"><use href="#i-plus"/></svg></button><button class="icon-btn" id="b-grip"><svg width="14" height="14"><use href="#i-grip"/></svg></button></span>Practised chord transitions, still not smooth<span class="tchip c-purple" id="b-chip">Technique</span></div>
+                <div class="blk tgl"><span class="tri">▶</span>Thoughts after the mock exam</div>
+                <div class="blk">Fixed the backup script at work, it runs every night now<span class="caret"></span></div>
+                <div class="act" data-in="edited">
+                  <div class="act-label"><svg width="12" height="12"><use href="#i-history"/></svg>Edited pages</div>
+                  <button class="act-row" id="act-piano"><span>🎹</span><span class="t">Piano practice</span><span class="p">Music</span><span class="counts"><span class="n-add">+3</span><span class="n-chg">~1</span><span class="n-del">−1</span></span></button>
+                  <button class="act-row"><span>🎓</span><span class="t">Database course</span><span class="p">› Indexing › B-trees</span><span class="counts"><span class="n-add">+5</span></span></button>
+                  <button class="act-row"><span>💼</span><span class="t">Work log</span><span class="p"></span><span class="counts"><span class="n-chg">~2</span></span></button>
+                </div>
+              </div>
+            </div>
+            <div class="day empty"><div class="day-label">Wed<b>16</b></div><div class="day-body"></div></div>
+            <div class="day empty"><div class="day-label">Thu<b>17</b></div><div class="day-body"></div></div>
+            <div class="day empty"><div class="day-label">Fri<b>18</b></div><div class="day-body"></div></div>
+            <div class="day empty"><div class="day-label">Sat<b>19</b></div><div class="day-body"></div></div>
+            <div class="day empty"><div class="day-label">Sun<b>20</b></div><div class="day-body"></div></div>
+          </div>
+        </section>
+
+        <!-- Week 50: drawn read-only until the reader scrolls to it -->
+        <section class="week">
+          <header class="week-head">
+            <span class="week-no">Week 50</span><span class="week-range">7 – 13 Dec</span><span class="week-title add">Add a title</span>
+          </header>
+          <div class="week-items">
+            <div class="blk tgl"><span class="tri">▶</span><b>Weekend trip to the mountains</b></div>
+          </div>
+          <div class="days">
+            <div class="day"><div class="day-label">Mon<b>7</b></div><div class="day-body">
+              <div class="blk bul">Chose the topic for the final project: a small search engine<span class="tchip c-blue">Databases</span></div>
+            </div></div>
+            <div class="day"><div class="day-label">Wed<b>9</b></div><div class="day-body">
+              <div class="blk bul">Learned the intro riff of a new song<span class="tchip c-orange">Guitar</span></div>
+              <div class="blk bul">Long call with my sister; she starts the new job in January</div>
+            </div></div>
+            <div class="day"><div class="day-label">Sat<b>12</b></div><div class="day-body">
+              <div class="blk ph" data-in="not-edited">Nothing written</div>
+              <div class="act" data-in="edited">
+                <div class="act-label"><svg width="12" height="12"><use href="#i-history"/></svg>Edited pages</div>
+                <button class="act-row"><span>🎸</span><span class="t">Guitar songs</span><span class="p">Music</span><span class="counts"><span class="n-add">+12</span></span></button>
+              </div>
+            </div></div>
+          </div>
+        </section>
+
+        <!-- Week 49: in December because its Thursday is 3 Dec -->
+        <section class="week">
+          <header class="week-head">
+            <span class="week-no">Week 49</span><span class="week-range">30 Nov – 6 Dec</span><span class="week-title">Back to routine</span>
+          </header>
+          <div class="days">
+            <div class="day"><div class="day-label">Mon<b>30</b></div><div class="day-body">
+              <div class="blk bul">Last day of November: reviewed the month's goals</div>
+            </div></div>
+            <div class="day"><div class="day-label">Thu<b>3</b></div><div class="day-body">
+              <div class="blk bul">First piano lesson with the new teacher<span class="tchip c-purple">Piano</span></div>
+              <div class="act" data-in="edited">
+                <div class="act-label"><svg width="12" height="12"><use href="#i-history"/></svg>Edited pages<span class="approx" title="Before history was kept: from the pages' created and edited times">≈ approximate</span></div>
+                <button class="act-row"><span>🎹</span><span class="t">Piano practice</span><span class="p">Music</span><span class="counts"><span class="n-add">+4</span></span></button>
+              </div>
+            </div></div>
+          </div>
+        </section>
+
+        <div class="month-head">November 2026</div>
+        <div class="week-empty">
+          <svg width="18" height="18"><use href="#i-cal"/></svg>
+          <div><b>Week 48</b> · 23 – 29 Nov · nothing written</div>
+          <button class="btn sm">Write in this week</button>
+        </div>
+        <section class="week">
+          <header class="week-head">
+            <span class="week-no">Week 47</span><span class="week-range">16 – 22 Nov</span><span class="week-title add">Add a title</span>
+          </header>
+          <div class="days">
+            <div class="day"><div class="day-label">Tue<b>17</b></div><div class="day-body">
+              <div class="blk bul">Bought a metronome app; slow practice is working<span class="tchip c-purple">Technique</span></div>
+            </div></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ================= Journal: month ================= -->
+    <div class="scroller" data-in="v-month">
+      <div class="reader">
+        <div class="reader-head">
+          <h1>December 2026</h1>
+          <button class="icon-btn" aria-label="Previous month"><svg width="16" height="16"><use href="#i-chev-left"/></svg></button>
+          <button class="icon-btn" aria-label="Next month"><svg width="16" height="16"><use href="#i-chev"/></svg></button>
+        </div>
+        <div class="reader-hint">Read only. A week belongs to the month that holds its Thursday, so Week 49 (30 Nov – 6 Dec) is here.</div>
+
+        <div class="mweek">
+          <button class="btn sm open">Open week</button>
+          <div class="week-head"><span class="week-no">Week 51</span><span class="week-range">14 – 20 Dec</span><span class="week-title">Exam week</span></div>
+          <div class="items">
+            <div class="blk tgl"><span class="tri">▶</span><b>Practice plan for December</b><span class="tchip c-purple">Piano</span></div>
+            <div class="blk">Main thing this week: finish the database course before Friday.</div>
+          </div>
+          <div class="mday"><span class="d">Mon 14</span><span class="x">Started the indexing chapter; B-trees finally make sense · Evening: thirty minutes of piano</span><span class="m">2 · 1 page</span></div>
+          <div class="mday"><span class="d">Tue 15</span><span class="x">Practised chord transitions, still not smooth · Thoughts after the mock exam · Fixed the backup script</span><span class="m">3 · 3 pages</span></div>
+        </div>
+        <div class="mweek">
+          <button class="btn sm open">Open week</button>
+          <div class="week-head"><span class="week-no">Week 50</span><span class="week-range">7 – 13 Dec</span></div>
+          <div class="items"><div class="blk tgl"><span class="tri">▶</span><b>Weekend trip to the mountains</b></div></div>
+          <div class="mday"><span class="d">Mon 7</span><span class="x">Chose the topic for the final project: a small search engine</span><span class="m">1</span></div>
+          <div class="mday"><span class="d">Wed 9</span><span class="x">Learned the intro riff of a new song · Long call with my sister</span><span class="m">2</span></div>
+          <div class="mday"><span class="d">Sat 12</span><span class="x" style="color:var(--text-3)">Nothing written</span><span class="m">1 page</span></div>
+        </div>
+        <div class="mweek">
+          <button class="btn sm open">Open week</button>
+          <div class="week-head"><span class="week-no">Week 49</span><span class="week-range">30 Nov – 6 Dec</span><span class="week-title">Back to routine</span></div>
+          <div class="mday"><span class="d">Mon 30</span><span class="x">Last day of November: reviewed the month's goals</span><span class="m">1</span></div>
+          <div class="mday"><span class="d">Thu 3</span><span class="x">First piano lesson with the new teacher</span><span class="m">1 · 1 page</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= Journal: year ================= -->
+    <div class="scroller" data-in="v-year">
+      <div class="reader">
+        <div class="reader-head">
+          <h1>2026</h1>
+          <button class="icon-btn" aria-label="Previous year"><svg width="16" height="16"><use href="#i-chev-left"/></svg></button>
+          <button class="icon-btn" aria-label="Next year" disabled><svg width="16" height="16"><use href="#i-chev"/></svg></button>
+          <span class="spacer"></span>
+          <div class="seg"><button aria-pressed="true">Writing</button><button>Edited pages</button></div>
+        </div>
+        <div class="reader-hint">Read only. Each square is a day; a click opens its week. Weeks belong to the year that holds their Thursday.</div>
+        <div class="ystats">
+          <div class="stat"><b>49</b><span>weeks written</span></div>
+          <div class="stat"><b>612</b><span>Journal blocks</span></div>
+          <div class="stat"><b>137</b><span>pages edited</span></div>
+          <div class="stat"><b>18</b><span>topics used</span></div>
+        </div>
+        <div class="heat-wrap">
+          <div class="heat-months" id="heat-months"></div>
+          <div class="heat" id="heat"></div>
+          <div class="heat-legend">Less <span class="cell"></span><span class="cell l1"></span><span class="cell l2"></span><span class="cell l3"></span><span class="cell l4"></span> More</div>
+        </div>
+        <div id="ymonths"></div>
+      </div>
+    </div>
+
+    <!-- ================= Ordinary page with topics ================= -->
+    <div class="scroller" data-in="v-page">
+      <div class="page">
+        <div class="page-icon">🎹</div>
+        <h1>Piano practice</h1>
+        <div class="topic-row" id="page-topics">
+          <span class="tchip c-purple"><span class="path">Music ›</span> Piano<span class="x"><svg width="10" height="10"><use href="#i-x"/></svg></span></span>
+          <span class="tchip c-pink">Practice log<span class="x"><svg width="10" height="10"><use href="#i-x"/></svg></span></span>
+          <button class="add-topic"><svg width="12" height="12"><use href="#i-plus"/></svg>Add topic</button>
+        </div>
+        <div class="page-meta"><span>Created 3 Sep</span><span>Edited just now</span><span>Topics also cover its 2 sub-pages</span></div>
+        <h2>Current pieces</h2>
+        <div class="blk bul">Nocturne in E minor: first page, hands together</div>
+        <div class="blk bul">Two scales a day, both hands, metronome at 72</div>
+        <h2>Problems</h2>
+        <div class="blk bul">Chord transitions in bar 12 are not smooth yet<span class="tchip c-purple">Technique</span></div>
+        <div class="blk bul">Left hand rushes in the arpeggios</div>
+      </div>
+    </div>
+
+    <!-- ================= Topic view ================= -->
+    <div class="scroller" data-in="v-topic">
+      <div class="topic-view">
+        <nav class="topic-nav">
+          <div class="head">Topics<button>Manage</button></div>
+          <button class="nrow on"><span class="tw">▼</span><span class="dot c-purple"></span>Music<span class="n">41</span></button>
+          <button class="nrow within" style="padding-left:22px"><span class="tw">▼</span><span class="dot c-purple"></span>Piano<span class="n">29</span></button>
+          <button class="nrow within" style="padding-left:40px"><span class="tw"></span><span class="dot c-purple"></span>Technique<span class="n">11</span></button>
+          <button class="nrow within" style="padding-left:40px"><span class="tw"></span><span class="dot c-purple"></span>Repertoire<span class="n">6</span></button>
+          <button class="nrow within" style="padding-left:22px"><span class="tw"></span><span class="dot c-orange"></span>Guitar<span class="n">12</span></button>
+          <button class="nrow"><span class="tw">▶</span><span class="dot c-blue"></span>Study<span class="n">58</span></button>
+          <button class="nrow"><span class="tw"></span><span class="dot c-green"></span>Health<span class="n">17</span></button>
+          <button class="nrow"><span class="tw"></span><span class="dot c-pink"></span>Practice log<span class="n">9</span></button>
+          <button class="nrow"><span class="tw"></span><span class="dot c-gray"></span>Family<span class="n">14</span></button>
+        </nav>
+        <div class="topic-main">
+          <div class="topic-title"><h1><span class="hash">#</span> Music</h1></div>
+          <div class="topic-sub">3 sub-topics · 23 Journal blocks · 5 blocks in pages · 4 pages and their sub-pages</div>
+          <div class="filters">
+            <div class="seg"><button aria-pressed="true">With sub-topics</button><button>This level only</button></div>
+            <button class="src"><svg width="13" height="13"><use href="#i-cal"/></svg>All time<svg width="11" height="11"><use href="#i-chev-down"/></svg></button>
+            <span class="spacer"></span>
+          </div>
+          <div class="filters" style="border:0; padding-bottom:4px">
+            <button class="src" aria-pressed="true"><svg width="13" height="13"><use href="#i-journal"/></svg>Journal<span class="n">23</span></button>
+            <button class="src" aria-pressed="true"><svg width="13" height="13"><use href="#i-page"/></svg>Blocks in pages<span class="n">5</span></button>
+            <button class="src" aria-pressed="true"><svg width="13" height="13"><use href="#i-history"/></svg>Page activity<span class="n">31</span></button>
+            <button class="src" aria-pressed="true"><svg width="13" height="13"><use href="#i-link"/></svg>Mentions<span class="n">4</span></button>
+          </div>
+
+          <div class="tweek">
+            <div class="tweek-head">Week 51 <span>14 – 20 Dec · Exam week</span></div>
+            <div class="titem"><span class="d"><span class="week-item-tag">Week</span></span><div>
+              <div class="blk tgl"><span class="tri">▶</span><b>Practice plan for December</b><span class="tchip c-purple">Piano</span></div>
+            </div></div>
+            <div class="titem"><span class="d">Mon 14</span><div>
+              <div class="blk bul">Evening: thirty minutes of piano, hands separately<span class="tchip c-purple">Technique</span></div>
+            </div></div>
+            <div class="titem"><span class="d">Tue 15</span><div>
+              <div class="blk bul">Practised chord transitions, still not smooth<span class="tchip c-purple">Technique</span></div>
+              <button class="act-row"><span>🎹</span><span class="t">Piano practice</span><span class="p">tagged Piano</span><span class="counts"><span class="n-add">+3</span><span class="n-chg">~1</span><span class="n-del">−1</span></span></button>
+            </div></div>
+          </div>
+          <div class="tweek">
+            <div class="tweek-head">Week 50 <span>7 – 13 Dec</span></div>
+            <div class="titem"><span class="d">Wed 9</span><div>
+              <div class="blk bul">Learned the intro riff of a new song<span class="tchip c-orange">Guitar</span></div>
+            </div></div>
+            <div class="titem"><span class="d">Thu 10</span><div>
+              <div class="blk bul">Left hand rushes in the arpeggios<span class="tchip c-purple">Technique</span></div>
+              <div class="from"><svg width="12" height="12"><use href="#i-page"/></svg>in 🎹 Piano practice › Problems · created this day</div>
+            </div></div>
+            <div class="titem"><span class="d">Sat 12</span><div>
+              <button class="act-row"><span>🎸</span><span class="t">Guitar songs</span><span class="p">sub-page of a tagged page</span><span class="counts"><span class="n-add">+12</span></span></button>
+            </div></div>
+          </div>
+          <div class="tweek">
+            <div class="tweek-head">Week 49 <span>30 Nov – 6 Dec · Back to routine</span></div>
+            <div class="titem"><span class="d">Thu 3</span><div>
+              <div class="blk bul">First piano lesson with the new teacher<span class="tchip c-purple">Piano</span></div>
+              <div class="blk bul">Booked the next lessons, see <span class="pmention">🎹 <span>Piano practice</span></span></div>
+              <div class="from"><svg width="12" height="12"><use href="#i-link"/></svg>Not tagged: mentions a page in this topic</div>
+            </div></div>
+          </div>
+          <div class="more-weeks"><span class="line"></span>Older weeks load as you scroll<span class="line"></span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= Overlays ================= -->
+
+    <!-- Side peek: one edited page, the day's changes tinted -->
+    <aside class="peek" data-in="peek">
+      <div class="peek-bar">
+        <button class="icon-btn" aria-label="Close"><svg width="16" height="16"><use href="#i-x"/></svg></button>
+        <button class="icon-btn" aria-label="Open in a tab"><svg width="15" height="15"><use href="#i-ext"/></svg></button>
+        <span class="crumb">🎵 Music</span><span class="crumb-sep">/</span><span class="crumb">🎹 Piano practice</span>
+        <span class="spacer"></span>
+        <button class="icon-btn" aria-label="Page menu"><svg width="16" height="16"><use href="#i-dots"/></svg></button>
+      </div>
+      <div class="changes-bar">
+        <span>Changes on <b>Tue 15 Dec</b></span>
+        <span class="legend"><i style="background:var(--added-bar)"></i>3 added</span>
+        <span class="legend"><i style="background:var(--changed-bar)"></i>1 changed</span>
+        <span class="legend"><i style="border:1px dashed var(--c-red-tx)"></i>1 removed</span>
+        <span class="stepper"><button class="icon-btn" aria-label="Previous change"><svg width="14" height="14"><use href="#i-chev-up"/></svg></button>2 of 5<button class="icon-btn" aria-label="Next change"><svg width="14" height="14"><use href="#i-chev-down"/></svg></button><button class="icon-btn" aria-label="Hide changes" title="Hide changes"><svg width="13" height="13"><use href="#i-x"/></svg></button></span>
+      </div>
+      <div class="peek-scroll">
+        <div class="page">
+          <div class="page-icon">🎹</div>
+          <h1>Piano practice</h1>
+          <div class="topic-row"><span class="tchip c-purple"><span class="path">Music ›</span> Piano</span><span class="tchip c-pink">Practice log</span></div>
+          <h2>Current pieces</h2>
+          <div class="blk bul chg changed">Nocturne in E minor: first page, hands together</div>
+          <div class="blk bul">Two scales a day, both hands, metronome at 72</div>
+          <div class="removed"><span class="lbl">Removed</span><s>Czerny op. 599, no. 12 (dropped for now)</s></div>
+          <h2>Problems</h2>
+          <div class="blk bul chg added current" id="chg-current">Chord transitions in bar 12 are not smooth yet</div>
+          <div class="blk bul chg added">Left hand rushes in the arpeggios</div>
+          <div class="blk chg added">Next lesson: ask about pedalling in the slow section.</div>
+        </div>
+      </div>
+      <div class="before-tip" data-in="peek" id="before-tip">
+        <div class="h">Before this day</div>
+        Nocturne in E minor: right hand only
+      </div>
+    </aside>
+
+    <!-- Topic picker (Ctrl+Shift+D) -->
+    <div class="menu picker" data-in="picker" id="picker">
+      <div class="picker-chips">
+        <span class="tchip c-purple">Technique<span class="x"><svg width="9" height="9"><use href="#i-x"/></svg></span></span>
+      </div>
+      <div class="picker-search"><svg width="15" height="15"><use href="#i-search"/></svg><input value="pi" aria-label="Find a topic"><span class="kbd">Ctrl+Shift+D</span></div>
+      <div class="picker-list">
+        <button class="prow"><span class="box"></span><span class="dot c-purple"></span><span><span class="path">Music › </span><mark>Pi</mark>ano</span></button>
+        <button class="prow hl"><span class="box on"><svg width="11" height="11"><use href="#i-tick"/></svg></span><span class="dot c-purple"></span><span><span class="path">Music › <mark>Pi</mark>ano › </span>Technique</span></button>
+        <button class="prow"><span class="box"></span><span class="dot c-purple"></span><span><span class="path">Music › <mark>Pi</mark>ano › </span>Repertoire</span></button>
+        <button class="prow"><span class="box"></span><span class="dot c-pink"></span><span><span class="path"></span>Practice log</span><span style="margin-left:auto;color:var(--text-3);font-size:12px">pr<mark style="background:none;color:inherit;font-weight:700">i</mark>…</span></button>
+        <div class="menu-sep"></div>
+        <button class="prow"><svg width="14" height="14" style="color:var(--accent)"><use href="#i-plus"/></svg><span class="create">Create topic “pi”</span><span style="margin-left:auto;color:var(--text-3);font-size:12px">under…</span></button>
+      </div>
+      <div class="picker-foot"><span><span class="kbd">↑↓</span> move</span><span><span class="kbd">Space</span> tick</span><span><span class="kbd">Enter</span> tick and close</span><span><span class="kbd">Esc</span> close</span></div>
+    </div>
+
+    <!-- Block handle menu -->
+    <div class="menu" data-in="handle-menu" id="handle-menu">
+      <button class="menu-item"><svg width="15" height="15"><use href="#i-turn"/></svg>Turn into<svg class="chev" width="12" height="12"><use href="#i-chev"/></svg></button>
+      <button class="menu-item"><svg width="15" height="15"><use href="#i-color"/></svg>Color<svg class="chev" width="12" height="12"><use href="#i-chev"/></svg></button>
+      <button class="menu-item hl"><svg width="15" height="15"><use href="#i-hash"/></svg>Topics…<span class="kbd">Ctrl+Shift+D</span></button>
+      <div class="menu-sep"></div>
+      <button class="menu-item"><svg width="15" height="15"><use href="#i-link"/></svg>Copy link to block</button>
+      <button class="menu-item"><svg width="15" height="15"><use href="#i-dup"/></svg>Duplicate<span class="kbd">Ctrl+D</span></button>
+      <button class="menu-item danger"><svg width="15" height="15"><use href="#i-trash"/></svg>Delete<span class="kbd">Del</span></button>
+    </div>
+
+    <!-- Page menu with Topics -->
+    <div class="menu" data-in="page-menu" id="page-menu" style="right:10px; top:88px">
+      <button class="menu-item hl"><svg width="15" height="15"><use href="#i-hash"/></svg>Topics…<span class="kbd">Ctrl+Shift+D</span></button>
+      <button class="menu-item"><svg width="15" height="15"><use href="#i-link"/></svg>Copy link</button>
+      <button class="menu-item"><svg width="15" height="15"><use href="#i-dup"/></svg>Duplicate</button>
+      <div class="menu-sep"></div>
+      <button class="menu-item danger"><svg width="15" height="15"><use href="#i-trash"/></svg>Move to trash</button>
+    </div>
+
+    <!-- Manage topics -->
+    <div class="scrim" data-in="manage">
+      <div class="dialog" style="width:min(600px, calc(100% - 32px))">
+        <div class="dialog-head"><h2>Topics</h2><span class="sub">Defined in the Journal, used anywhere</span><span class="spacer"></span><button class="btn sm"><svg width="12" height="12"><use href="#i-plus"/></svg>New topic</button></div>
+        <div class="dialog-body">
+          <div class="trow"><svg class="grip" width="14" height="14"><use href="#i-grip"/></svg><span class="tw">▼</span><span class="dot c-purple"></span><span class="name">Music</span><span class="uses">41 uses</span><button class="icon-btn"><svg width="14" height="14"><use href="#i-dots"/></svg></button></div>
+          <div class="trow" style="padding-left:30px"><svg class="grip" width="14" height="14"><use href="#i-grip"/></svg><span class="tw">▼</span><span class="dot c-purple"></span><span class="name">Piano</span><span class="uses">29</span><button class="icon-btn"><svg width="14" height="14"><use href="#i-dots"/></svg></button></div>
+          <div class="trow editing" style="padding-left:52px"><svg class="grip" width="14" height="14"><use href="#i-grip"/></svg><span class="tw"></span><span class="dot c-purple"></span><input value="Technique" aria-label="Topic name"><span class="swatches"><span class="dot c-gray"></span><span class="dot c-blue"></span><span class="dot c-green"></span><span class="dot c-amber"></span><span class="dot c-orange"></span><span class="dot c-red"></span><span class="dot c-pink"></span><span class="dot c-purple on"></span></span><span class="uses">11</span></div>
+          <div class="trow" style="padding-left:52px"><svg class="grip" width="14" height="14"><use href="#i-grip"/></svg><span class="tw"></span><span class="dot c-purple"></span><span class="name">Repertoire</span><span class="uses">6</span><button class="icon-btn"><svg width="14" height="14"><use href="#i-dots"/></svg></button></div>
+          <div class="trow" style="padding-left:30px"><svg class="grip" width="14" height="14"><use href="#i-grip"/></svg><span class="tw">▼</span><span class="dot c-orange"></span><span class="name">Guitar</span><span class="uses">12</span><button class="icon-btn" style="opacity:1"><svg width="14" height="14"><use href="#i-dots"/></svg></button></div>
+          <div class="trow" style="padding-left:52px"><svg class="grip" width="14" height="14"><use href="#i-grip"/></svg><span class="tw"></span><span class="dot c-orange"></span><span class="name">Songs</span><span class="uses">5</span></div>
+          <div class="trow" style="padding-left:52px"><svg class="grip" width="14" height="14"><use href="#i-grip"/></svg><span class="tw"></span><span class="dot c-orange"></span><span class="name">Chords</span><span class="uses">3</span></div>
+          <div class="confirm">
+            <b>Delete “Guitar”?</b>
+            <p>It has 2 sub-topics. 12 blocks and 1 page carry these topics; their text stays, only the topics go.</p>
+            <div class="row"><button class="btn">Move sub-topics up</button><button class="btn danger">Delete with sub-topics</button><span class="spacer"></span><button class="btn">Cancel</button></div>
+          </div>
+          <div class="trow"><svg class="grip" width="14" height="14"><use href="#i-grip"/></svg><span class="tw">▶</span><span class="dot c-blue"></span><span class="name">Study</span><span class="uses">58</span><button class="icon-btn"><svg width="14" height="14"><use href="#i-dots"/></svg></button></div>
+          <div class="trow"><svg class="grip" width="14" height="14"><use href="#i-grip"/></svg><span class="tw"></span><span class="dot c-green"></span><span class="name">Health</span><span class="uses">17</span><button class="icon-btn"><svg width="14" height="14"><use href="#i-dots"/></svg></button></div>
+          <div class="trow"><svg class="grip" width="14" height="14"><use href="#i-grip"/></svg><span class="tw"></span><span class="dot c-pink"></span><span class="name">Practice log</span><span class="uses">9</span><button class="icon-btn"><svg width="14" height="14"><use href="#i-dots"/></svg></button></div>
+        </div>
+        <div class="dialog-foot"><span>Drag to reorder or to nest under another topic.</span><span class="grow"></span><button class="btn">Done</button></div>
+      </div>
+    </div>
+
+    <!-- Conversion review -->
+    <div class="scrim" data-in="convert">
+      <div class="dialog conv" style="width:min(760px, calc(100% - 32px))">
+        <div class="dialog-head"><svg width="18" height="18" style="color:var(--text-2)"><use href="#i-import"/></svg><h2>Convert a Notion journal</h2><span class="sub">from 📒 Diary, imported 12 Dec 2026</span></div>
+        <div class="dialog-body">
+          <div class="stats">
+            <div class="stat"><b>47</b><span>weeks · 5 merged</span></div>
+            <div class="stat"><b>312</b><span>days</span></div>
+            <div class="stat"><b>1,284</b><span>blocks</span></div>
+            <div class="stat"><b>61</b><span>week-level blocks</span></div>
+          </div>
+          <div class="check"><svg width="15" height="15"><use href="#i-tick"/></svg>Same text before and after: 48,210 characters in 1,345 blocks</div>
+          <div class="rv-head"><svg width="13" height="13"><use href="#i-warn"/></svg>Needs your review (4)</div>
+          <div class="rv">
+            <div><div class="where">Diary › March › Week 12 table, row 3</div><div class="what">“Thứ 4: went to the dentist, then…”</div><div class="why"><svg width="12" height="12"><use href="#i-warn"/></svg>Label says Wednesday, the table's dates say 19 Mar (Thursday)</div></div>
+            <button class="choice">Wed 18 Mar 2026<svg width="12" height="12"><use href="#i-chev-down"/></svg></button>
+          </div>
+          <div class="rv">
+            <div><div class="where">Diary › May › toggle under Week 20</div><div class="what">▸ “14/5 – Concert night”</div><div class="why"><svg width="12" height="12"><use href="#i-warn"/></svg>The heading looks like a date: move it into that day?</div></div>
+            <button class="choice">Keep at week level<svg width="12" height="12"><use href="#i-chev-down"/></svg></button>
+          </div>
+          <div class="rv">
+            <div><div class="where">Diary › August › Week 33 table, row 8</div><div class="what">“Extra notes”</div><div class="why"><svg width="12" height="12"><use href="#i-warn"/></svg>An eighth row: no date can be inferred</div></div>
+            <button class="choice">Week level of Week 33<svg width="12" height="12"><use href="#i-chev-down"/></svg></button>
+          </div>
+          <div class="rv">
+            <div><div class="where">Diary › October › Week 40 title</div><div class="what">“Week 40 (28/9 – 4/10)”</div><div class="why"><svg width="12" height="12"><use href="#i-warn"/></svg>Split by the month boundary; the halves were merged</div></div>
+            <button class="choice done"><svg width="12" height="12" style="margin:0;color:var(--success)"><use href="#i-tick"/></svg>Merged, checked</button>
+          </div>
+        </div>
+        <div class="dialog-foot"><span>Nothing is written until you convert. The source pages stay as they are.</span><span class="grow"></span><button class="btn">Cancel</button><button class="btn primary">Convert</button></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ===== Design controls ===== -->
+<div class="design" id="design">
+  <header>P14 design <button id="theme">Dark</button><button id="min">–</button></header>
+  <div class="states" id="states"></div>
+  <div class="notes" id="notes"></div>
+</div>
+
+<script>
+// Each state: the active tab and sidebar entry, which parts show (data-in names), and the notes.
+const STATES = {
+  weeks: {
+    label: '1 · Journal: weeks',
+    tab: 'journal', sb: 'sb-journal', mode: 'm-weeks',
+    show: ['bar-journal', 'v-weeks', 'not-edited'],
+    notes: `<h3>The Journal view (§14.3)</h3><ul>
+      <li>A fixed <b>Journal</b> entry in the sidebar (Ctrl+J), not a page in the tree. It opens a tab with its own view.</li>
+      <li>Weeks newest first under sticky month headings. A week: “Week 51 · 14–20 Dec”, an optional title of your own (“Add a title” on hover), its <b>week-level blocks first</b>, then the seven days.</li>
+      <li>A day is a frame: the date in a label column, its blocks on the right. Today is marked in blue. Empty days stay small; “Write…” shows on hover. In past weeks, empty days fold away and come back when the week is being edited.</li>
+      <li>The current week is set up by itself (seven days and a line for the week). A skipped week shows a dashed placeholder; <b>Write in this week</b> sets it up.</li>
+      <li>Only the weeks near the screen are live editors; the rest are drawn read-only and become editors as you reach them (P14.1 measures this).</li>
+      <li>Topic chips sit at the end of a tagged line. A click opens the topic view.</li>
+      <li><b>Several Journal tabs</b> (the second tab here shows March): each keeps its own position, mode and back/forward history, and comes back after a restart. The title names the time shown. Middle-click or Ctrl+click on the sidebar entry, or on a week in the month, year and topic views, opens another. Ctrl+J goes to the Journal tab used last.</li>
+      <li>A week is live in one tab at a time; a second tab showing the same week rebuilds it from the store when you switch to it.</li>
+      <li>Days and weeks hold every ordinary block and mentions of pages, never a page or database: the Journal's slash menu and Turn into offer neither, and a pasted page block becomes a mention.</li></ul>`,
+  },
+  edited: {
+    label: '2 · Edited pages',
+    tab: 'journal', sb: 'sb-journal', mode: 'm-weeks', edited: true,
+    show: ['bar-journal', 'v-weeks', 'edited'],
+    notes: `<h3>Edited pages on</h3><ul>
+      <li>The <b>Edited pages</b> switch in the bar (per device). Under each day, one row per page edited that day: icon, title, path, and counts <b>+added ~changed −removed</b>.</li>
+      <li>A day with no writing but with edits still shows its rows (Sat 12).</li>
+      <li>Days before the history existed are marked <b>≈ approximate</b> (from created and edited times).</li>
+      <li>Edits in the Journal itself and imports are not listed.</li>
+      <li>The rows are frame chrome outside the editable slot, so typing never reaches them.</li></ul>`,
+  },
+  peek: {
+    label: '3 · Changes in the peek',
+    tab: 'journal', sb: 'sb-journal', mode: 'm-weeks', edited: true, peek: true, act: 'act-piano',
+    show: ['bar-journal', 'v-weeks', 'edited', 'peek'],
+    notes: `<h3>A click on an edited page</h3><ul>
+      <li>Opens the page in the <b>side peek</b>, with a bar: “Changes on Tue 15 Dec”, the legend, and ↑↓ to step through the changes (the current one outlined). × hides the tints.</li>
+      <li><b>Added</b> blocks green, <b>changed</b> amber, drawn as the reveal highlight is (a style rule keyed by <code>data-id</code>).</li>
+      <li><b>Removed</b> blocks are shown in place from their <code>before</code> copy, dashed and struck through; not part of the document.</li>
+      <li>Hovering a changed block shows its text before that day (from <code>before</code>).</li>
+      <li>Editing in the peek works as usual; the tints stay for the day shown.</li></ul>`,
+  },
+  picker: {
+    label: '4 · Topic picker',
+    tab: 'journal', sb: 'sb-journal', mode: 'm-weeks', sel: true,
+    show: ['bar-journal', 'v-weeks', 'not-edited', 'picker'],
+    notes: `<h3>Ctrl+Shift+D: topics for the caret's block</h3><ul>
+      <li>Opens under the block, like the code block's language picker. The block's topics as chips on top (× removes).</li>
+      <li>Search matches every level and shows the path (“Music › Piano › Technique”). Several can be ticked; Space ticks and stays, Enter ticks and closes.</li>
+      <li>A new name offers <b>Create topic</b>, at the top level or under a topic (→ to choose).</li>
+      <li>With several blocks selected, ticking applies to all of them; a topic only some carry shows a dash.</li>
+      <li>Works in any page, not only the Journal. With the focus in a page title, it sets the page's topics.</li></ul>`,
+  },
+  handle: {
+    label: '5 · Handle menu',
+    tab: 'journal', sb: 'sb-journal', mode: 'm-weeks', sel: true, hover: true,
+    show: ['bar-journal', 'v-weeks', 'not-edited', 'handle-menu'],
+    notes: `<h3>With the mouse: ⠿ on a block</h3><ul>
+      <li><b>Topics…</b> in the block handle menu opens the same picker, anchored to the block.</li>
+      <li>A topic on a block covers the blocks inside it (a tagged toggle tags its children).</li>
+      <li>A chip at the end of the line: click opens the topic view; right-click: Remove topic, Change topics….</li></ul>`,
+  },
+  page: {
+    label: '6 · Page topics',
+    tab: 'page', sb: 'sb-piano',
+    show: ['bar-page', 'v-page', 'page-menu'],
+    notes: `<h3>Topics on a page</h3><ul>
+      <li>A row of chips under the title, shown once the page has a topic: the path faded (“Music ›”), × on hover, and <b>Add topic</b>.</li>
+      <li>Also <b>Topics…</b> in the page menu, and Ctrl+Shift+D with the focus in the title.</li>
+      <li>A page's topics cover its content and its sub-pages (the meta line says how many).</li>
+      <li>Set by a page operation, like the icon; the hosting editor never writes them.</li></ul>`,
+  },
+  topic: {
+    label: '7 · Topic view',
+    tab: 'topic', sb: 'sb-journal',
+    show: ['bar-topic', 'v-topic'],
+    notes: `<h3>Everything in one topic</h3><ul>
+      <li>Opened from a chip, the Journal's <b>Topics</b> button, or the search. A tab of its own.</li>
+      <li>Left: the topic tree with counts; the topic and its sub-topics are highlighted. Right: the results.</li>
+      <li><b>With sub-topics / This level only</b>, a date range, and four sources: <b>Journal</b>, <b>Blocks in pages</b>, <b>Page activity</b> (tagged pages and their sub-pages, one row per page and day), <b>Mentions</b> (untagged blocks that link to a tagged page).</li>
+      <li>Grouped by week, week-level items first. A block in a page is dated by the day it was created and says where it lives.</li>
+      <li>Read-only and loaded by weeks as you scroll. A click on an item opens it in place (the week, the page with the block revealed).</li></ul>`,
+  },
+  manage: {
+    label: '8 · Manage topics',
+    tab: 'topic', sb: 'sb-journal',
+    show: ['bar-topic', 'v-topic', 'manage'],
+    notes: `<h3>The topic tree</h3><ul>
+      <li>Rename in place, pick a colour (the app's eight tag colours), drag to reorder or nest. Uses are counted with sub-topics.</li>
+      <li>Moving or renaming a topic changes only this list; no tagged block is rewritten.</li>
+      <li><b>Delete</b> asks when there are sub-topics: move them up a level, or delete them too. The text of tagged blocks stays.</li>
+      <li>A topic cannot be moved under its own sub-topic.</li></ul>`,
+  },
+  month: {
+    label: '9 · Month',
+    tab: 'journal', sb: 'sb-journal', mode: 'm-month',
+    show: ['bar-journal', 'v-month'],
+    notes: `<h3>Month: read only</h3><ul>
+      <li>The weeks of the month as cards: week-level items, then one line per day (first lines, then counts: blocks · pages edited).</li>
+      <li>A week belongs to the month that holds its Thursday; it is never split.</li>
+      <li><b>Open week</b> goes back to the weeks view at that week. ‹ › change month.</li></ul>`,
+  },
+  year: {
+    label: '10 · Year',
+    tab: 'journal', sb: 'sb-journal', mode: 'm-year',
+    show: ['bar-journal', 'v-year'],
+    notes: `<h3>Year: read only</h3><ul>
+      <li>A heatmap of days (Monday on top), coloured by how much was written, or by pages edited with the switch.</li>
+      <li>A click on a day opens its week. Below, one row per month with its weeks and counts.</li>
+      <li>Weeks belong to the year that holds their Thursday.</li></ul>`,
+  },
+  convert: {
+    label: '11 · Convert Notion',
+    tab: 'journal', sb: 'sb-journal', mode: 'm-weeks',
+    show: ['bar-journal', 'v-weeks', 'not-edited', 'convert'],
+    notes: `<h3>Converting the Notion journal (P14.8)</h3><ul>
+      <li>Run from the Journal's ⋯ menu on blocks already imported. The plan is shown first: weeks (and how many were merged across month boundaries), days, blocks, week-level blocks.</li>
+      <li>A text check: the same text before and after, or Convert stays disabled.</li>
+      <li><b>Needs your review</b>: uncertain dates, date-like toggle headings, rows with no date, merged weeks. Each row starts with a proposed choice you can change.</li>
+      <li>One transaction. The source pages stay as they are; deleting them is up to you.</li></ul>`,
+  },
+};
+
+const statesEl = document.getElementById('states');
+const notesEl = document.getElementById('notes');
+const main = document.getElementById('main');
+
+function show(key) {
+  const s = STATES[key];
+  for (const el of document.querySelectorAll('[data-in]')) {
+    if (s.show.includes(el.dataset.in)) el.removeAttribute('data-show');
+    else el.setAttribute('data-show', '');
+  }
+  for (const tab of document.querySelectorAll('.wtab')) tab.classList.toggle('active', tab.dataset.tab === s.tab);
+  for (const item of document.querySelectorAll('.sb-item')) item.classList.toggle('active', item.id === s.sb);
+  for (const id of ['m-weeks', 'm-month', 'm-year']) document.getElementById(id).setAttribute('aria-pressed', String(id === s.mode));
+  document.getElementById('tg-edited').setAttribute('aria-pressed', String(!!s.edited));
+  main.classList.toggle('peek-open', !!s.peek);
+  for (const row of document.querySelectorAll('.act-row')) row.classList.toggle('hl', row.id === s.act);
+  const target = document.getElementById('b-target');
+  target.classList.toggle('sel', !!s.sel);
+  target.classList.toggle('hover', !!s.hover);
+  for (const b of statesEl.children) b.setAttribute('aria-pressed', String(b.dataset.key === key));
+  notesEl.innerHTML = s.notes;
+  if (s.tab === 'journal' && s.mode === 'm-weeks') document.getElementById('weeks-scroller').scrollTop = 0;
+  requestAnimationFrame(place);
+  location.hash = key;
+}
+
+// Anchor the popovers to what opens them (the layout depends on the window's width).
+function place() {
+  const m = main.getBoundingClientRect();
+  const target = document.getElementById('b-target').getBoundingClientRect();
+  const picker = document.getElementById('picker');
+  picker.style.left = Math.max(8, target.left - m.left + 22) + 'px';
+  picker.style.top = target.bottom - m.top + 4 + 'px';
+  const grip = document.getElementById('b-grip').getBoundingClientRect();
+  const menu = document.getElementById('handle-menu');
+  menu.style.left = grip.left - m.left + 'px';
+  menu.style.top = grip.bottom - m.top + 4 + 'px';
+  const changed = document.querySelector('.peek .chg.changed');
+  const tip = document.getElementById('before-tip');
+  if (changed && !tip.hasAttribute('data-show')) {
+    const peek = document.querySelector('.peek').getBoundingClientRect();
+    const r = changed.getBoundingClientRect();
+    tip.style.left = r.right - peek.left - 300 + 'px';
+    tip.style.top = r.top - peek.top - 62 + 'px';
+  }
+}
+addEventListener('resize', place);
+
+// Year heatmap: 2026, ISO weeks (Monday first), made-up amounts. Today is 15 Dec.
+(function buildYear() {
+  const heat = document.getElementById('heat');
+  const months = document.getElementById('heat-months');
+  const start = new Date(2025, 11, 29); // Monday of ISO week 1, 2026
+  const today = new Date(2026, 11, 15);
+  const days = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'];
+  for (const d of days) { const el = document.createElement('span'); el.className = 'wd'; el.textContent = d; heat.append(el); }
+  months.append(document.createElement('span'));
+  let seed = 7;
+  const rand = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  let lastMonth = -1;
+  for (let w = 0; w < 53; w++) {
+    const monday = new Date(start); monday.setDate(start.getDate() + w * 7);
+    const thursday = new Date(monday); thursday.setDate(monday.getDate() + 3);
+    const label = document.createElement('span');
+    if (thursday.getMonth() !== lastMonth && thursday.getFullYear() === 2026) {
+      label.textContent = thursday.toLocaleString('en', { month: 'short' });
+      lastMonth = thursday.getMonth();
+    }
+    months.append(label);
+    for (let d = 0; d < 7; d++) {
+      const day = new Date(monday); day.setDate(monday.getDate() + d);
+      const cell = document.createElement('span');
+      cell.className = 'cell';
+      if (day > today) cell.classList.add('none');
+      else if (w === 47) cell.classList.add('l0');
+      else { const r = rand(); cell.classList.add(r < 0.28 ? 'l0' : r < 0.5 ? 'l1' : r < 0.72 ? 'l2' : r < 0.9 ? 'l3' : 'l4'); }
+      if (+day === +today) cell.classList.add('today');
+      cell.title = day.toDateString();
+      heat.append(cell);
+    }
+  }
+  const ym = document.getElementById('ymonths');
+  const rows = [['December', 3, 9, 6], ['November', 4, 61, 14], ['October', 5, 74, 19], ['September', 4, 58, 12], ['August', 4, 40, 9], ['July', 5, 66, 15]];
+  for (const [name, weeks, blocks, pages] of rows) {
+    const row = document.createElement('div');
+    row.className = 'ymonth';
+    row.innerHTML = `<b>${name}</b><span class="bar" style="width:${Math.round(blocks / 80 * 100)}%"></span><span class="m">${weeks} weeks · ${blocks} blocks · ${pages} pages edited</span>`;
+    ym.append(row);
+  }
+})();
+
+for (const [key, s] of Object.entries(STATES)) {
+  const b = document.createElement('button');
+  b.textContent = s.label;
+  b.dataset.key = key;
+  b.addEventListener('click', () => show(key));
+  statesEl.append(b);
+}
+
+document.getElementById('theme').addEventListener('click', (e) => {
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  e.target.textContent = dark ? 'Light' : 'Dark';
+});
+document.getElementById('min').addEventListener('click', () => document.getElementById('design').classList.toggle('min'));
+
+show(STATES[location.hash.slice(1)] ? location.hash.slice(1) : 'weeks');
+</script>
+</body>
+</html>
