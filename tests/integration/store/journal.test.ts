@@ -14,6 +14,7 @@ import {
   loadTree,
   moveBlock,
   setUpWeek,
+  setWeekTitle,
   trashBlock,
   type Workspace,
 } from '@mynote/store';
@@ -306,5 +307,33 @@ describe('no pages or databases in the Journal', () => {
         'A page sits in the Journal.',
       ]),
     );
+  });
+});
+
+describe("a week's own title", () => {
+  it('is set, tidied, found by search text, and removed by a blank one', () => {
+    const { ws } = openTestWorkspace();
+    const { week } = setUpWeek(ws.db, { weekStart: WEEK });
+    const titled = setWeekTitle(ws.db, { id: week.id, title: '  Recital   week ' });
+    expect(titled.props).toEqual({ weekStart: WEEK, title: 'Recital week' });
+    expect(JSON.parse(getRow(ws, week.id)!.props)).toEqual({
+      weekStart: WEEK,
+      title: 'Recital week',
+    });
+    const text = ws.sqlite
+      .prepare<[string], { search_text: string }>('SELECT search_text FROM blocks WHERE id = ?')
+      .get(week.id)!.search_text;
+    expect(text).toContain('Recital week');
+    expect(setWeekTitle(ws.db, { id: week.id, title: '   ' }).props).toEqual({ weekStart: WEEK });
+    expect(JSON.parse(getRow(ws, week.id)!.props)).toEqual({ weekStart: WEEK });
+  });
+
+  it('is refused for anything but a live week, and over 500 characters', () => {
+    const { ws } = openTestWorkspace();
+    const { week } = setUpWeek(ws.db, { weekStart: WEEK });
+    const page = listChildPages(ws.db, ws.rootId)[0]!;
+    expect(() => setWeekTitle(ws.db, { id: page.id, title: 'x' })).toThrow(/does not exist/);
+    expect(() => setWeekTitle(ws.db, { id: randomUUID(), title: 'x' })).toThrow(/does not exist/);
+    expect(() => setWeekTitle(ws.db, { id: week.id, title: 'x'.repeat(501) })).toThrow(/500/);
   });
 });

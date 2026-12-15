@@ -83,7 +83,7 @@ import {
   inlineEquationFromSelection,
   openBlockEquation,
 } from './equation-input';
-import { journalDaysExtension } from './journal-days';
+import { arrangeDays, journalDaysExtension } from './journal-days';
 import { pageContainmentExtension } from './page-containment';
 import {
   captureNextPaste,
@@ -276,7 +276,8 @@ export function PageEditor({
         islandEventsExtension,
         spellcheckClickExtension,
         pageContainmentExtension,
-        journalDaysExtension,
+        // Days live only in a Journal week's editor.
+        ...(inJournal ? [journalDaysExtension] : []),
         dividerCaretExtension,
         codeBlockInputExtension,
         equationInputExtension(),
@@ -382,6 +383,14 @@ export function PageEditor({
         queue.notifyChange();
       }),
     );
+
+    // A Journal week stored out of order (days moved before days had no handle) is put right as
+    // soon as its editor saves, outside undo history (journal-days.ts).
+    if (inJournal) {
+      const view = editor.prosemirrorView;
+      const arranged = view ? arrangeDays(view.state) : null;
+      if (view && arranged) view.dispatch(arranged.setMeta('addToHistory', false));
+    }
 
     // Opening or closing a toggle changes no block in BlockNote, only its view state.
     const onClick = (event: MouseEvent) => {
@@ -768,6 +777,13 @@ export function PageEditor({
       flush: () => queue.flush(),
       reveal,
       focus: () => editor.focus(),
+      caretIn: (blockId) => {
+        let block = editor.getBlock(blockId) as unknown as EditorBlock | undefined;
+        while (block && block.children.length > 0) block = block.children.at(-1);
+        if (!block) return;
+        editor.focus();
+        editor.setTextCursorPosition(block.id, 'end');
+      },
       mentionLinks: () => mentionLinksOnPage(editor),
     };
 
@@ -1138,6 +1154,9 @@ export function PageEditor({
       </DragHandleMenu>
     );
     return function MyNoteSideMenu() {
+      // A Journal day has no handle: days are set up with the week and never moved (§14.3).
+      const block = useMenuBlock();
+      if (block?.type === 'journalDay') return null;
       return <SideMenu dragHandleMenu={DragMenu} />;
     };
     // Neither changes for this component, so the menu is still made once.

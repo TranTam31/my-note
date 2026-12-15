@@ -6,10 +6,15 @@
 //   nothing (they would move writing to another date or drop the day);
 // - a day an edit removed anyway (its last block deleted, cut or dragged out) comes back with its
 //   ID and date and one empty block, appended to the same transaction, so it is the same undo
-//   step and the store never sees the day deleted.
+//   step and the store never sees the day deleted;
+// - days stay in date order below the week's own blocks (P14.3): a day moved (selected and
+//   dragged, moved with the keyboard) goes back to its place, a block left between or after days
+//   goes to the end of the day above it, and a week left without a block of its own above the
+//   days gets an empty one. Days have no handle (`PageEditor`'s side menu), so this is the guard
+//   behind it. A week stored out of order is put right the first time its editor is used.
 import { createExtension } from '@blocknote/core';
 import { newId } from '@mynote/model';
-import type { Node as PmNode } from 'prosemirror-model';
+import { Fragment, type Node as PmNode } from 'prosemirror-model';
 import {
   Plugin,
   PluginKey,
@@ -88,6 +93,76 @@ export function restoreDays(old: EditorState, state: EditorState): Transaction |
   return tr;
 }
 
+/** An empty paragraph block. */
+function emptyBlock(state: EditorState): PmNode {
+  const { schema } = state;
+  return schema.nodes.blockContainer!.create({ id: newId() }, schema.nodes.paragraph!.create());
+}
+
+/**
+ * The week's top-level blocks in their place: its own blocks first, then the days by date, each
+ * holding the blocks that sat after it; null when they already are. Only in a week's editor (one
+ * that holds days).
+ */
+export function arrangeDays(state: EditorState): Transaction | null {
+  const group = state.doc.firstChild;
+  if (!group || group.type.name !== 'blockGroup') return null;
+  const own: PmNode[] = [];
+  const days: { node: PmNode; after: PmNode[] }[] = [];
+  group.forEach((child) => {
+    if (child.type.name === DAY) days.push({ node: child, after: [] });
+    else if (days.length === 0) own.push(child);
+    else days.at(-1)!.after.push(child);
+  });
+  if (days.length === 0) return null;
+  const dateOf = (node: PmNode) => String(node.attrs.date);
+  const sorted = [...days].sort((a, b) => (dateOf(a.node) < dateOf(b.node) ? -1 : 1));
+  const moved = sorted.some((day, index) => day !== days[index]);
+  const strays = days.some((day) => day.after.length > 0);
+  if (!moved && !strays && own.length > 0) return null;
+
+  const placedDays = sorted.map(({ node, after }) => {
+    if (after.length === 0) return node;
+    try {
+      return node.type.createChecked(node.attrs, node.content.append(Fragment.from(after)));
+    } catch {
+      // A block a day may not hold stays the week's own.
+      own.push(...after);
+      return node;
+    }
+  });
+  if (own.length === 0) own.push(emptyBlock(state));
+
+  // Where the caret was, by its block, to put it back after the blocks move.
+  const { $from, empty } = state.selection;
+  let caret: { id: string; offset: number } | null = null;
+  if (state.selection instanceof TextSelection && empty && $from.parent.isTextblock) {
+    const container = $from.node($from.depth - 1);
+    if (container.type.name === 'blockContainer') {
+      caret = { id: String(container.attrs.id), offset: $from.parentOffset };
+    }
+  }
+  const tr = state.tr.replaceWith(
+    1,
+    1 + group.content.size,
+    Fragment.from([...own, ...placedDays]),
+  );
+  if (caret) {
+    let at: number | null = null;
+    tr.doc.descendants((node, pos) => {
+      if (at !== null) return false;
+      if (node.type.name === 'blockContainer' && node.attrs.id === caret.id) {
+        const text = node.firstChild;
+        if (text?.isTextblock) at = pos + 2 + Math.min(caret.offset, text.content.size);
+        return false;
+      }
+      return true;
+    });
+    if (at !== null) tr.setSelection(TextSelection.create(tr.doc, at));
+  }
+  return tr;
+}
+
 /** The day around the selection's block, and whether that block is the day's first or last. */
 function dayEdge(state: EditorState): { first: boolean; last: boolean } | null {
   const { $from } = state.selection;
@@ -154,8 +229,16 @@ export const journalDaysExtension = createExtension({
     new Plugin({
       key: new PluginKey('mynoteJournalDays'),
       props: { handleKeyDown },
-      appendTransaction: (transactions, old, state) =>
-        transactions.some((tr) => tr.docChanged) ? restoreDays(old, state) : null,
+      appendTransaction: (transactions, old, state) => {
+        const edited = transactions.some((tr) => tr.docChanged);
+        const restored = edited ? restoreDays(old, state) : null;
+        // The next round arranges what the restore put back.
+        if (restored) return restored;
+        const arranged = arrangeDays(state);
+        // Put right on a selection change (a week stored out of order): not an undo step.
+        if (arranged && !edited) arranged.setMeta('addToHistory', false);
+        return arranged;
+      },
     }),
   ],
 });

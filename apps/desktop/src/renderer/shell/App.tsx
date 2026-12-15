@@ -6,6 +6,7 @@ import type {
   LockStatus,
   RecoveryEntry,
   ScrollAnchor,
+  Tab,
   WorkspaceInfo,
 } from '../../shared/bridge';
 import { flushAll, registerFlush } from '../editor/saving/flush-registry';
@@ -27,6 +28,7 @@ import { SettingsDialog } from '../dialogs/settings/SettingsDialog';
 import { lockNow } from '../services/lock';
 import { LockScreen } from './lock/LockScreen';
 import { setPendingReveal } from '../page/reveal';
+import { requestToday } from '../page/journal/today';
 import { Notices } from './notices/Notices';
 import { Sidebar } from './sidebar/Sidebar';
 import { useSidebar } from './sidebar/useSidebar';
@@ -67,7 +69,7 @@ import {
   stepFind,
 } from '../services/find';
 import { isPinch } from '../ui/zoom/pinch';
-import { setWorkspace } from '../services/workspace';
+import { getWorkspace, setWorkspace } from '../services/workspace';
 
 type Boot =
   | { state: 'loading' }
@@ -243,6 +245,10 @@ function Workbench({
   // pages too large to keep.
   const [recent, setRecent] = useState<string[]>([]);
   if (pageTab && recent[0] !== pageTab.id) setRecent(touchRecent(recent, pageTab.id));
+  const recentRef = useRef(recent);
+  useEffect(() => {
+    recentRef.current = recent;
+  });
   const [largePages, setLargePages] = useState<ReadonlySet<string>>(new Set());
   const kept = useMemo(
     () => keptTabIds(session, recent, (pageId) => largePages.has(pageId)),
@@ -400,6 +406,22 @@ function Workbench({
         if (active.url !== null) webTabs.command(active.id, step);
       } else void go({ type: step });
     };
+    // Today (Ctrl+J, §14.3): the Journal tab used last, or a new one, at today.
+    const openToday = () => {
+      const journalId = getWorkspace()?.journalId;
+      if (!journalId) return;
+      const session = latest.current.session;
+      const journalTabs = session.tabs.filter(
+        (t): t is Tab => !isWebTab(t) && t.current.main === journalId,
+      );
+      const order = [session.activeTabId, ...recentRef.current];
+      const tab =
+        order.map((id) => journalTabs.find((t) => t.id === id)).find((t) => t !== undefined) ??
+        journalTabs[0];
+      if (tab?.id === session.activeTabId) requestToday();
+      else if (tab) void go({ type: 'activate', tabId: tab.id }).then(requestToday);
+      else void go({ type: 'newTab', pageId: journalId, front: true }).then(requestToday);
+    };
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing) return;
       const ctrl = event.ctrlKey || event.metaKey;
@@ -446,6 +468,8 @@ function Workbench({
         else lockNow();
       } else if (ctrl && !event.altKey && !event.shiftKey && event.key === ',') {
         openSettings();
+      } else if (ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'j') {
+        openToday();
       } else if (event.altKey && !ctrl && event.key === 'ArrowLeft') {
         historyStep('back');
       } else if (event.altKey && !ctrl && event.key === 'ArrowRight') {
@@ -504,8 +528,8 @@ function Workbench({
       },
       expandPeek: () => void go({ type: 'expandPeek' }),
       peekWidth: (width) => dispatch({ type: 'peekWidth', width }),
-      scroll: (tabId, which, top, anchor?: ScrollAnchor) =>
-        dispatch({ type: 'scroll', tabId, which, top, anchor }),
+      scroll: (tabId, which, top, anchor?: ScrollAnchor, journalWeek?: string) =>
+        dispatch({ type: 'scroll', tabId, which, top, anchor, journalWeek }),
       loaded: (pageId, blocks) =>
         setLargePages((pages) => {
           const large = blocks > KEEP_MAX_BLOCKS;

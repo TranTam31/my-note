@@ -30,6 +30,27 @@ describe('bridge request validation', () => {
     }
   });
 
+  it("takes a week's title and a Journal tab's week", () => {
+    const id = '0b8f5e7c-3f4a-4b7e-9c1d-2a6e8f0b1c3d';
+    expect(validateRequest('journal.setWeekTitle', { id, title: 'Recital' })).toMatchObject({
+      ok: true,
+    });
+    expect(validateRequest('journal.setWeekTitle', { id, title: '' })).toMatchObject({ ok: true });
+    for (const payload of [{ id: 'x', title: 'a' }, { id }, { id, title: 'a'.repeat(2_001) }]) {
+      expect(validateRequest('journal.setWeekTitle', payload)).toMatchObject({ ok: false });
+    }
+    const session = (journalWeek: unknown) => ({
+      workspaceId: id,
+      session: {
+        tabs: [{ id, back: [], current: { main: id, journalWeek }, forward: [] }],
+        activeTabId: id,
+        peekWidth: 520,
+      },
+    });
+    expect(validateRequest('uiState.save', session('2026-12-14'))).toMatchObject({ ok: true });
+    expect(validateRequest('uiState.save', session('2026-12-15'))).toMatchObject({ ok: false });
+  });
+
   it("takes a page's layout: a width of 30–100 % and an alignment, or null", () => {
     const id = '0b8f5e7c-3f4a-4b7e-9c1d-2a6e8f0b1c3d';
     for (const layout of [

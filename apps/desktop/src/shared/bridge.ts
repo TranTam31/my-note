@@ -283,6 +283,8 @@ export interface ScrollAnchor {
 export interface View {
   main: string;
   peek?: string;
+  /** A Journal view: the Monday of the week at its top, for the tab's title (§14.3). */
+  journalWeek?: string;
   scroll?: {
     main: number;
     peek?: number;
@@ -573,6 +575,8 @@ export interface Operations {
     payload: { weekStart: string };
     result: { week: BlockRow; created: boolean };
   };
+  /** A week's own title (§14.3); blank removes it. Answers the week as stored. */
+  'journal.setWeekTitle': { payload: { id: string; title: string }; result: BlockRow };
   'trash.list': { payload: Record<string, never>; result: TrashEntry[] };
   'trash.purge': { payload: { ids?: string[] }; result: { purged: number } };
   'recovery.save': { payload: RecoveryEntry; result: null };
@@ -698,6 +702,7 @@ export const OPERATION_NAMES = [
   'sites.remove',
   'sites.move',
   'journal.setUpWeek',
+  'journal.setWeekTitle',
   'trash.list',
   'trash.purge',
   'recovery.save',

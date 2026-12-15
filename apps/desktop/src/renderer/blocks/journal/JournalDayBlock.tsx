@@ -31,8 +31,9 @@ function JournalDayFrame({ block, slotRef }: ReactCustomBlockFrameProps<typeof j
       <div className={styles.label} contentEditable={false} data-no-box-select>
         {valid ? (
           <time dateTime={date} title={dayLabel(date)}>
-            <span className={styles.weekday}>{weekdayLabel(date)}</span>
+            <span>{weekdayLabel(date)}</span>
             <span className={styles.dayNumber}>{Number(date.slice(8))}</span>
+            {today && <i className={styles.todayTag}>Today</i>}
           </time>
         ) : null}
       </div>

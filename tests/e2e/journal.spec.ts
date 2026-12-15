@@ -381,3 +381,66 @@ test('a page dropped from the sidebar onto a day becomes a mention there', async
   // The page itself has not moved.
   await expect(sidebarRow(page, 'Reading list')).toBeVisible();
 });
+
+/** The week's days by date, in the order the editor shows them. */
+const dayOrder = (page: Page) =>
+  page
+    .locator(`[data-week-start="${THIS_WEEK}"] [data-testid="journal-day"]`)
+    .evaluateAll((days) => days.map((d) => d.getAttribute('data-date')));
+
+test('a day has no handle, and dragging from beside its date never moves the day', async () => {
+  const page = await openJournal(weekWith({ [MON]: ['first'], [WED]: ['inside'] }));
+  const menu = page.locator('.bn-side-menu');
+  await line(page, 'inside').hover();
+  await expect(menu).toBeVisible();
+  // Whatever handle shows beside a date belongs to a block in the day, not the day.
+  const label = page
+    .locator(`[data-week-start="${THIS_WEEK}"] [data-testid="journal-day"][data-date="${WED}"]`)
+    .locator('time');
+  await label.hover();
+  const handle = page.locator('.bn-side-menu [draggable="true"]');
+  if (await handle.isVisible()) {
+    const from = (await handle.boundingBox())!;
+    const to = (await line(page, 'first').boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 20, to.y - 30, { steps: 8 });
+    await page.mouse.up();
+  }
+  await expect.poll(() => dayOrder(page)).toEqual(weekDays(THIS_WEEK));
+  await expect(dayCount(page)).toHaveCount(7);
+});
+
+test('a week stored with days out of order and no block of its own is put right when opened', async () => {
+  const profile = preparedProfile((ws: Workspace) => {
+    const { week } = setUpWeek(ws.db, { weekStart: THIS_WEEK });
+    const rows = ws.sqlite
+      .prepare<[string], { id: string; type: string; sort_key: string; props: string }>(
+        `SELECT id, type, sort_key, props FROM blocks WHERE parent_id = ? ORDER BY sort_key`,
+      )
+      .all(week.id);
+    // The week's own block goes, and Wednesday changes places with Monday.
+    ws.sqlite.prepare(`UPDATE blocks SET deleted_at = 1 WHERE id = ?`).run(rows[0]!.id);
+    const day = (date: string) => rows.find((r) => r.props.includes(date))!;
+    const update = ws.sqlite.prepare(`UPDATE blocks SET sort_key = ? WHERE id = ?`);
+    update.run(day(WED).sort_key, day(MON).id);
+    update.run(day(MON).sort_key, day(WED).id);
+  });
+  let page = await openJournal(profile);
+  // Put right as soon as the week opens, before anything is clicked.
+  await expect.poll(() => dayOrder(page)).toEqual(weekDays(THIS_WEEK));
+  await page
+    .locator(`[data-testid="journal-day"][data-date="${TUE}"] .bn-inline-content`)
+    .first()
+    .click();
+  await expect.poll(() => dayOrder(page)).toEqual(weekDays(THIS_WEEK));
+  expect((await weekLayout(page)).week).toEqual(['']);
+  await page.keyboard.type('kept');
+  await waitForSaved(page);
+
+  await launched!.close();
+  launched = null;
+  page = await openJournal(profile);
+  expect(await dayOrder(page)).toEqual(weekDays(THIS_WEEK));
+  expect(await written(page)).toEqual({ week: [], days: { [TUE]: ['kept'] } });
+});

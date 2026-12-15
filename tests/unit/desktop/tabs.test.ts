@@ -79,6 +79,41 @@ describe('tab history (§9.2)', () => {
   });
 });
 
+describe('Journal tabs (§14.3)', () => {
+  it('keep the week at the top with the position, through history and a saved session', () => {
+    const anchor = { blockId: 'W5', offset: -120.4 };
+    let state = run(initialTabs('J'), {
+      type: 'scroll',
+      which: 'main',
+      top: 3000,
+      anchor,
+      journalWeek: '2026-11-09',
+    });
+    expect(current(state)).toEqual({
+      main: 'J',
+      journalWeek: '2026-11-09',
+      scroll: { main: 3000, mainAnchor: { blockId: 'W5', offset: -120 } },
+    });
+    // A scroll that names no week keeps the one known.
+    state = run(state, { type: 'scroll', which: 'main', top: 3100, anchor });
+    expect(current(state).journalWeek).toBe('2026-11-09');
+    // Only the week changing is still a change.
+    const same = run(state, { type: 'scroll', which: 'main', top: 3100, anchor });
+    expect(same).toBe(state);
+    const moved = run(state, {
+      type: 'scroll',
+      which: 'main',
+      top: 3100,
+      anchor,
+      journalWeek: '2026-11-02',
+    });
+    expect(current(moved).journalWeek).toBe('2026-11-02');
+    state = run(moved, { type: 'navigate', pageId: 'B' }, { type: 'back' });
+    expect(current(state).journalWeek).toBe('2026-11-02');
+    expect(savedSession(state.session)?.tabs[0]?.current.journalWeek).toBe('2026-11-02');
+  });
+});
+
 describe('tabs', () => {
   it('opens new tabs to the right, behind or in front', () => {
     let state = run(initialTabs('A'), { type: 'newTab', pageId: 'B', front: false });

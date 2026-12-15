@@ -184,3 +184,37 @@ export function checkJournalRow(
     LIMIT 1`);
   if (twin.length > 0) throw invalid(`The day ${date} exists already in its week.`);
 }
+
+/**
+ * Gives a week its own title, shown beside the computed heading (§14.3); blank text removes it.
+ * Returns the week as stored.
+ */
+export function setWeekTitle(
+  db: WorkspaceDb,
+  input: { id: string; title: string },
+  options: OperationOptions = {},
+): BlockRow {
+  const now = options.now ?? Date.now();
+  const registry = options.registry ?? blockTypes;
+  const title = input.title.replace(/\s+/g, ' ').trim();
+  if (title.length > 500) throw invalid('A week title is at most 500 characters.');
+  return immediate(db, (tx) => {
+    const row = getRow(tx, input.id);
+    if (!row || row.deletedAt !== null || row.type !== 'journalWeek') {
+      throw new StoreError('not-found', 'This week does not exist.');
+    }
+    const current = row.props as { weekStart: string; title?: string };
+    const props = { weekStart: current.weekStart, ...(title ? { title } : {}) };
+    if ((current.title ?? '') !== title) {
+      tx.update(blocks)
+        .set({
+          props,
+          ...derivedText(registry.get('journalWeek')!, props, null),
+          updatedAt: now,
+        })
+        .where(eq(blocks.id, input.id))
+        .run();
+    }
+    return toBlockRow({ ...row, props });
+  });
+}

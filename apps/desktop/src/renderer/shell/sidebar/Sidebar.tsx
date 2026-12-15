@@ -351,8 +351,9 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
               if (event.button === 1 && journalId) nav.openPage(journalId, 'newTab');
             }}
           >
-            <Icon name="clock" />
+            <Icon name="journal" />
             Journal
+            <Kbd>Ctrl J</Kbd>
           </button>
           <button
             type="button"

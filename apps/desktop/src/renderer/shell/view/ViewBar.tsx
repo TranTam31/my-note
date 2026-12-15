@@ -9,6 +9,7 @@ import { isJournal, useRevision } from '../../services/workspace';
 import { IconButton } from '../../ui/button/IconButton';
 import { Icon } from '../../ui/icon/Icon';
 import { Menu } from '../../ui/menu/Menu';
+import { requestToday } from '../../page/journal/today';
 import { usePageLayoutPanel } from '../page-layout/PageLayoutPanel';
 import { Breadcrumbs } from './Breadcrumbs';
 import { pageMenuItems } from './page-menu';
@@ -54,7 +55,11 @@ export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: 
         />
       </div>
       {journal ? (
-        <span className={[styles.crumbs, styles.current].join(' ')} data-testid="breadcrumb">
+        <span
+          className={[styles.crumbs, styles.current, styles.journalCrumb].join(' ')}
+          data-testid="breadcrumb"
+        >
+          <Icon name="journal" size={14} />
           Journal
         </span>
       ) : (
@@ -63,6 +68,19 @@ export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: 
       <SaveStatus />
       <div className={styles.actions}>
         <ZoomIndicator zoom={zoom} flash={zoomFlash} onChange={zoomPages} />
+        {journal && (
+          // design/journal.html: Today in the Journal's bar (Ctrl+J anywhere).
+          <button
+            type="button"
+            className={[styles.textButton, styles.todayButton].join(' ')}
+            title="Today (Ctrl+J)"
+            data-testid="journal-today"
+            onClick={requestToday}
+          >
+            <Icon name="today" size={15} />
+            Today
+          </button>
+        )}
         {live && <BacklinkCount pageId={pageId} />}
         {live && (
           // `display: contents`: the span only lets the Page layout panel find the button.

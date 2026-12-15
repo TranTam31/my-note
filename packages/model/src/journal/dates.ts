@@ -153,6 +153,17 @@ export function monthLabel(year: number, month: number): string {
 }
 
 /**
+ * A week's days under its month heading (design/journal.html): "14 – 20 Dec", "30 Nov – 6 Dec",
+ * "29 Dec – 4 Jan".
+ */
+export function weekRange(weekStart: IsoDate): string {
+  const start = parts(weekStart);
+  const end = parts(addDays(weekStart, 6));
+  if (start.month === end.month) return `${start.day} – ${end.day} ${MONTHS[end.month - 1]}`;
+  return `${start.day} ${MONTHS[start.month - 1]} – ${end.day} ${MONTHS[end.month - 1]}`;
+}
+
+/**
  * The computed heading of a week: "Week 51 · 14–20 Dec 2026", "Week 5 · 26 Jan – 1 Feb 2026",
  * "Week 1 · 29 Dec 2025 – 4 Jan 2026".
  */

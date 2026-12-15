@@ -13,11 +13,20 @@ import {
   weekDays,
   weekLabel,
   weekMonth,
+  weekRange,
   weekStartOf,
 } from '@mynote/model';
 import { describe, expect, it } from 'vitest';
 
 const def = (type: string) => blockTypes.get(type)!;
+
+describe('week ranges under a month heading', () => {
+  it('name the days without the year, both months when the week spans two', () => {
+    expect(weekRange('2026-12-14')).toBe('14 – 20 Dec');
+    expect(weekRange('2026-11-30')).toBe('30 Nov – 6 Dec');
+    expect(weekRange('2025-12-29')).toBe('29 Dec – 4 Jan');
+  });
+});
 
 describe('calendar dates', () => {
   it('accepts real calendar days only', () => {

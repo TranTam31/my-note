@@ -184,3 +184,13 @@ button.crumb:hover {
 :global([data-kept-returned]) .crumbs {
   animation: none;
 }
+
+/* The Journal's bar (design/journal.html `.crumb`, `.bar-btn.today`). */
+.journalCrumb {
+  gap: 6px;
+}
+
+.todayButton {
+  border: 1px solid var(--border-strong);
+  font-weight: 500;
+}

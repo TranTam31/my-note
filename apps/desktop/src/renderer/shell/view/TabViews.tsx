@@ -22,7 +22,13 @@ export interface TabViewActions {
   closePeek(tabId: string): void;
   expandPeek(): void;
   peekWidth(width: number): void;
-  scroll(tabId: string, which: 'main' | 'peek', top: number, anchor?: ScrollAnchor): void;
+  scroll(
+    tabId: string,
+    which: 'main' | 'peek',
+    top: number,
+    anchor?: ScrollAnchor,
+    journalWeek?: string,
+  ): void;
   loaded(pageId: string, blocks: number): void;
   recoveryHandled(pageId: string): void;
 }
@@ -67,6 +73,8 @@ export const TabViews = memo(function TabViews({
             journalId={view.main}
             recoveries={recoveries}
             onRecoveryHandled={actions.recoveryHandled}
+            initialAnchor={view.scroll?.mainAnchor}
+            onScroll={(top, anchor, week) => actions.scroll(tab.id, 'main', top, anchor, week)}
           />
         ) : (
           <PageView

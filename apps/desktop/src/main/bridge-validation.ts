@@ -88,6 +88,7 @@ const view = z
   .object({
     main: id,
     peek: id.optional(),
+    journalWeek: z.string().refine(isWeekStart).optional(),
     scroll: z
       .object({
         main: z.number().nonnegative().max(1e9),
@@ -348,6 +349,7 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'sites.remove': z.object({ id }).strict(),
   'sites.move': z.object({ id, beforeId: id.nullable() }).strict(),
   'journal.setUpWeek': z.object({ weekStart: z.string().refine(isWeekStart) }).strict(),
+  'journal.setWeekTitle': z.object({ id, title: z.string().max(2_000) }).strict(),
   'links.mention': z
     .object({
       previews: z

@@ -17,6 +17,8 @@ export interface EditorHandle {
   /** Opens collapsed toggles above the block, scrolls to it and highlights it. */
   reveal(blockId: string, path: readonly string[]): void;
   focus(): void;
+  /** Puts the caret at the end of the block's last text, its children's included, and focuses. */
+  caretIn(blockId: string): void;
   /** Turn links into mentions on this page (PLAN.md P11.11), as one undo step. */
   mentionLinks(): Promise<void>;
 }

@@ -765,6 +765,44 @@ export const ICONS = {
       strokeLinejoin="round"
     />
   ),
+  // From design/journal.html (the Journal and Today).
+  journal: (
+    <>
+      <path
+        d="M4 1.8h8a.8.8 0 0 1 .8.8v10.8a.8.8 0 0 1-.8.8H4A1.5 1.5 0 0 1 2.5 12.7V3.3A1.5 1.5 0 0 1 4 1.8z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M5.5 1.8v12.4M8 5h2.8M8 7.5h2.8"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </>
+  ),
+  today: (
+    <>
+      <rect
+        x="2"
+        y="3"
+        width="12"
+        height="11"
+        rx="2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M2 6.5h12M5.5 1.8v2.4M10.5 1.8v2.4"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      <circle cx="8" cy="10.2" r="1.6" fill="currentColor" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;

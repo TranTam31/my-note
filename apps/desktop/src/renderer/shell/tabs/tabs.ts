@@ -69,6 +69,8 @@ export type TabsAction =
       which: 'main' | 'peek';
       top: number;
       anchor?: ScrollAnchor | undefined;
+      /** A Journal view: the Monday of the week at its top (§14.3). */
+      journalWeek?: string | undefined;
     }
   | { type: 'peekWidth'; width: number }
   /** Drops pages that no longer exist from every history; a missing peek closes. */
@@ -335,17 +337,21 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
           offset: Math.round(action.anchor.offset),
         };
         const before = scroll[key];
+        const week = action.journalWeek ?? tab.current.journalWeek;
         if (
           (action.which === 'main' ? scroll.main : scroll.peek) === top &&
           before?.blockId === anchor?.blockId &&
-          before?.offset === anchor?.offset
+          before?.offset === anchor?.offset &&
+          week === tab.current.journalWeek
         ) {
           return tab;
         }
         const next = { ...scroll, [action.which]: top };
         if (anchor) next[key] = anchor;
         else delete next[key];
-        return { ...tab, current: { ...tab.current, scroll: next } };
+        const current: View = { ...tab.current, scroll: next };
+        if (week !== undefined) current.journalWeek = week;
+        return { ...tab, current };
       });
     case 'peekWidth': {
       const peekWidth = Math.max(
