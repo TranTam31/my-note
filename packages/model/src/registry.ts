@@ -4,9 +4,11 @@ import type { z } from 'zod';
 
 /**
  * What may sit under a block: ordinary blocks; pages too; pages only (the workspace root);
- * database records (pages); columns only (a column list); or nothing.
+ * database records (pages); columns only (a column list); Journal weeks only (the Journal); or
+ * nothing. A type with `onlyIn` sits only under the parents it names, whatever they contain.
  */
-export type Containment = 'blocks' | 'pages-and-blocks' | 'pages' | 'records' | 'columns' | 'none';
+export type Containment =
+  'blocks' | 'pages-and-blocks' | 'pages' | 'records' | 'columns' | 'weeks' | 'none';
 
 export interface BlockData<P, C> {
   props: P;
@@ -110,15 +112,18 @@ export function allowsChild(
 ): boolean {
   if (child.onlyIn && !child.onlyIn.includes(parent.type)) return false;
   if (parent.refusesChildren?.includes(child.type)) return false;
+  if (parent.canContain === 'none') return false;
+  // Named by the child: a column in a column list, the Journal under the root, a day in a week.
+  if (child.onlyIn) return true;
   switch (parent.canContain) {
-    case 'none':
-      return false;
     case 'columns':
       return child.type === 'column';
+    case 'weeks':
+      return child.type === 'journalWeek';
     case 'blocks':
-      return !child.isPage && child.type !== 'workspace' && !child.onlyIn;
+      return !child.isPage && child.type !== 'workspace';
     case 'pages-and-blocks':
-      return child.type !== 'workspace' && !child.onlyIn;
+      return child.type !== 'workspace';
     case 'pages':
     case 'records':
       return child.isPage === true;
