@@ -42,6 +42,8 @@ Node 24 (`.nvmrc`; 22.16+ works) and pnpm (version pinned in `package.json`).
 
 A change is done when `pnpm check` and all three test layers pass. CI runs the same on `windows-latest`.
 
+On the maintainer's computer, E2E runs leave out every test that uses a YouTube address (they disturb the browser in use): `pnpm build && pnpm exec playwright test --grep-invert "A10|pasted link becomes a mention|Notion link mention|Turn links into mentions"`. Re-check the list with a search for `VIDEO|youtube` in `tests/e2e` when specs change, and give new tests made-up addresses (`https://lessons.example/…`), never YouTube ones. Report which tests were left out.
+
 ## Where data lives
 
 - App profile: Electron's user data folder, `%APPDATA%\MyNote` (from `productName`; the same in development and packaged). `--user-data-dir=<absolute path>` overrides it.
@@ -103,3 +105,9 @@ A change is done when `pnpm check` and all three test layers pass. CI runs the s
 - **Theme in E2E.** Playwright pins `prefers-color-scheme` to light in every window it launches, which hides `nativeTheme.themeSource`. A test about the theme launches with `launchApp({ realColorScheme: true })`. Colours come from `styles/tokens.css`; BlockNote's colour variables are mapped to them in `styles/base.css`.
 - **Dialogs and icons.** Every modal uses `ui/dialog/Dialog.tsx`, which handles Escape, the scrim click, the focus trap and focus return. A handler inside that uses Escape for itself (reverting a draft) must call `preventDefault()`, or the dialog closes too. Icons come from `ui/icon/icons.tsx`, generated from the prototype's `<symbol>` elements; use `Icon`, `IconButton` (label required) or `Button` rather than emoji or characters.
 - **Where shell hooks live.** `history-back`, `history-forward`, `breadcrumb`, `save-status`, `backlink-count` and `page-menu` are in the main view's bar (`view-bar`), outside `main-view`; `worker-status` is a visually hidden live region. The gone-page view (`page-gone`) is inside `main-view`. A closed sidebar is `inert` (`data-state="closed"` on `sidebar`): a test that clicks in it opens it first (`sidebar-open` or Ctrl+\).
+
+## Work streams
+
+| Tag | Stream |
+|---|---|
+| [P12] | Links and web tabs (PLAN.md P12): link menu, private web tabs, start page |
