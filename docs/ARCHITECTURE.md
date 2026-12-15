@@ -1031,7 +1031,7 @@ A ZIP with `manifest.json` (format, version, counts, SHA-256 of every file), `bl
 
 | Operation | Budget |
 |---|---|
-| Apply a batch with one changed block | ≤ 5 ms in the worker |
+| Apply a batch with one changed block | ≤ 5 ms in the worker, history and `block_topics` writes included (§14.1, §14.3) |
 | Open a page with 2,000 blocks (store + tree build) | ≤ 50 ms; first paint ≤ 300 ms |
 | Sidebar with 1,000 pages | ≤ 20 ms |
 | Search over 100,000 blocks | ≤ 50 ms |
@@ -1040,6 +1040,18 @@ A ZIP with `manifest.json` (format, version, counts, SHA-256 of every file), `bl
 | Cold start to editable page | ≤ 2 s |
 
 Synthetic fixtures: 100 pages / 10,000 blocks, one 10,000-block page, one 1,000-record database.
+
+Journal (§14.3), on a Journal fixture of three years of writing: 156 weeks, about 20,000 blocks, 100,000 history rows, 50 topics in three levels, and one tagged page with 300 sub-pages.
+
+| Operation | Budget |
+|---|---|
+| Open the Journal view (current week editable, the next ones drawn) | First paint ≤ 300 ms |
+| Typing in a week of the Journal view | As typing latency above |
+| Scrolling the Journal view across 20 weeks | No task blocks the page for 200 ms or more, weeks turning into editors included |
+| Edited pages for one day | ≤ 50 ms in the worker |
+| Topic view, a top-level topic with its sub-topics, first four weeks of results | ≤ 50 ms in the worker; first paint ≤ 200 ms |
+| Duplicate a 2,000-block page with history on | Recorded against history off; no budget yet |
+| History size after three years | Recorded |
 
 As measured (P10.2): the store rows by `pnpm bench`, the in-app rows by `pnpm bench:e2e`, both on the same laptop (PLAN.md P10 Evidence). Test windows are off-screen, where Windows gives no steady vsync, so the in-app measurements run without vsync; a visible window can be up to one frame (17 ms) slower, which the manual checklist covers. Opening a 2,000-block page misses its first-paint budget: loading and converting take about 100 ms, and BlockNote then renders every block before the first frame. Meeting it needs the progressive or virtualized rendering of §3.7, an open decision (§15).
 
@@ -1055,11 +1067,18 @@ The work is split into phases P1–P16 (bootstrap, block store core, pages and l
 
 ### 14.1 Block history and blame (Next tier)
 
-- `block_history` (`block_id`, `at`, `kind`: create | update | move | delete, `before`, `after`) written by apply-changes in the same transaction.
-- Consecutive updates to the same block within a few minutes are coalesced into one entry (one "commit"); retention: full detail for N months, then one entry per block per day.
-- Enables: hover a block to see when it was written and last changed; a **blame mode** that tints blocks by age; history of a single block with restore; viewing a whole page as it was at a date (replacing periodic page snapshots).
+History is kept **per day**: at most one row per block per local day. Typing one paragraph is dozens of saves, so a row per save, or per few minutes, grows with typing; a row per block per day grows only with the blocks touched, and the Journal reads by day anyway (14.3).
+
+- `block_history` (`block_id`, `page_id`, `day`, `kind`: created | changed | deleted, `before`), indexed on `(page_id, day)` and `(block_id, day)`. Written by apply-changes and the page operations in the same transaction, the first time a block is touched that day; later changes that day only update `kind`. A block created that day stays created; created and deleted the same day leaves no row.
+- `before` is the block's row (type, parent, sort key, props, content) as it was before that day's first change; empty for a block created that day. A move is a change (parent or sort key).
+- `page_id` is the nearest page or Journal week at the time of the change, so a deleted block still counts for its page, and a block in a sub-page counts for the sub-page only. Editing a child never writes a row for its parent: a block does not store its children.
+- `day` is the local date of the computer that wrote the change.
+- Not recorded: UI-state props (`open`), imports. Purging a block deletes its history. Archives, backups and restores carry the table; `checkWorkspace` checks it.
+- Expected size: about 100 blocks touched a day, 30,000 rows and 10–30 MB a year (checked against the Journal fixture, 12.2).
+- Limit: changes within a day are not kept (text written in the morning and deleted in the afternoon is lost); blame is by day.
+- Enables: the Journal's Edited pages and topic activity (14.3); a block's versions by day; a whole page as it was at the end of any day (each block from the `before` of its first row after that day, else as it is now); later, a **blame mode** that tints blocks by the day they last changed, and restoring a block.
 - Split, copy and duplicate can record "derived from block X" so history follows content across new IDs.
-- Built first in P14, as far as the Journal's Edited pages needs it (14.3): which blocks of which page were created, changed or deleted, and when; imports are not recorded.
+- Built in P14, as far as the Journal needs it; blame and restore come later.
 
 ### 14.2 Others
 
@@ -1093,16 +1112,36 @@ journal (one per workspace)
 **Journal view.** A view of its own in a tab (not a page view): weeks newest first under month and year headings. Weeks near the screen are live editors, the rest are drawn read-only, so a long Journal stays cheap.
 
 - **Today** (button and Ctrl+J) opens the Journal at the current week, setting it up if needed, with the caret in today.
-- **Edited pages** (a per-device switch, in `ui-state.json`): under each day, one row per page edited that day, with its icon, title, path and counts ("+5 added · 2 changed · 1 removed"). A click opens the page in the side peek with the blocks added and changed that day tinted, drawn as the reveal highlight is (a `<style>` rule keyed by `data-id`). It reads the edit history (14.1): edits in the Journal itself and imports are not listed. Days before the history existed are approximated from `created_at`/`updated_at` and marked as approximate.
+- **Edited pages** (a per-device switch, in `ui-state.json`): under each day, one row per page edited that day, with its icon, title, path and counts ("+5 added · 2 changed · 1 removed"). A click opens the page in the side peek with the blocks added and changed that day tinted, drawn as the reveal highlight is (a `<style>` rule keyed by `data-id`). It reads `block_history` by `(page_id, day)` (14.1): edits in the Journal itself and imports are not listed. Days before the history existed are approximated from `created_at`/`updated_at` and marked as approximate.
 - **Read-only views** over the same data: month, year, topic, and "on this day". They render stored blocks statically, not as editors.
 
 **Topics.** A way of classifying across the whole workspace, defined in one place and assigned to blocks and pages anywhere, many to many.
 
 - **Definitions** live on the `journal` block: `topics: [{ id, name, color, parentId? }]`, a tree (Music › Piano › Technique). Renaming, recoloring and moving a topic edit only this list. The worker refuses a cycle. Deleting a topic with children asks whether they move up a level or go too; assignments of a deleted topic are ignored when read.
 - **Assignment** is an optional `topics: string[]` prop that every block type accepts, declared once in the registry rather than per type, and stored only on blocks that carry topics. Being a prop, it follows undo, copy, duplicate, split, history and export with no extra code. In the editor it is a string prop added to every block spec. A page's topics are set from its header or page menu (a page operation, like its icon). The worker refuses an ID the Journal does not define. Topics are not links: `block_links` is not involved.
-- **Inheritance**: a block's topics cover the blocks inside it; a page's cover its content and its sub-pages. In the other direction, viewing a topic includes its sub-topics by default ("this level only" narrows it). If queries get slow, a rebuildable `block_topics (block_id, topic_id)` index of effective topics can be added.
+- **Inheritance**: a block's topics cover the blocks inside it; a page's cover its content and its sub-pages. In the other direction, viewing a topic includes its sub-topics by default ("this level only" narrows it).
+- **`block_topics (block_id, topic_id)`**: which blocks carry which topic, written in the same transaction as the props, as `block_links` is, and rebuildable from them. Only tagged blocks have rows. It spares every topic query a scan of all props.
 - **Picker**: searchable like the code block's language picker, across every level with the path shown ("Music › Piano"), several topics ticked at once, and "Create topic …" for a new name. Opened by Ctrl+Shift+D (on the caret's block, on every selected block in block selection, on the page when the focus is in the title), by "Topics…" in the block handle menu and the page menu, and from the chips under a page's title. A tagged block shows its topics as chips at the end of its line, drawn by a `<style>` rule keyed by `data-id`, never in BlockNote's DOM.
-- **Topic view**: one topic (with its sub-topics), a date range, and which sources to show: Journal blocks, blocks in pages, and pages with their edit activity. Grouped by week, week-level items before days.
+- **Topic view**: one topic (with its sub-topics), a date range, and which sources to show. It is built in five steps:
+  1. The topic and its sub-topics, from the tree in code (set T).
+  2. The blocks and pages carrying a topic in T, from `block_topics`.
+  3. Each tagged block with its subtree, dated by its ancestors: inside a `journalDay`, that day; at week level, the week (shown before the days); in an ordinary page, the day it was created (from the history), labelled with the page. A block inside another tagged block shows once, at the outer one.
+  4. Each tagged page with its sub-pages (set P), shown through its activity: `block_history` grouped by `page_id`, `day` and `kind` for P, one row per page and day ("+3 added · 1 changed"), opening the side peek as Edited pages does.
+  5. Merged, filtered by each item's own date, grouped by week (whole weeks, by their Thursday).
+- An optional source, on by default and switchable off: untagged blocks that mention a page in P (from `block_links`), so links dragged into the Journal count towards the page's topics without tagging them again.
+
+**Performance risks.** The data side is light: saves run in the data worker, never in the window being typed in, and every Journal query goes through an index. The points below are measured on the Journal fixture (12.2) when they are built; where a budget is missed, the optimization listed is applied.
+
+| Risk | How it is checked | Optimizations if needed |
+|---|---|---|
+| Several week editors in the Journal view: memory, opening time, a jank when a week turns into an editor while scrolling. The largest risk. | P14.1 spike; `pnpm bench:e2e`: first paint, scrolling across 20 weeks, memory with N live editors | Fewer live editors (two or three near the screen); turn a week into an editor on focus or click instead of on scroll; keep each week's static drawing; drop editors scrolled far away; one live week at a time as a last resort |
+| Drawing a large topic result (thousands of items over years) | `pnpm bench:e2e`: topic view first page on the fixture | Load by weeks and add more on scroll (built from the start); static drawing; a cap per week with "Show all" |
+| A tagged page with a large subtree (hundreds of sub-pages) makes set P large | `pnpm bench`: topic query with the fixture's 300-sub-page tagged page | Cache P per topic in the worker, cleared by tree changes; or write inherited page topics into `block_topics` |
+| Large operations write many history rows (duplicating or pasting 2,000 blocks) | `pnpm bench`: duplicate a 2,000-block page with history on, compared with off | Prepared statements and multi-row writes; the batch stays one transaction |
+| Dating results and inherited topics by walking ancestors | `pnpm bench`: topic query | One recursive query per request, never one per item; cache a block's day within a request |
+| History and `block_topics` writes slow every save | `pnpm bench`: apply a batch with one changed block stays within its budget; `pnpm bench:e2e` typing on a week | Skip the history write when the block already has a row today and only `kind` would stay the same |
+| Database growth (history size), backups getting slower | Size of the fixture's history; backup time before and after | Retention: merge rows older than N months into one per block per week |
+| Rebuilding or checking `block_topics` on a large workspace (upgrade, `checkWorkspace`) | Integration test timing on the fixture | Rebuild in pieces at open; check only in tests and repair |
 
 **Converting a Notion journal.** A command over blocks already in the workspace, so it can run any time after import. Dates are inferred from the year page, month toggle, week title and row label; each row of a week table becomes a `journalDay`, each line starting with "- " a block in it; toggles and other blocks beside a week's table become week-level blocks. A week cut in two by a month boundary (two tables in two month toggles) merges into one week, the earlier half first. Rows whose date is uncertain, and toggles whose heading looks like a date (which may belong in that day), are listed for review. Nothing is written until the user accepts; the conversion is one transaction, checks that the text before and after is the same, and leaves the source pages as they were.
 
@@ -1110,7 +1149,7 @@ journal (one per workspace)
 
 **Reusable pieces** that section 14.5 could later expose to users: a typed date field on a block, a "label column + children" frame, a topic tree assigned to any block, date-grouped views, and a set-up-from-template action (the week).
 
-**Schema impact.** New block types and props; the edit history table (14.1), needed by Edited pages; optionally a partial index on `json_extract(props, '$.date')` for `journalDay` (the query must repeat its `WHERE` term).
+**Schema impact.** New block types and props; two tables: `block_history` (14.1), needed by Edited pages and topic activity, and `block_topics` (derived, rebuildable); optionally a partial index on `json_extract(props, '$.date')` for `journalDay` (the query must repeat its `WHERE` term).
 
 ### 14.4 AI access (research before the design is final)
 
@@ -1270,6 +1309,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-12-13: Links in table cells: a link pasted in a cell offers Mention or URL, a mention in a cell shows as a URL only, and Turn links into mentions (page and workspace) reaches table cells (§10).
 - 2026-12-13: Page layout: the side peek shows a page in the same column as a tab instead of filling its panel, and a page's layout (width in percent, alignment, Default) is set from the page menu and followed by every view (§9.2).
 - 2026-12-15: Journal redesigned (§14.3): one Journal per workspace, not a page; the week is the unit of editing (`journalWeek`, set up with seven `journalDay` layout blocks), with free week-level blocks read before the days; months and years hold whole weeks by their Thursday; an Edited pages mode lists each day's edited pages and tints the changes in the side peek, built on a first part of the edit history (§14.1); topics become a tree defined on the Journal and assigned to any block or page through an optional `topics` prop declared once in the registry, many to many and inherited downwards; Ctrl+Shift+D opens the topic picker; Notion conversion merges weeks cut by month boundaries and keeps big items at week level. Schema impact: the history table.
+- 2026-12-15: History is kept per day (§14.1): one `block_history` row per block per local day with the block as it was before that day's first change, written with every save and page operation; built in P14. Topics get a derived `block_topics` table from the start, and the topic view's query is specified, with an optional source of untagged blocks that mention a tagged page (§14.3). The Journal's performance risks are listed with how each is measured and the optimizations to apply if a budget is missed, and Journal budgets with a three-year fixture are added (§12.2).
 
 ---
 
