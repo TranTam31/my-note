@@ -30,7 +30,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 | P11 | Notion parity | Every block the user's Notion workspace uses shows and edits in MyNote, column layouts included, and blocks selected with the mouse as in Notion | P11.1–P11.13 done locally; CI not yet run |
 | P12 | Links and web tabs | A menu on every link (copy, open in a Chrome profile), and private web tabs with a start page of saved sites | In progress: P12.1–P12.3 done locally; CI not yet run |
 | P13 | Desktop app basics | Tabs in the title bar, instant tab switching, zoom and pinch zoom of the page area, find in page, spellcheck | In progress: P13.1–P13.7 done locally (Mica not built); CI not yet run |
-| P14 | Journal | Days with real dates, topics, timeline and topic views, Notion journal conversion | Not started |
+| P14 | Journal | Weeks set up automatically, the pages edited each day, a topic tree for blocks and pages, week, month, year and topic views, Notion journal conversion | Not started |
 | P15 | AI access (research first) | Read tools, read-only MCP server, then in-app chat | Not started |
 | P16 | User-defined blocks (research first) | Declarative block definitions and sandboxed widgets | Not started |
 
@@ -874,19 +874,22 @@ P13 needs nothing from P12 beyond what is built, and may start before P11 is fin
 
 ## P14 — Journal
 
-Goal: daily writing with real dates and topics, readable by date and by topic, without rebuilding the month/week structure by hand (§14.3).
+Goal: weekly writing with real dates, set up without building structure by hand, read back by week, month, year and topic, with the pages edited each day beside it; topics classify blocks and pages anywhere (§14.3).
 
 ### Tasks
 
-- [ ] **P14.1 Reusable pieces.** A typed date field on a block, a "label column + children" layout, a topic list scoped to an ancestor, a date-grouped view, a create-from-template action. Built for the Journal, but kept generic (§14.3, §14.5).
-- [ ] **P14.2 Journal, week page and `journalDay`.** Registry entries (model and editor halves), containment, Today (button and Ctrl+J).
-- [ ] **P14.3 Topics.** Topic list on the Journal; `#` picker and handle menu listing only that Journal's topics; worker validation; rename and recolor.
-- [ ] **P14.4 Views.** Timeline and by-topic views; single-day editor rooted at a `journalDay`; month calendar and year heatmap if time allows.
-- [ ] **P14.5 Conversion.** Command that turns Notion-style week tables into `journalDay` blocks and entries, with a review list for uncertain dates.
+- [ ] **P14.1 Spike: the week editor.** `journalDay` as a BlockNote layout block inside a week: Enter, Backspace and Delete across two days, Tab, paste, block selection, dragging blocks in and out of a day, deleting a day's last block. Several week editors in one scrolling view: memory and time with live editors near the screen and the rest drawn read-only. Decide the fallback (an ordinary block with indented children) if the layout block fights back.
+- [ ] **P14.2 Structure.** Pure date helpers in `packages/model` (a date's week, the Thursday rule for month and year, week labels). Registry entries for `journal`, `journalWeek` and `journalDay` (model and editor halves); store checks for one Journal, unique weeks and days, and placement; the Journal created with new workspaces and at open for existing ones; its fixed sidebar entry.
+- [ ] **P14.3 Journal view and Today.** A tab view of weeks, newest first, under month and year headings; week set-up in one worker transaction (a block for the week's items, seven days); placeholders for past weeks; the week's own title; Today (button and Ctrl+J) with the caret in today.
+- [ ] **P14.4 Edit history.** The first part of §14.1: a migration and the history rows written by `applyChanges` and the page operations in the same transaction, consecutive updates coalesced, imports not recorded; reads by day and by page.
+- [ ] **P14.5 Edited pages.** The per-device switch; under each day, one row per page edited with its counts; a click opens the side peek with that day's added and changed blocks tinted; approximate days before the history existed.
+- [ ] **P14.6 Topics.** The topic tree on the Journal (create, rename, recolor, move, delete with its children's choice); the registry-wide optional `topics` prop and its editor prop; worker validation (known IDs, no cycles); the picker (Ctrl+Shift+D, the block handle menu, the page menu, chips under a page's title); chips at the end of tagged blocks.
+- [ ] **P14.7 Read-only views.** Topic view (sub-topics included or not, date range, sources: Journal blocks, blocks in pages, pages with their edit activity); month and year views; "on this day" if time allows.
+- [ ] **P14.8 Conversion.** Command that turns the Notion journal into weeks and days: rows by inferred date, "- " lines as blocks, toggles beside a week's table as week-level blocks, weeks cut by month boundaries merged; a review list for uncertain dates and date-like toggle headings; nothing written before the user accepts; one transaction; text checked to be the same before and after.
 
 ### Done when
 
-- A week of writing, tagging and reading back by topic works end to end; conversion of a copy of the real journal reports every uncertain row and loses no text.
+- A week of writing in the Journal and in other pages, tagging with nested topics and reading back by topic and by month works end to end, Edited pages included; conversion of a copy of the real journal merges split weeks, reports every uncertain row and loses no text.
 
 ### Evidence
 
@@ -930,7 +933,7 @@ Goal: users, or an AI from their description, add block types while the app runs
 ### Tasks (outline)
 
 - [ ] **P16.1 Generic `custom` block and `blockDefinition`.** Storage and registry entries (§14.5).
-- [ ] **P16.2 Declarative definitions.** Built on the reusable pieces from P14.1.
+- [ ] **P16.2 Declarative definitions.** Built on the reusable pieces from P14 (§14.3).
 - [ ] **P16.3 Sandboxed widgets.** Iframe without network, narrow message API, user-approved permissions.
 - [ ] **P16.4 Create from a description.** AI drafts a definition, the app previews it, the user approves it.
 

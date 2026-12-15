@@ -89,7 +89,7 @@ This document is the single source of design decisions. Sections 1–3 say what 
 - Relations and basic rollups; synced blocks.
 - Local video, audio and PDF preview.
 - Per-block history and blame view (section 14.1).
-- Journal: days with real dates, topics, timeline and topic views (section 14.3).
+- Journal: weeks of days with real dates, the pages edited each day, a topic tree for blocks and pages anywhere, week, month, year and topic views (section 14.3).
 
 ### 2.3 On-demand tier: only if real usage needs it
 
@@ -777,7 +777,7 @@ No storage code and no migration are needed for a new type, because `content` an
 
 ### 8.1 Opening a page
 
-1. The renderer calls `blocks.loadTree(rootId)`. The root is usually a page, but it can be any block, for example one journal day (section 14.3); the editor then shows that block and its subtree.
+1. The renderer calls `blocks.loadTree(rootId)`. The root is usually a page, but it can be any block, for example one journal week (section 14.3); the editor then shows that block and its subtree.
 2. The worker runs one recursive query: all live descendants of the page, stopping below blocks whose type has `loadChildrenWithParent = false` (child pages and databases appear as leaves).
 
    ```sql
@@ -1059,6 +1059,7 @@ The work is split into phases P1–P16 (bootstrap, block store core, pages and l
 - Consecutive updates to the same block within a few minutes are coalesced into one entry (one "commit"); retention: full detail for N months, then one entry per block per day.
 - Enables: hover a block to see when it was written and last changed; a **blame mode** that tints blocks by age; history of a single block with restore; viewing a whole page as it was at a date (replacing periodic page snapshots).
 - Split, copy and duplicate can record "derived from block X" so history follows content across new IDs.
+- Built first in P14, as far as the Journal's Edited pages needs it (14.3): which blocks of which page were created, changed or deleted, and when; imports are not recorded.
 
 ### 14.2 Others
 
@@ -1068,18 +1069,48 @@ The work is split into phases P1–P16 (bootstrap, block store core, pages and l
 
 ### 14.3 Journal (Next tier)
 
-Daily writing grouped by month and week, readable by date and by topic. It replaces the hand-built Notion layout (year page → month toggles → a database of weeks → a 7-row table per week), where the structure is rebuilt by hand every month and the several thoughts written for one day share one table cell, so none of them can be tagged.
+Weekly writing with real dates, read back by week, month, year and topic, plus a record of which pages were edited each day. It replaces the hand-built Notion layout (year page → month toggles → a database of weeks → a 7-row table per week, with big items as toggles under the table), where the structure is rebuilt by hand every month, weeks are cut in two by month boundaries, and the several thoughts written for one day share one table cell, so none of them can be tagged.
 
-- **Journal page**: a page with `props.journal = { topics: [{ id, name, color }], weekStartsOn }`. It owns its week pages, days and topics.
-- **Week page**: a child page with `props.weekStart` (ISO date). The title defaults to "Week N · date range"; the user may add a title of their own. A week page is the usual unit of editing (one editor).
-- **`journalDay` block**: `props.date`; its children are the entries, ordinary blocks (text, lists, images, toggles). It renders as a row: the date on the left, the entries on the right. Days are created when first written.
-- **Years and months are not stored.** They are computed from dates.
-- **Topics** are defined only on the Journal. A block inside a Journal stores `props.topics: string[]` of topic IDs. The picker (typing `#` in an entry, or the block handle menu) lists only that Journal's topics, and the worker refuses an ID the enclosing Journal does not define. Topics are not links: `block_links` is not involved. Renaming or recoloring a topic edits one block. If queries get slow, a rebuildable `block_topics (block_id, topic_id)` index can be added.
-- **Views over the same data.** Read-only: timeline (year → month → weeks), by topic, month calendar, year heatmap, "on this day". Editable: the week page, and a single day (an editor rooted at one `journalDay`, 8.1).
-- **Today** (button and Ctrl+J) opens or creates the current week and day and puts the caret there.
-- **Converting a Notion journal**: each 7-row table becomes `journalDay` blocks; each line starting with "- " becomes an entry; dates are inferred from the year page, month toggle and week title; rows whose date is uncertain are listed for review. This is a command over blocks already in the workspace, so it can run any time after import.
-- **Built from reusable pieces**: a typed field on a block (the date), a "label column + children" layout, a topic list scoped to an ancestor, a date-grouped view, and a create-from-template action. The Journal is built in source first; these pieces are what section 14.5 could later expose to users.
-- **Schema impact: none.** New block types and props only; optionally an index on `json_extract(props, '$.date')`.
+**Structure.** One Journal per workspace; the writing is ordinary blocks, the week is the unit of editing, and only weeks and days are stored.
+
+```
+journal (one per workspace)
+ └─ journalWeek 2026-12-14            one editor
+     ├─ free blocks: the week's big items, read first
+     ├─ journalDay 2026-12-14         date on the left, blocks on the right
+     │    └─ free blocks
+     ├─ journalDay 2026-12-15
+     └─ … (seven days)
+```
+
+- **`journal` block**: created with the workspace (and at open for workspaces made before it), under the workspace root. It is not a page: the sidebar shows it as a fixed entry beside Search, and it cannot be moved, duplicated, trashed or created twice. `props`: `{ topics }` (below). Weeks start on Monday.
+- **`journalWeek` block**: `props.weekStart` (the Monday, ISO date), unique in the Journal; an optional `props.title` of the user's own. The heading "Week 51 · 14–20 Dec 2026" is computed. A week is edited in one editor rooted at it (8.1). Its children are free: blocks of any type in any order (the week's big items, toggles, mentions of pages, columns) and its `journalDay` blocks. Week-level blocks belong to the week, blocks inside a day to that day.
+- **`journalDay` block**: `props.date`, inside its week and unique in it; only under a `journalWeek`. A BlockNote layout block (`layoutOnly`): its frame draws the date in a label column and its children in the slot beside it. Its children are ordinary blocks.
+- **Weeks are set up, not built.** When the Journal view or Today reaches a week that does not exist yet, the worker creates it in one transaction: one empty block on top for the week's items, then seven days with one empty block each. Weeks the user skipped are not created; an empty past week shows a placeholder and is created when the user writes in it. Empty days stay stored and are skipped by the read-only views.
+- **Months and years are not stored.** A week belongs entirely to the month and the year that hold its Thursday (four or more of its days), as ISO weeks do; it is never split. Date filters use each day's own date.
+- Containment is checked by the store, since `onlyIn` sees only the parent's type: one Journal, weeks only in it, days only in a week and within its dates, no duplicate week or day.
+
+**Journal view.** A view of its own in a tab (not a page view): weeks newest first under month and year headings. Weeks near the screen are live editors, the rest are drawn read-only, so a long Journal stays cheap.
+
+- **Today** (button and Ctrl+J) opens the Journal at the current week, setting it up if needed, with the caret in today.
+- **Edited pages** (a per-device switch, in `ui-state.json`): under each day, one row per page edited that day, with its icon, title, path and counts ("+5 added · 2 changed · 1 removed"). A click opens the page in the side peek with the blocks added and changed that day tinted, drawn as the reveal highlight is (a `<style>` rule keyed by `data-id`). It reads the edit history (14.1): edits in the Journal itself and imports are not listed. Days before the history existed are approximated from `created_at`/`updated_at` and marked as approximate.
+- **Read-only views** over the same data: month, year, topic, and "on this day". They render stored blocks statically, not as editors.
+
+**Topics.** A way of classifying across the whole workspace, defined in one place and assigned to blocks and pages anywhere, many to many.
+
+- **Definitions** live on the `journal` block: `topics: [{ id, name, color, parentId? }]`, a tree (Music › Piano › Technique). Renaming, recoloring and moving a topic edit only this list. The worker refuses a cycle. Deleting a topic with children asks whether they move up a level or go too; assignments of a deleted topic are ignored when read.
+- **Assignment** is an optional `topics: string[]` prop that every block type accepts, declared once in the registry rather than per type, and stored only on blocks that carry topics. Being a prop, it follows undo, copy, duplicate, split, history and export with no extra code. In the editor it is a string prop added to every block spec. A page's topics are set from its header or page menu (a page operation, like its icon). The worker refuses an ID the Journal does not define. Topics are not links: `block_links` is not involved.
+- **Inheritance**: a block's topics cover the blocks inside it; a page's cover its content and its sub-pages. In the other direction, viewing a topic includes its sub-topics by default ("this level only" narrows it). If queries get slow, a rebuildable `block_topics (block_id, topic_id)` index of effective topics can be added.
+- **Picker**: searchable like the code block's language picker, across every level with the path shown ("Music › Piano"), several topics ticked at once, and "Create topic …" for a new name. Opened by Ctrl+Shift+D (on the caret's block, on every selected block in block selection, on the page when the focus is in the title), by "Topics…" in the block handle menu and the page menu, and from the chips under a page's title. A tagged block shows its topics as chips at the end of its line, drawn by a `<style>` rule keyed by `data-id`, never in BlockNote's DOM.
+- **Topic view**: one topic (with its sub-topics), a date range, and which sources to show: Journal blocks, blocks in pages, and pages with their edit activity. Grouped by week, week-level items before days.
+
+**Converting a Notion journal.** A command over blocks already in the workspace, so it can run any time after import. Dates are inferred from the year page, month toggle, week title and row label; each row of a week table becomes a `journalDay`, each line starting with "- " a block in it; toggles and other blocks beside a week's table become week-level blocks. A week cut in two by a month boundary (two tables in two month toggles) merges into one week, the earlier half first. Rows whose date is uncertain, and toggles whose heading looks like a date (which may belong in that day), are listed for review. Nothing is written until the user accepts; the conversion is one transaction, checks that the text before and after is the same, and leaves the source pages as they were.
+
+**Export back to Notion** (not planned; checked feasible): a ZIP Notion can import (Markdown or HTML, CSV for databases, the files). The old layout can be rebuilt, but a table cell holds text only, so days holding toggles, images or nested lists are flattened; one page per week with a heading per day loses less. Topics become text or page properties; history and day frames are lost.
+
+**Reusable pieces** that section 14.5 could later expose to users: a typed date field on a block, a "label column + children" frame, a topic tree assigned to any block, date-grouped views, and a set-up-from-template action (the week).
+
+**Schema impact.** New block types and props; the edit history table (14.1), needed by Edited pages; optionally a partial index on `json_extract(props, '$.date')` for `journalDay` (the query must repeat its `WHERE` term).
 
 ### 14.4 AI access (research before the design is final)
 
@@ -1122,7 +1153,7 @@ Goal: a user, or an AI working from the user's description, creates a new block 
 
 | Level | What the user provides | Safety | Can build |
 |---|---|---|---|
-| 1. Declarative definition | Data: name, icon, typed fields, containment, layout presets, a topic list scoped to an ancestor, templates, a Markdown template, date-grouped views | Safe: the app interprets data | Journal-like structures (practice log, reading log), if the reusable pieces of 14.3 exist |
+| 1. Declarative definition | Data: name, icon, typed fields, containment, layout presets, a topic tree, templates, a Markdown template, date-grouped views | Safe: the app interprets data | Journal-like structures (practice log, reading log), if the reusable pieces of 14.3 exist |
 | 2. Sandboxed widget | HTML, JS and CSS in an iframe with no network and a narrow message API (read and write its own props; read only the queries the user granted) | Safe within the sandbox | Charts, trackers, timers, small tools |
 | 3. Trusted plugin | Code running inside the editor | Full trust, like source code | Anything, including keyboard behavior. Not planned |
 
@@ -1238,6 +1269,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-12-10: Imported web addresses (P11.12): Notion embeds in an export, and bookmarks, embeds, Drive files and YouTube videos in a Notion paste, become bookmarks or embeds; Notion's built-in page icons become emoji (`icon-dropped` reports the rest); boxes pasted before are upgraded at open (version 4), and Repair from a Notion export fixes earlier imports (§11).
 - 2026-12-13: Links in table cells: a link pasted in a cell offers Mention or URL, a mention in a cell shows as a URL only, and Turn links into mentions (page and workspace) reaches table cells (§10).
 - 2026-12-13: Page layout: the side peek shows a page in the same column as a tab instead of filling its panel, and a page's layout (width in percent, alignment, Default) is set from the page menu and followed by every view (§9.2).
+- 2026-12-15: Journal redesigned (§14.3): one Journal per workspace, not a page; the week is the unit of editing (`journalWeek`, set up with seven `journalDay` layout blocks), with free week-level blocks read before the days; months and years hold whole weeks by their Thursday; an Edited pages mode lists each day's edited pages and tints the changes in the side peek, built on a first part of the edit history (§14.1); topics become a tree defined on the Journal and assigned to any block or page through an optional `topics` prop declared once in the registry, many to many and inherited downwards; Ctrl+Shift+D opens the topic picker; Notion conversion merges weeks cut by month boundaries and keeps big items at week level. Schema impact: the history table.
 
 ---
 
