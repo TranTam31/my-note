@@ -136,11 +136,12 @@ test('Edited pages: rows under each day, approximate before the history, kept af
   );
 
   // Last week, before the history began: counted from created and edited times.
+  await page.getByTestId('journal-previous-week').click();
   const oldDay = daySection(page, OLD_DAY);
-  await oldDay.scrollIntoViewIfNeeded();
   await expect(oldDay.getByTestId('edited-pages')).toHaveAttribute('data-approximate', 'true');
   await expect(oldDay.getByTestId('edited-pages')).toContainText('≈ approximate');
   await expect(rowsOf(page, OLD_DAY)).toContainText('Old notes');
+  await page.getByTestId('journal-next-week').click();
 
   // One setting for this device: still on after a restart.
   await launched!.close();

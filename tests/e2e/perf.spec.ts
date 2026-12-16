@@ -336,7 +336,7 @@ test('switching back to a kept tab is instant, and what keeping a large page cos
   }
 });
 
-test('the Journal with 20 weeks of writing: opening, scrolling and memory (P14.1)', async () => {
+test('the Journal with 20 weeks of writing: opening, stepping through weeks and memory (P14.1)', async () => {
   test.setTimeout(300_000);
   const profile = mkdtempSync(join(tmpdir(), 'mynote-e2e-'));
   const WEEKS = 20;
@@ -457,44 +457,43 @@ test('the Journal with 20 weeks of writing: opening, scrolling and memory (P14.1
     const heapOpen = await heapMb();
     const liveAtOpen = await page.locator('[data-testid="journal-week"][data-live]').count();
 
-    // Scrolling from the top to the bottom, 300 px a frame: the slowest frames and long tasks.
-    const scrolling = await page.evaluate(
-      () =>
-        new Promise<{ frames: number; p95: number; worst: number; longTasks: number }>(
-          (resolve) => {
+    // Stepping back through every week with ‹: from the click to the week's editor drawn.
+    const steps: number[] = [];
+    for (let n = 1; n < WEEKS; n += 1) {
+      const took = page.evaluate(
+        () =>
+          new Promise<number>((resolve) => {
             const view = document.querySelector<HTMLElement>('[data-testid="main-view"]')!;
-            const longTasks: number[] = [];
-            const observer = new PerformanceObserver((list) => {
-              for (const entry of list.getEntries()) longTasks.push(entry.duration);
-            });
-            observer.observe({ type: 'longtask' });
-            view.scrollTop = 0;
-            const gaps: number[] = [];
-            let last = performance.now();
-            const step = () => {
-              const now = performance.now();
-              gaps.push(now - last);
-              last = now;
-              if (view.scrollTop + view.clientHeight >= view.scrollHeight - 1) {
-                observer.disconnect();
-                const sorted = [...gaps].sort((a, b) => a - b);
-                resolve({
-                  frames: gaps.length,
-                  p95: sorted[Math.floor(sorted.length * 0.95)] ?? 0,
-                  worst: sorted.at(-1) ?? 0,
-                  longTasks: longTasks.length,
-                });
+            const from = view.dataset.weekStart;
+            let at = 0;
+            document.addEventListener(
+              'pointerdown',
+              () => {
+                at = performance.now();
+              },
+              { capture: true, once: true },
+            );
+            const tick = () => {
+              const week = document.querySelector<HTMLElement>('[data-testid="journal-week"]');
+              if (
+                at &&
+                week?.dataset.weekStart !== from &&
+                week?.querySelector('.bn-editor [data-node-type="blockOuter"]')
+              ) {
+                resolve(performance.now() - at);
                 return;
               }
-              view.scrollTop += 300;
-              requestAnimationFrame(step);
+              requestAnimationFrame(tick);
             };
-            requestAnimationFrame(step);
-          },
-        ),
-    );
+            requestAnimationFrame(tick);
+          }),
+      );
+      await page.getByTestId('journal-previous-week').click();
+      steps.push(await took);
+    }
+    const sortedSteps = [...steps].sort((a, b) => a - b);
     await page.waitForTimeout(1_000);
-    const afterScroll = await rendererMb();
+    const afterSteps = await rendererMb();
     const heapEnd = await heapMb();
     const liveAtEnd = await page.locator('[data-testid="journal-week"][data-live]').count();
     await app.close();
@@ -502,10 +501,10 @@ test('the Journal with 20 weeks of writing: opening, scrolling and memory (P14.1
     const report = [
       `Electron app, ${hardware()}`,
       '',
-      `- Journal with ${WEEKS} weeks ; a week becomes an editor within a screen of the view and stops being one beyond three screens:`,
-      `  - open from the sidebar: first week shown ${opened.firstWeek.toFixed(0)} ms, ${liveAtOpen} weeks live`,
-      `  - renderer memory: ${before} MB with the starter page, ${withJournal} MB with the Journal open, ${afterScroll} MB after scrolling to the end with ${liveAtEnd} weeks live; JavaScript heap and live DOM nodes ${heapBefore}, ${heapOpen} and ${heapEnd}`,
-      `  - scrolling top to bottom at 300 px a frame, weeks turning into editors: ${scrolling.frames} frames, 95th percentile ${scrolling.p95.toFixed(0)} ms, slowest ${scrolling.worst.toFixed(0)} ms, ${scrolling.longTasks} long tasks`,
+      `- Journal with ${WEEKS} weeks, one week shown at a time:`,
+      `  - open from the sidebar: first week shown ${opened.firstWeek.toFixed(0)} ms, ${liveAtOpen} week live`,
+      `  - renderer memory: ${before} MB with the starter page, ${withJournal} MB with the Journal open, ${afterSteps} MB after stepping through every week with ${liveAtEnd} week live; JavaScript heap and live DOM nodes ${heapBefore}, ${heapOpen} and ${heapEnd}`,
+      `  - ‹ to the previous week until the oldest, click to the week's editor drawn: median ${(sortedSteps[Math.floor(sortedSteps.length / 2)] ?? 0).toFixed(0)} ms, slowest ${(sortedSteps.at(-1) ?? 0).toFixed(0)} ms over ${steps.length} steps`,
       '',
     ].join('\n');
     mkdirSync(dirname(JOURNAL_REPORT), { recursive: true });

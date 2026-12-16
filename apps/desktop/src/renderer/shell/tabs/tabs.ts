@@ -88,8 +88,9 @@ export function newTab(pageId: string, view?: View): Tab {
 
 /** Whether two views show the same thing, wherever they are scrolled to. */
 function sameView(a: View, b: View): boolean {
+  // The weeks view shows one week: another week is another view (§14.3).
   const shown = (view: View) =>
-    JSON.stringify([view.main, view.peek ?? null, view.journal ?? null]);
+    JSON.stringify([view.main, view.peek ?? null, view.journal ?? null, view.journalWeek ?? null]);
   return shown(a) === shown(b);
 }
 

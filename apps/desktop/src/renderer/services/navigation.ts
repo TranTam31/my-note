@@ -9,8 +9,10 @@ export type OpenHow = 'replace' | 'peek' | 'newTab' | 'newTabFront';
 /** Where to open the Journal (§14.3): its weeks (at a week), a month, a year or a topic. */
 export interface JournalTarget {
   mode?: JournalMode;
-  /** The weeks, with this week at the top. */
+  /** The weeks, at this week (its block). */
   weekId?: string;
+  /** The weeks, at the week starting on this Monday, stored or not. */
+  weekStart?: string;
   /** In place of the current view, without a step in the tab's history. */
   replace?: boolean;
 }

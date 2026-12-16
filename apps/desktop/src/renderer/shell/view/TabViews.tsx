@@ -81,13 +81,13 @@ export const TabViews = memo(function TabViews({
           <TopicView mode={view.journal} />
         ) : isJournal(view.main) ? (
           <JournalView
-            // Again for each step of the tab's history: a week opened from a month, a year or a
-            // topic comes with its own place.
-            key={`weeks:${tab.back.length}`}
+            // Kept across the tab's steps between weeks: each step names its week and place.
+            key="weeks"
             journalId={view.main}
             recoveries={recoveries}
             onRecoveryHandled={actions.recoveryHandled}
-            initialAnchor={view.scroll?.mainAnchor}
+            weekStart={view.journalWeek}
+            anchor={view.scroll?.mainAnchor}
             onScroll={(top, anchor, week) => actions.scroll(tab.id, 'main', top, anchor, week)}
           />
         ) : (

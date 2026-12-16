@@ -162,11 +162,14 @@ test('the month view reads the month’s weeks without editors; a day opens its 
   await page.getByTestId('history-back').click();
   await expect(view.getByTestId('read-title')).toHaveText(monthLabel(year, month));
 
-  // The arrows step through months in place.
-  await view.getByTestId('read-previous').click();
-  const previous = month === 1 ? monthLabel(year - 1, 12) : monthLabel(year, month - 1);
-  await expect(view.getByTestId('read-title')).toHaveText(previous);
-  // In place: Back goes to the weeks the month was opened from.
+  // The Journal begins this month: the arrows have nowhere to go, the list holds one month.
+  await expect(view.getByTestId('read-previous')).toBeDisabled();
+  await expect(view.getByTestId('read-next')).toBeDisabled();
+  await view.getByTestId('journal-month-button').click();
+  await expect(page.getByTestId('month-chooser').getByTestId('chooser-month')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('month-chooser')).toHaveCount(0);
+  // Back goes to the weeks the month was opened from.
   await page.getByTestId('history-back').click();
   await expect(page.getByTestId('journal-mode-weeks')).toHaveAttribute('aria-pressed', 'true');
   // From another mode, the sidebar's Journal goes back to the weeks.

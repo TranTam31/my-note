@@ -7,6 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { notionJournal } from '../helpers/notion-journal';
 import { launchApp, type LaunchedApp } from './helpers/app';
 import { waitForWorkspace } from './helpers/editor';
+import { goToWeek } from './helpers/journal';
 import { expectMainPage, preparedProfile, sidebarRow } from './helpers/pages';
 
 let launched: LaunchedApp | null = null;
@@ -67,8 +68,8 @@ test('a Notion journal is reviewed, converted and read in the Journal', async ()
   await expect(dialog).toHaveCount(0);
 
   // The week cut by the year's end is one week, read with an editor like any other.
+  await goToWeek(page, '2025-12-29');
   const week = weekSection(page, '2025-12-29');
-  await week.scrollIntoViewIfNeeded();
   await expect(week.locator('.bn-editor')).toBeVisible();
   const monday = week.locator('[data-testid="journal-day"][data-date="2025-12-29"]');
   await expect(monday.locator('.bn-inline-content').first()).toHaveText('mệt');
@@ -79,7 +80,9 @@ test('a Notion journal is reviewed, converted and read in the Journal', async ()
   await expect(week.locator('[data-testid="journal-day"][data-date="2026-01-01"]')).toContainText(
     '- Đêm giao thừa- Năm mới',
   );
-  await expect(weekSection(page, '2026-01-19')).toHaveCount(1);
+  // The week chosen in the review holds the page without a table.
+  await goToWeek(page, '2026-01-19');
+  await expect(weekSection(page, '2026-01-19').locator('.bn-editor')).toBeVisible();
 
   // The source page is still there, with its table.
   await sidebarRow(page, 'Nhật ký').click();
@@ -105,8 +108,8 @@ test('a Journal tab open during the conversion reads its weeks again, toggles wi
   const { page } = launched;
   await waitForWorkspace(page);
   await page.getByTestId('open-journal').click();
+  await goToWeek(page, '2025-12-29');
   const week = weekSection(page, '2025-12-29');
-  await week.scrollIntoViewIfNeeded();
   await expect(week.locator('.bn-editor')).toBeVisible();
 
   // The source page opens in a tab of its own, behind; the Journal's tab stays.
@@ -124,7 +127,6 @@ test('a Journal tab open during the conversion reads its weeks again, toggles wi
   await dialog.getByTestId('journal-convert-close').click();
 
   await page.locator('[data-testid="tab"]').first().click();
-  await week.scrollIntoViewIfNeeded();
   await expect(week.locator('.bn-editor')).toBeVisible();
   // The copied toggle came with its child; Monday keeps its own empty block after the new lines.
   await expect(week).toContainText('Chuyện đi làm');

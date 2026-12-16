@@ -1,11 +1,12 @@
-// The Journal view (PLAN.md P14.3): weeks under year and month headings, a week's own title,
-// Today (button and Ctrl+J) with the caret in today, and Journal tabs that come back where they
-// were after a restart, named by the month they show.
+// The Journal view (PLAN.md P14.3): one week at a time, reached with ‹ ›, Ctrl+Alt+arrows and the
+// month button's panel; a week's own title; Today (button and Ctrl+J) with the caret in today; and
+// Journal tabs that come back at their week after a restart, named by the month they show.
 import { randomUUID } from 'node:crypto';
 import {
   addDays,
   keysBetween,
   localDate,
+  monthKey,
   monthLabel,
   weekMonth,
   weekStartOf,
@@ -15,6 +16,7 @@ import { applyChanges, setUpWeek, type Workspace } from '@mynote/store';
 import { expect, test, type Page } from '@playwright/test';
 import { launchApp, type LaunchedApp } from './helpers/app';
 import { waitForSaved } from './helpers/editor';
+import { goToWeek } from './helpers/journal';
 import { preparedProfile } from './helpers/pages';
 
 let launched: LaunchedApp | null = null;
@@ -86,36 +88,42 @@ const todayLine = (page: Page) =>
 const tabs = (page: Page) => page.getByTestId('tab');
 const activeTab = (page: Page) => page.locator('[data-testid="tab"][aria-selected="true"]');
 
-test('weeks sit under month headings, newest first, with a line for each week skipped', async () => {
+test('one week at a time: ‹ › and Ctrl+Alt+arrows step through weeks, each a step in history', async () => {
   const page = await launch(withWeeks([weeksBack(2), weeksBack(20)]));
   await showJournal(page);
-  const order = await page
-    .locator('[data-testid="journal-week"], [data-testid="journal-skipped"]')
-    .evaluateAll((rows) =>
-      rows.map((r) => `${r.getAttribute('data-testid')}:${r.getAttribute('data-week-start')}`),
-    );
-  // Last week was skipped: a line of its own; weeks 3–19 back, one line for the run.
-  expect(order).toEqual([
-    `journal-week:${THIS_WEEK}`,
-    `journal-skipped:${weeksBack(1)}`,
-    `journal-week:${weeksBack(2)}`,
-    `journal-skipped:${weeksBack(3)}`,
-    `journal-week:${weeksBack(20)}`,
-  ]);
+  // Only the current week, under its month's name; there is no later week.
+  await expect(page.locator('[data-testid="journal-week"]')).toHaveCount(1);
+  const { year, month } = weekMonth(THIS_WEEK);
+  await expect(page.getByTestId('journal-month')).toHaveText(monthLabel(year, month));
+  await expect(page.getByTestId('journal-next-week')).toBeDisabled();
+
+  // Last week was skipped: it says so and offers to write in it.
+  await page.getByTestId('journal-previous-week').click();
+  await expect(page.locator('[data-testid="journal-week"]')).toHaveCount(0);
   await expect(
-    page.locator(`[data-testid="journal-skipped"][data-week-start="${weeksBack(3)}"]`),
-  ).toHaveAttribute('data-weeks', '17');
-  const months = [THIS_WEEK, weeksBack(1), weeksBack(2), weeksBack(3), weeksBack(20)]
-    .map((w) => weekMonth(w))
-    .map((m) => monthLabel(m.year, m.month));
-  const headings = months.filter((m, i) => m !== months[i - 1]);
-  await expect(page.getByTestId('journal-month')).toHaveText(headings);
+    page.locator(`[data-testid="journal-skipped"][data-week-start="${weeksBack(1)}"]`),
+  ).toBeVisible();
+  await page.getByTestId('journal-previous-week').click();
+  await expect(weekSection(page, weeksBack(2))).toContainText(`${weeksBack(2)} line 1`);
+  const back2 = weekMonth(weeksBack(2));
+  await expect(page.getByTestId('journal-month')).toHaveText(monthLabel(back2.year, back2.month));
+
+  // Ctrl+Alt+→ is the next week; Back returns to the week before it.
+  await page.keyboard.press('Control+Alt+ArrowRight');
+  await expect(
+    page.locator(`[data-testid="journal-skipped"][data-week-start="${weeksBack(1)}"]`),
+  ).toBeVisible();
+  await page.getByTestId('history-back').click();
+  await expect(weekSection(page, weeksBack(2))).toBeVisible();
+
+  // The oldest week is as far back as ‹ goes.
+  await goToWeek(page, weeksBack(20));
+  await expect(weekSection(page, weeksBack(20))).toContainText(`${weeksBack(20)} line 1`);
+  await expect(page.getByTestId('journal-previous-week')).toBeDisabled();
 
   // Write in this week: the skipped week is set up, the caret in its own first block.
-  await page
-    .locator(`[data-testid="journal-skipped"][data-week-start="${weeksBack(1)}"]`)
-    .getByTestId('journal-write-week')
-    .click();
+  await goToWeek(page, weeksBack(1));
+  await page.getByTestId('journal-write-week').click();
   const week = weekSection(page, weeksBack(1));
   // The caret is in that week's editor (a hidden window reports no focus after a click).
   await expect
@@ -129,11 +137,73 @@ test('weeks sit under month headings, newest first, with a line for each week sk
     .toBe(weeksBack(1));
   await page.keyboard.type('catching up');
   await expect(week.locator('.bn-inline-content').first()).toHaveText('catching up');
-  await expect(
-    page.locator(`[data-testid="journal-skipped"][data-week-start="${weeksBack(1)}"]`),
-  ).toHaveCount(0);
+  await expect(page.getByTestId('journal-skipped')).toHaveCount(0);
   await expect(week.getByTestId('journal-day')).toHaveCount(7);
   await waitForSaved(page);
+});
+
+test("the month button lists the Journal's months and a month's weeks with their first lines", async () => {
+  const page = await launch(withWeeks([weeksBack(2), weeksBack(20)]));
+  await showJournal(page);
+  await page.getByTestId('journal-month-button').click();
+  const chooser = page.getByTestId('week-chooser');
+  // Every month from the oldest week's to the current one, the shown month chosen.
+  const first = weekMonth(weeksBack(20));
+  const last = weekMonth(THIS_WEEK);
+  const months = (last.year - first.year) * 12 + last.month - first.month + 1;
+  await expect(chooser.getByTestId('chooser-month')).toHaveCount(months);
+  await expect(
+    chooser.locator('[data-testid="chooser-month"][aria-selected="true"]'),
+  ).toHaveAttribute('data-month', monthKey(last.year, last.month));
+  await expect(
+    chooser.locator(`[data-testid="chooser-week"][data-week-start="${THIS_WEEK}"]`),
+  ).toHaveAttribute('aria-current', 'true');
+
+  // Another month: its weeks, a written one with its first line and count, a skipped one faded.
+  const back2 = weekMonth(weeksBack(2));
+  await chooser
+    .locator(`[data-testid="chooser-month"][data-month="${monthKey(back2.year, back2.month)}"]`)
+    .click();
+  const written = chooser.locator(
+    `[data-testid="chooser-week"][data-week-start="${weeksBack(2)}"]`,
+  );
+  await expect(written).toContainText(`${weeksBack(2)} line 1`);
+  await expect(written).toContainText('6 blocks');
+  // Nobody wrote in the month ten weeks back: every week of it says so.
+  const empty = weekMonth(weeksBack(10));
+  await chooser
+    .locator(`[data-testid="chooser-month"][data-month="${monthKey(empty.year, empty.month)}"]`)
+    .click();
+  const skipped = chooser.locator(
+    `[data-testid="chooser-week"][data-week-start="${weeksBack(10)}"]`,
+  );
+  await expect(skipped).toHaveAttribute('data-blank', 'true');
+  await expect(skipped).toContainText('Nothing written');
+
+  // Escape closes the panel; a week chosen in it opens and closes it.
+  await page.keyboard.press('Escape');
+  await expect(chooser).toHaveCount(0);
+  await goToWeek(page, weeksBack(20));
+  await expect(weekSection(page, weeksBack(20))).toBeVisible();
+
+  // The month view has the same button and steps between the Journal's months.
+  await page.getByTestId('journal-mode-month').click();
+  const view = page.getByTestId('journal-month-view');
+  await expect(view.getByTestId('read-title')).toHaveText(monthLabel(first.year, first.month));
+  await expect(view.getByTestId('read-previous')).toBeDisabled();
+  await view.getByTestId('read-next').click();
+  const after =
+    first.month === 12 ? monthLabel(first.year + 1, 1) : monthLabel(first.year, first.month + 1);
+  await expect(view.getByTestId('read-title')).toHaveText(after);
+  await page.keyboard.press('Control+Alt+ArrowLeft');
+  await expect(view.getByTestId('read-title')).toHaveText(monthLabel(first.year, first.month));
+  await view.getByTestId('journal-month-button').click();
+  await page
+    .getByTestId('month-chooser')
+    .locator(`[data-testid="chooser-month"][data-month="${monthKey(last.year, last.month)}"]`)
+    .click();
+  await expect(view.getByTestId('read-title')).toHaveText(monthLabel(last.year, last.month));
+  await expect(view.getByTestId('read-next')).toBeDisabled();
 });
 
 test("a week's own title is typed beside its heading, kept, and Escape takes it back", async () => {
@@ -179,8 +249,8 @@ test('Ctrl+J opens the Journal at today with the caret there, then goes back to 
   await page.keyboard.type(' again');
   await expect(todayLine(page).filter({ hasText: 'practised today again' })).toHaveCount(1);
 
-  // The Today button, from an older week further down.
-  await weekSection(page, weeksBack(3)).scrollIntoViewIfNeeded();
+  // The Today button, from an older week.
+  await goToWeek(page, weeksBack(3));
   await expect(weekSection(page, weeksBack(3))).toHaveAttribute('data-live', 'true');
   await page.getByTestId('journal-today').click();
   await expect(weekSection(page, THIS_WEEK).locator('.bn-editor')).toBeFocused();
@@ -189,22 +259,19 @@ test('Ctrl+J opens the Journal at today with the caret there, then goes back to 
   await waitForSaved(page);
 });
 
-test('a Journal tab comes back at the week it showed, named by its month; another starts at the top', async () => {
+test('a Journal tab comes back at the week it showed, named by its month; another starts at the current week', async () => {
   const back = [1, 2, 3, 4, 5, 6, 7].map(weeksBack);
   const profile = withWeeks(back);
   let page = await launch(profile);
   await showJournal(page);
   const target = weeksBack(5);
-  await page.evaluate((start) => {
-    document.querySelector(`[data-week-start="${start}"]`)!.scrollIntoView({ block: 'start' });
-  }, target);
+  await goToWeek(page, target);
   await expect(weekSection(page, target)).toHaveAttribute('data-live', 'true');
   // Scrolled a little into it, then left to settle (the position is saved after a pause).
   await page.mouse.move(400, 400);
   await page.mouse.wheel(0, 120);
   const { year, month } = weekMonth(target);
   await expect(activeTab(page)).toHaveAttribute('title', `Journal · ${monthLabel(year, month)}`);
-  await expect.poll(() => weekOffset(page, target)).toBeLessThan(0);
   await page.waitForTimeout(400);
   const before = await weekOffset(page, target);
 
@@ -216,6 +283,7 @@ test('a Journal tab comes back at the week it showed, named by its month; anothe
   launched = null;
   page = await launch(profile);
   await expect(weekSection(page, target)).toBeVisible();
+  await expect(page.locator('[data-testid="journal-week"]')).toHaveCount(1);
   await expect
     .poll(async () => Math.abs((await weekOffset(page, target)) - before))
     .toBeLessThan(4);
@@ -223,6 +291,5 @@ test('a Journal tab comes back at the week it showed, named by its month; anothe
 
   await tabs(page).nth(1).click();
   await expect(weekSection(page, THIS_WEEK)).toBeVisible();
-  await expect.poll(() => weekOffset(page, THIS_WEEK)).toBeGreaterThan(0);
   await expect(activeTab(page)).toHaveAttribute('title', 'Journal');
 });

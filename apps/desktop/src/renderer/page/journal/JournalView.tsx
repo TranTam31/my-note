@@ -1,12 +1,9 @@
-// The Journal view (PLAN.md P14.1, P14.3; ARCHITECTURE.md §14.3): the Journal's weeks, newest
-// first under month and year headings, each edited in its own editor rooted at the week. Opening
-// the view sets up the current week. A tab names the Journal as it names a page, so history and
-// saved tabs need nothing of their own; the reading position is kept as the week at the top and
-// its offset. Weeks become editors near the screen and are let go far from it (P14.1).
+// The Journal view (PLAN.md P14.1, P14.3; ARCHITECTURE.md §14.3): one week at a time, edited in
+// its own editor rooted at the week. Above it, the month's name is a button that opens a panel of
+// months and their weeks, and ‹ › step to the previous and next week (Ctrl+Alt+← →). Each move to
+// another week is a step in the tab's history: the tab's `journalWeek` names the week shown, and
+// its scroll anchor the place in it. Opening the view sets up the current week.
 import {
-  addDays,
-  dayLabel,
-  daysBetween,
   isoWeek,
   localDate,
   monthLabel,
@@ -16,29 +13,39 @@ import {
   type BlockRow,
   type JournalWeekProps,
 } from '@mynote/model';
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { RecoveryEntry, ScrollAnchor } from '../../../shared/bridge';
 import { PageEditor } from '../../editor/PageEditor';
 import { editorFor } from '../../editor/saving/open-editors';
 import { call, errorMessage } from '../../services/bridge';
 import { subscribeJournalWeeks } from '../../services/journal-events';
+import { nav } from '../../services/navigation';
 import { notify } from '../../services/notices';
 import { bumpRevision } from '../../services/workspace';
 import { Button } from '../../ui/button/Button';
+import { IconButton } from '../../ui/button/IconButton';
 import { Icon } from '../../ui/icon/Icon';
 import { EditorBoundary } from '../EditorBoundary';
 import pageStyles from '../PageView.module.css';
 import styles from './JournalView.module.css';
 import { currentWeek, subscribeToday, takeToday } from './today';
 import { useEditedPages } from './use-edited-pages';
+import { useStepKeys } from './use-step-keys';
+import { spanMonths, stepWeek, weekSpan } from './week-nav';
+import { MonthButton, useMonthPanel, WeekChooser } from './WeekChooser';
 
 export interface JournalViewProps {
   journalId: string;
   recoveries: RecoveryEntry[];
   onRecoveryHandled(pageId: string): void;
-  /** Where this tab's Journal was: a week and how far its top was from the view's top. */
-  initialAnchor?: ScrollAnchor | undefined;
-  /** The reading position changed: the week at the top (anchor and Monday). */
+  /** The week this view shows (the tab's `journalWeek`); the current week when left out. */
+  weekStart?: string | undefined;
+  /**
+   * Where the view was scrolled: the week's block and how far its top was from the view's top.
+   * A link to a week (from the month, year or topic views) names the week this way.
+   */
+  anchor?: ScrollAnchor | undefined;
+  /** The place changed: the week shown (anchor and Monday). */
   onScroll?(top: number, anchor: ScrollAnchor | undefined, weekStart: string | undefined): void;
 }
 
@@ -61,21 +68,19 @@ async function loadWeeks(journalId: string, weekStart: string): Promise<BlockRow
 
 /** How long Today and Write in this week wait for the week's editor. */
 const WEEK_WAIT_MS = 5000;
-/** Up to this many skipped weeks in a row get a row each; a longer run gets one row. */
-const SKIPPED_ROWS = 8;
 
 export function JournalView({
   journalId,
   recoveries,
   onRecoveryHandled,
-  initialAnchor,
+  weekStart,
+  anchor,
   onScroll,
 }: JournalViewProps) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
-  /** Raised when weeks were written elsewhere: every week is read again from the store. */
+  /** Raised when weeks were written elsewhere: the week is read again from the store. */
   const [generation, setGeneration] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [initial] = useState(initialAnchor);
 
   useEffect(() => {
     let cancelled = false;
@@ -83,7 +88,7 @@ export function JournalView({
       (weeks) => !cancelled && setLoad({ state: 'ready', weeks }),
       (error: unknown) => !cancelled && setLoad({ state: 'failed', message: errorMessage(error) }),
     );
-    // Weeks written elsewhere (a conversion): the list is read again, and each week with it (its
+    // Weeks written elsewhere (a conversion): the list is read again, and the week with it (its
     // editor is rebuilt from the store, since a patch would not bring new blocks' children).
     // Editors were saved first, and the dialog that wrote them kept the keys from them.
     const unsubscribe = subscribeJournalWeeks(() => {
@@ -102,51 +107,64 @@ export function JournalView({
     };
   }, [journalId]);
 
+  const rows = useMemo(() => (load.state === 'ready' ? load.weeks : []), [load]);
+  // The week shown: the one a link's anchor names, else the tab's week, else the current week.
+  const anchored = anchor ? rows.find((row) => row.id === anchor.blockId) : undefined;
+  const shown = anchored ? weekStartOfRow(anchored) : (weekStart ?? currentWeek());
+  const shownRow = rows.find((row) => weekStartOfRow(row) === shown) ?? null;
+  const span = useMemo(() => weekSpan(rows.map(weekStartOfRow), currentWeek()), [rows]);
+  const months = useMemo(() => spanMonths(span), [span]);
+  useEditedPages(load.state === 'ready' ? shown : null);
+
+  /** Another week: a step in the tab's history. */
+  const goTo = (target: string) => {
+    if (target !== shown) nav.openJournal({ weekStart: target }, 'replace');
+  };
+
   const loadRef = useRef(load);
+  const shownRef = useRef(shown);
   useEffect(() => {
     loadRef.current = load;
+    shownRef.current = shown;
   });
-  useEditedPages(
-    load.state === 'ready' && load.weeks.length > 0 ? weekStartOfRow(load.weeks.at(-1)!) : null,
-  );
   /**
    * Goes to a week (set up first when it is not stored yet), waits for its editor, and puts the
    * caret at the end of the block `pick` names in it.
    */
   const goToWeek = async (
-    weekStart: string,
+    target: string,
     pick: (section: HTMLElement) => HTMLElement | null,
   ): Promise<void> => {
     const scroller = scrollRef.current;
     const current = loadRef.current;
     if (!scroller || current.state !== 'ready') return;
-    if (!current.weeks.some((w) => weekStartOfRow(w) === weekStart)) {
+    if (!current.weeks.some((w) => weekStartOfRow(w) === target)) {
       try {
-        setLoad({ state: 'ready', weeks: await loadWeeks(journalId, weekStart) });
+        setLoad({ state: 'ready', weeks: await loadWeeks(journalId, target) });
       } catch (error) {
         notify({ message: errorMessage(error), tone: 'error' });
         return;
       }
     }
-    // A week just set up is drawn on a later frame.
+    if (shownRef.current !== target) nav.openJournal({ weekStart: target }, 'replace');
+    // The week is drawn on a later frame.
     let section: HTMLElement | null = null;
     await untilTrue(WEEK_WAIT_MS, () => {
       section = scroller.querySelector<HTMLElement>(
-        `[data-testid="journal-week"][data-week-start="${weekStart}"]`,
+        `[data-testid="journal-week"][data-week-start="${target}"]`,
       );
       return section !== null;
     });
     if (!section) return;
-    const shown: HTMLElement = section;
-    shown.scrollIntoView({ block: 'start' });
-    const weekId = shown.dataset.weekId!;
+    const found: HTMLElement = section;
+    const weekId = found.dataset.weekId!;
     await untilTrue(WEEK_WAIT_MS, () => {
-      const target = pick(shown);
-      const blockId = target?.closest<HTMLElement>('[data-id]')?.dataset.id;
+      const block = pick(found);
+      const blockId = block?.closest<HTMLElement>('[data-id]')?.dataset.id;
       const editor = editorFor(weekId);
-      if (!target || !blockId || !editor) return false;
+      if (!block || !blockId || !editor) return false;
       editor.caretIn(blockId);
-      target.scrollIntoView({ block: 'nearest' });
+      block.scrollIntoView({ block: 'nearest' });
       return true;
     });
   };
@@ -158,8 +176,8 @@ export function JournalView({
     );
   };
   /** Write in this week: a week skipped so far is set up, the caret in its own first block. */
-  const writeIn = (weekStart: string) =>
-    goToWeek(weekStart, (section) =>
+  const writeIn = (target: string) =>
+    goToWeek(target, (section) =>
       section.querySelector<HTMLElement>('.bn-editor .bn-block-outer[data-id]'),
     );
   const goTodayRef = useRef(goToday);
@@ -186,46 +204,41 @@ export function JournalView({
     });
   }, [loaded]);
 
-  const weeks = load.state === 'ready' ? load.weeks : null;
-  // The reading position is the week at the top and its offset. Weeks above it change height as
-  // they turn into editors and back, so whenever the content resizes the view is put back at that
-  // week (the browser's own scroll anchoring does not hold here). Taken on every scroll, put back
-  // before the first paint of a restored tab.
-  const anchor = useRef<{ anchor?: ScrollAnchor; weekStart?: string }>(
-    initial ? { anchor: initial } : {},
-  );
-  /** Where the last correction left the view: its scroll event arrives later and is not a move. */
-  const corrected = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    const scroller = scrollRef.current;
-    const content = scroller?.firstElementChild;
-    if (!weeks || !scroller || !content) return;
-    const place = () => {
-      const at = anchor.current.anchor;
-      if (!at || !scroller.isConnected) return;
-      const section = scroller.querySelector<HTMLElement>(
-        `[data-week-id="${CSS.escape(at.blockId)}"]`,
-      );
-      if (!section) return;
-      const delta =
-        section.getBoundingClientRect().top - scroller.getBoundingClientRect().top - at.offset;
-      if (Math.abs(delta) < 1) return;
-      scroller.scrollTop += delta;
-      corrected.current = scroller.scrollTop;
-    };
-    place();
-    // Each week, not the whole column: one week growing as another shrinks moves the place too.
-    const observer = new ResizeObserver(place);
-    observer.observe(content);
-    for (const section of content.querySelectorAll('[data-testid="journal-week"]')) {
-      observer.observe(section);
-    }
-    return () => observer.disconnect();
-  }, [weeks]);
-
-  // The week at the top, reported after scrolling settles and once more when the view goes.
+  // The place in the week: kept as an anchor on the week (how far its top is from the view's
+  // top), put back once the week's editor has drawn. A week reached by ‹ › or the panel has no
+  // anchor and starts at the top.
+  const restore = useRef<ScrollAnchor | undefined>(anchor);
+  /** The place last scrolled to, and the timer that reports it once scrolling settles. */
+  const place = useRef<{ top: number; anchor?: ScrollAnchor }>({ top: 0 });
   const scrollTimer = useRef<number | null>(null);
-  const top = useRef(0);
+  const shownKey = `${shown}:${shownRow?.id ?? ''}`;
+  useLayoutEffect(() => {
+    restore.current = anchor && shownRow && anchor.blockId === shownRow.id ? anchor : undefined;
+    // A report still pending names the week left: it would pin the new step to it.
+    if (scrollTimer.current !== null) {
+      window.clearTimeout(scrollTimer.current);
+      scrollTimer.current = null;
+    }
+    place.current = { top: 0 };
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    // Only when the week changes: later anchors are this view's own reports.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownKey]);
+  const placeWeek = () => {
+    const scroller = scrollRef.current;
+    const at = restore.current;
+    restore.current = undefined;
+    if (!scroller || !at) return;
+    const section = scroller.querySelector<HTMLElement>(
+      `[data-week-id="${CSS.escape(at.blockId)}"]`,
+    );
+    if (!section) return;
+    scroller.scrollTop +=
+      section.getBoundingClientRect().top - scroller.getBoundingClientRect().top - at.offset;
+  };
+
+  // The tab is told which week it shows, and where in it, after scrolling settles and once more
+  // when the view goes.
   const report = useRef(onScroll);
   useEffect(() => {
     report.current = onScroll;
@@ -234,25 +247,36 @@ export function JournalView({
     const scroller = scrollRef.current;
     // Read while shown: a kept tab's hidden view has no layout.
     if (!scroller?.isConnected) return;
-    top.current = scroller.scrollTop;
-    const ours = corrected.current !== null && Math.abs(scroller.scrollTop - corrected.current) < 1;
-    corrected.current = null;
-    // By the time a correction's scroll event comes, weeks above may have grown again.
-    if (!ours) anchor.current = topWeek(scroller);
+    const section = scroller.querySelector<HTMLElement>('[data-testid="journal-week"]');
+    const top = scroller.scrollTop;
+    place.current = section
+      ? {
+          top,
+          anchor: {
+            blockId: section.dataset.weekId!,
+            offset: section.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
+          },
+        }
+      : { top };
     if (scrollTimer.current !== null) return;
     scrollTimer.current = window.setTimeout(() => {
       scrollTimer.current = null;
-      report.current?.(top.current, anchor.current.anchor, anchor.current.weekStart);
+      report.current?.(place.current.top, place.current.anchor, shownRef.current);
     }, 200);
   };
   useEffect(
     () => () => {
       if (scrollTimer.current === null) return;
       window.clearTimeout(scrollTimer.current);
-      report.current?.(top.current, anchor.current.anchor, anchor.current.weekStart);
+      report.current?.(place.current.top, place.current.anchor, shownRef.current);
     },
     [],
   );
+  // A week reached by a link is named in the tab (its title says the month).
+  useEffect(() => {
+    if (loaded && weekStart !== shown) report.current?.(0, anchor, shown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, shown, weekStart]);
 
   const retitled = (row: BlockRow) =>
     setLoad((current) =>
@@ -260,6 +284,15 @@ export function JournalView({
         ? { ...current, weeks: current.weeks.map((w) => (w.id === row.id ? row : w)) }
         : current,
     );
+
+  const previous = stepWeek(span, shown, -1);
+  const next = stepWeek(span, shown, 1);
+  const stepRef = useStepKeys<HTMLElement>((step) => {
+    const target = stepWeek(span, shown, step);
+    if (target) goTo(target);
+  });
+  const { year, month } = weekMonth(shown);
+  const panel = useMonthPanel();
 
   return (
     <div className={pageStyles.frame}>
@@ -269,6 +302,7 @@ export function JournalView({
         data-testid="main-view"
         data-zoom-area
         data-page-id={journalId}
+        data-week-start={load.state === 'ready' ? shown : undefined}
         onScroll={handleScroll}
       >
         <div className={[pageStyles.content, styles.content].join(' ')}>
@@ -278,110 +312,82 @@ export function JournalView({
               {load.message}
             </div>
           )}
-          {load.state === 'ready' &&
-            withSkipped(load.weeks).map((entry, index, entries) => {
-              const { year, month } = weekMonth(entry.weekStart);
-              const before = entries[index - 1];
-              const previous = before ? weekMonth(before.weekStart) : null;
-              const heading =
-                previous?.year !== year || previous.month !== month ? (
-                  <h2 className={styles.month} data-testid="journal-month">
-                    {monthLabel(year, month)}
-                  </h2>
-                ) : null;
-              if (entry.kind === 'week') {
-                return (
-                  <div key={`${entry.week.id}:${generation}`}>
-                    {heading}
-                    <JournalWeek
-                      week={entry.week}
-                      recovery={recoveries.find((r) => r.pageId === entry.week.id) ?? null}
-                      onRecoveryHandled={() => onRecoveryHandled(entry.week.id)}
-                      onRetitled={retitled}
-                    />
-                  </div>
-                );
-              }
-              return (
-                <div key={`skipped:${entry.weekStart}`}>
-                  {heading}
-                  <SkippedWeeks
-                    weekStart={entry.weekStart}
-                    count={entry.count}
-                    onWrite={() => void writeIn(entry.weekStart)}
+          {load.state === 'ready' && (
+            <>
+              <nav
+                ref={stepRef}
+                className={styles.nav}
+                data-testid="journal-week-nav"
+                aria-label="Choose a week"
+              >
+                <MonthButton
+                  label={monthLabel(year, month)}
+                  testId="journal-month-button"
+                  titleTestId="journal-month"
+                  panel={panel}
+                />
+                {panel.at && (
+                  <WeekChooser
+                    at={panel.at}
+                    months={months}
+                    shown={shown}
+                    onClose={panel.close}
+                    onPick={(target) => {
+                      panel.close();
+                      goTo(target);
+                    }}
                   />
-                </div>
-              );
-            })}
+                )}
+                <span className={styles.spacer} />
+                <IconButton
+                  icon="chev"
+                  className={styles.previous}
+                  label="Previous week"
+                  title="Previous week (Ctrl+Alt+←)"
+                  data-testid="journal-previous-week"
+                  disabled={!previous}
+                  onClick={() => previous && goTo(previous)}
+                />
+                <IconButton
+                  icon="chev"
+                  label="Next week"
+                  title="Next week (Ctrl+Alt+→)"
+                  data-testid="journal-next-week"
+                  disabled={!next}
+                  onClick={() => next && goTo(next)}
+                />
+              </nav>
+              {shownRow ? (
+                <JournalWeek
+                  key={`${shownRow.id}:${generation}`}
+                  week={shownRow}
+                  recovery={recoveries.find((r) => r.pageId === shownRow.id) ?? null}
+                  onRecoveryHandled={() => onRecoveryHandled(shownRow.id)}
+                  onRetitled={retitled}
+                  onReady={placeWeek}
+                />
+              ) : (
+                <SkippedWeek key={shown} weekStart={shown} onWrite={() => void writeIn(shown)} />
+              )}
+            </>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-type Entry =
-  | { kind: 'week'; weekStart: string; week: BlockRow }
-  /** `count` weeks nobody wrote in, ending with the week of `weekStart` (the newest). */
-  | { kind: 'skipped'; weekStart: string; count: number };
-
-/**
- * The stored weeks, newest first, with the weeks skipped between them (§14.3): never created,
- * shown as a line each, or one line for a long run of them.
- */
-export function withSkipped(weeks: readonly BlockRow[]): Entry[] {
-  const out: Entry[] = [];
-  weeks.forEach((week, index) => {
-    const weekStart = weekStartOfRow(week);
-    out.push({ kind: 'week', weekStart, week });
-    const older = weeks[index + 1];
-    if (!older) return;
-    const gap = daysBetween(weekStartOfRow(older), weekStart) / 7 - 1;
-    if (gap <= 0) return;
-    if (gap > SKIPPED_ROWS) {
-      out.push({ kind: 'skipped', weekStart: addDays(weekStart, -7), count: gap });
-      return;
-    }
-    for (let n = 1; n <= gap; n += 1) {
-      out.push({ kind: 'skipped', weekStart: addDays(weekStart, -7 * n), count: 1 });
-    }
-  });
-  return out;
-}
-
-/** A week nobody wrote in (design/journal.html `.week-empty`), or a long run of them. */
-function SkippedWeeks({
-  weekStart,
-  count,
-  onWrite,
-}: {
-  weekStart: string;
-  count: number;
-  onWrite(): void;
-}) {
-  const oldest = addDays(weekStart, -7 * (count - 1));
+/** A week nobody wrote in (design/journal.html `.week-empty`). */
+function SkippedWeek({ weekStart, onWrite }: { weekStart: string; onWrite(): void }) {
   return (
-    <div
-      className={styles.skipped}
-      data-testid="journal-skipped"
-      data-week-start={weekStart}
-      data-weeks={count}
-    >
+    <div className={styles.skipped} data-testid="journal-skipped" data-week-start={weekStart}>
       <Icon name="cal" size={18} />
-      {count === 1 ? (
-        <>
-          <span>
-            <b>Week {isoWeek(weekStart).week}</b> · {weekRange(weekStart)} · nothing written
-          </span>
-          <Button size="small" data-testid="journal-write-week" onClick={onWrite}>
-            Write in this week
-          </Button>
-        </>
-      ) : (
-        <span>
-          <b>{count} weeks</b> · {dayLabel(oldest)} – {dayLabel(addDays(weekStart, 6))} · nothing
-          written
-        </span>
-      )}
+      <span>
+        <b>Week {isoWeek(weekStart).week}</b> · {weekRange(weekStart)} · nothing written
+      </span>
+      <Button size="small" data-testid="journal-write-week" onClick={onWrite}>
+        Write in this week
+      </Button>
     </div>
   );
 }
@@ -399,117 +405,43 @@ function nextFrame(): Promise<void> {
   return new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
 }
 
-/** The week at the top of the view, as an anchor, and its Monday. */
-function topWeek(scroller: HTMLElement): { anchor?: ScrollAnchor; weekStart?: string } {
-  const top = scroller.getBoundingClientRect().top;
-  for (const section of scroller.querySelectorAll<HTMLElement>('[data-testid="journal-week"]')) {
-    const box = section.getBoundingClientRect();
-    if (box.bottom <= top + 4) continue;
-    return {
-      anchor: { blockId: section.dataset.weekId!, offset: box.top - top },
-      weekStart: section.dataset.weekStart!,
-    };
-  }
-  return {};
-}
-
 type WeekLoad =
   | { state: 'loading' }
-  /** `hold`: the placeholder's height, kept until the editor has drawn the week. */
-  | { state: 'ready'; rows: BlockRow[]; round: number; hold: number }
-  | { state: 'failed'; message: string; round: number };
+  | { state: 'ready'; rows: BlockRow[] }
+  | { state: 'failed'; message: string };
 
 function JournalWeek({
   week,
   recovery,
   onRecoveryHandled,
   onRetitled,
+  onReady,
 }: {
   week: BlockRow;
   recovery: RecoveryEntry | null;
   onRecoveryHandled(): void;
   onRetitled(row: BlockRow): void;
+  /** The week's editor has drawn it. */
+  onReady(): void;
 }) {
   const [load, setLoad] = useState<WeekLoad>({ state: 'loading' });
   const props = week.props as JournalWeekProps;
-  const sectionRef = useRef<HTMLElement>(null);
-  // A week's editor is built when the week comes within a screen of the view, and let go when it
-  // is more than three screens away (unmounting saves what is pending). A week without an editor
-  // keeps the height it last had, so the reading position never jumps.
-  const [near, setNear] = useState(false);
-  /** Counts the times the week came near: a load answers for one of them only. */
-  const [round, setRound] = useState(0);
-  const nearRef = useRef(false);
-  const [height, setHeight] = useState<number | null>(null);
 
   useEffect(() => {
-    const section = sectionRef.current;
-    if (!section) return;
-    const root = section.closest<HTMLElement>('[data-testid="main-view"]');
-    const close = new IntersectionObserver(
-      (entries) => {
-        if (nearRef.current || !entries.some((entry) => entry.isIntersecting)) return;
-        nearRef.current = true;
-        setNear(true);
-        setRound((n) => n + 1);
-      },
-      { root, rootMargin: '100% 0px' },
-    );
-    const far = new IntersectionObserver(
-      (entries) => {
-        if (!nearRef.current || entries.some((entry) => entry.isIntersecting)) return;
-        nearRef.current = false;
-        setHeight(section.getBoundingClientRect().height);
-        setNear(false);
-      },
-      { root, rootMargin: '300% 0px' },
-    );
-    close.observe(section);
-    far.observe(section);
-    return () => {
-      close.disconnect();
-      far.disconnect();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!near) return;
     let cancelled = false;
     void call('blocks.loadTree', { rootId: week.id }).then(
-      (tree) =>
-        !cancelled &&
-        setLoad({
-          state: 'ready',
-          rows: tree.rows,
-          round,
-          hold: sectionRef.current?.getBoundingClientRect().height ?? 0,
-        }),
-      (error: unknown) =>
-        !cancelled && setLoad({ state: 'failed', message: errorMessage(error), round }),
+      (tree) => !cancelled && setLoad({ state: 'ready', rows: tree.rows }),
+      (error: unknown) => !cancelled && setLoad({ state: 'failed', message: errorMessage(error) }),
     );
     return () => {
       cancelled = true;
     };
-  }, [week.id, near, round]);
-  // What is shown: the load for this time the week came near, else a placeholder.
-  const shown: WeekLoad =
-    near && 'round' in load && load.round === round ? load : { state: 'loading' };
-  // Until its editor has drawn, a week keeps the placeholder's height: weeks that turned into
-  // editors together would otherwise shrink at once, and the view would lose its place.
-  const [drawn, setDrawn] = useState(0);
-  const minHeight =
-    shown.state === 'ready'
-      ? drawn === shown.round
-        ? undefined
-        : shown.hold
-      : (height ?? undefined);
+  }, [week.id]);
 
   return (
     <section
-      ref={sectionRef}
       className={styles.week}
-      data-live={shown.state === 'ready' ? 'true' : undefined}
-      style={minHeight === undefined ? undefined : { minHeight }}
+      data-live={load.state === 'ready' ? 'true' : undefined}
       data-testid="journal-week"
       data-week-start={props.weekStart}
       data-week-id={week.id}
@@ -520,24 +452,24 @@ function JournalWeek({
         <span className={styles.weekRange}>{weekRange(props.weekStart)}</span>
         <WeekTitle week={week} onRetitled={onRetitled} />
       </header>
-      {shown.state === 'loading' && (
+      {load.state === 'loading' && (
         <div className={[pageStyles.placeholder, styles.pending].join(' ')}>Loading…</div>
       )}
-      {shown.state === 'failed' && (
+      {load.state === 'failed' && (
         <div className={pageStyles.notice} role="alert">
-          {shown.message}
+          {load.message}
         </div>
       )}
-      {shown.state === 'ready' && (
-        <EditorBoundary key={`${week.id}:${shown.round}`}>
+      {load.state === 'ready' && (
+        <EditorBoundary key={week.id}>
           <PageEditor
             pageId={week.id}
-            rows={shown.rows}
+            rows={load.rows}
             role="main"
             reveal={null}
             recovery={recovery}
             onRecoveryHandled={onRecoveryHandled}
-            onReady={() => setDrawn(shown.round)}
+            onReady={onReady}
             inJournal
           />
         </EditorBoundary>

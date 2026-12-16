@@ -1,8 +1,6 @@
-/* The Journal view (PLAN.md P14.1, P14.3; design/journal.html, "Journal: weeks"): weeks one under
-   another in the reading column under sticky month headings, with a line for each week nobody
-   wrote in. */
+/* The Journal view (PLAN.md P14.1, P14.3; design/journal.html, "Journal: weeks"): one week at a
+   time in the reading column, under a bar with the month button and ‹ ›. */
 
-/* The view keeps its own anchor (the week at the top); the browser's would move it first. */
 .scroll {
   overflow-anchor: none;
 }
@@ -11,17 +9,28 @@
   padding-top: 8px;
 }
 
-/* Headings line up with the editor's text, as a page's title does (54 px: BlockNote's inline
+/* The bar lines up with the editor's text, as a page's title does (54 px: BlockNote's inline
    padding, where the block handles sit). */
-.month {
+.nav {
   position: sticky;
   top: 0;
   z-index: 3;
-  margin: 0 0 6px;
-  padding: 18px 54px 10px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 54px 14px;
+  padding: 14px 0 12px;
+  border-bottom: 1px solid var(--border);
   background: var(--bg);
-  font: 700 26px/1.2 var(--font-display);
-  color: var(--text);
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* The left chevron: the right one turned round. */
+.previous svg {
+  transform: rotate(180deg);
 }
 
 .week {
@@ -110,8 +119,7 @@
   margin-left: auto;
 }
 
-/* A week whose editor is not built yet keeps about a week's height, so the scroll bar and the
-   reading position stay steady while weeks turn into editors. */
+/* A week whose editor is not built yet keeps about a week's height. */
 .pending {
   min-height: 480px;
 }

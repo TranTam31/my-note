@@ -331,6 +331,7 @@ function Workbench({
         if (target.weekId) {
           view.scroll = { main: 0, mainAnchor: { blockId: target.weekId, offset: 0 } };
         }
+        if (target.weekStart) view.journalWeek = target.weekStart;
         const active = activePageTab(latest.current.session);
         // The weeks asked for where they are shown already: nothing to do.
         const here = active?.current;
@@ -339,7 +340,8 @@ function Workbench({
           here?.main === journalId &&
           !here.journal &&
           !target.mode &&
-          !target.weekId
+          !target.weekId &&
+          !target.weekStart
         ) {
           return;
         }
