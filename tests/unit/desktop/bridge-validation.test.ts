@@ -245,4 +245,33 @@ describe('bridge request validation', () => {
       expect(validateRequest('edit.run', { command })).toMatchObject({ ok: false });
     }
   });
+
+  it('takes a Journal conversion’s preview and its reviewed choices (P14.8)', () => {
+    const id = '0b8f5e7c-3f4a-4b7e-9c1d-2a6e8f0b1c3d';
+    const hash = 'a'.repeat(64);
+    const ok = (op: Parameters<typeof validateRequest>[0], payload: unknown) =>
+      expect(validateRequest(op, payload)).toMatchObject({ ok: true });
+    const refused = (op: Parameters<typeof validateRequest>[0], payload: unknown) =>
+      expect(validateRequest(op, payload)).toMatchObject({ ok: false });
+    const choices = { weekStarts: { [id]: '2026-01-05' }, intoDay: { [id]: '2025-12-30' } };
+    ok('journal.convertPreview', { rootId: id, today: '2026-12-16' });
+    ok('journal.convertPreview', { rootId: id, today: '2026-12-16', choices });
+    ok('journal.convert', { rootId: id, today: '2026-12-16', choices, sourceHash: hash });
+    refused('journal.convertPreview', { rootId: 'journal', today: '2026-12-16' });
+    refused('journal.convertPreview', { rootId: id, today: '2026-02-30' });
+    // A week starts on a Monday; a day is a real date; nothing else is a choice.
+    refused('journal.convertPreview', {
+      rootId: id,
+      today: '2026-12-16',
+      choices: { weekStarts: { [id]: '2026-01-06' } },
+    });
+    refused('journal.convertPreview', {
+      rootId: id,
+      today: '2026-12-16',
+      choices: { intoDay: { [id]: 'tomorrow' } },
+    });
+    refused('journal.convertPreview', { rootId: id, today: '2026-12-16', choices: { all: true } });
+    refused('journal.convert', { rootId: id, today: '2026-12-16' });
+    refused('journal.convert', { rootId: id, today: '2026-12-16', sourceHash: 'abc' });
+  });
 });

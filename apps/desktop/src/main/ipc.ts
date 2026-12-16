@@ -35,6 +35,12 @@ import type { WebTabs } from './web-tabs';
 import type { WorkerHost } from './worker-host';
 import { listWorkspaces, takeWorkspace } from './workspaces';
 
+/** Worker operations that may take longer than the usual 30 s (a whole journal's conversion). */
+const SLOW_OPERATIONS: Partial<Record<string, number>> = {
+  'journal.convertPreview': 2 * 60 * 1000,
+  'journal.convert': 10 * 60 * 1000,
+};
+
 export interface BridgeOptions {
   host: WorkerHost;
   policy: UrlPolicy;
@@ -102,7 +108,7 @@ export function registerBridge(options: BridgeOptions): void {
           error: { code: 'test-failure', message: 'Saving is turned off for this test.' },
         };
       }
-      return options.host.request(name as WorkerOperationName, valid);
+      return options.host.request(name as WorkerOperationName, valid, SLOW_OPERATIONS[name]);
     },
   );
 }

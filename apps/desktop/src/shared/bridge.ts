@@ -4,6 +4,8 @@ import type {
   ApplyChangesRequest,
   ApplyChangesResult,
   BlockRow,
+  ConvertChoices,
+  ConvertNotice,
   DatabaseProps,
   LinkPreview,
   RecordValues,
@@ -22,6 +24,8 @@ import type {
   DayChanges,
   EditedDay,
   EditedPageRow,
+  JournalConversionPreview,
+  JournalConversionResult,
   MonthView,
   ReadDay,
   ReadWeek,
@@ -48,6 +52,10 @@ import type {
 
 export type {
   AssetInfo,
+  ConvertChoices,
+  ConvertNotice,
+  JournalConversionPreview,
+  JournalConversionResult,
   SearchHit,
   SavedSite,
   Backlink,
@@ -642,6 +650,19 @@ export interface Operations {
   'journal.month': { payload: { month: string }; result: MonthView };
   /** The year view (§14.3): counts per day, per month and in all. */
   'journal.year': { payload: { year: number }; result: YearView };
+  /**
+   * Converting a Notion journal already in the workspace (§14.3, PLAN.md P14.8): what would be
+   * written and every guess made, without writing.
+   */
+  'journal.convertPreview': {
+    payload: { rootId: string; today: string; choices?: ConvertChoices };
+    result: JournalConversionPreview;
+  };
+  /** Writes the reviewed conversion in one transaction; the source pages stay as they were. */
+  'journal.convert': {
+    payload: { rootId: string; today: string; choices?: ConvertChoices; sourceHash: string };
+    result: JournalConversionResult;
+  };
   /** The topic view (§14.3): a few weeks of a topic's items, newest first. */
   'topics.view': {
     payload: {
@@ -809,6 +830,8 @@ export const OPERATION_NAMES = [
   'history.dayChanges',
   'journal.month',
   'journal.year',
+  'journal.convertPreview',
+  'journal.convert',
   'topics.view',
   'topics.list',
   'topics.create',

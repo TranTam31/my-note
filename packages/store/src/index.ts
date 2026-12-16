@@ -42,6 +42,7 @@ export * from './sites';
 export * from './journal';
 export * from './journal-read';
 export * from './topic-view';
+export * from './journal-convert';
 export {
   editedPagesOn,
   pageHistory,

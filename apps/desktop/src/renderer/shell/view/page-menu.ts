@@ -1,5 +1,6 @@
 // The ⋯ menu of the page in the main view: the same page operations as the sidebar's menu, for
 // the page that is open.
+import { convertIntoJournal } from '../../dialogs/journal-convert/JournalConvert';
 import { pickPage } from '../../dialogs/page-picker/picker';
 import { request } from '../../services/bridge';
 import { nav } from '../../services/navigation';
@@ -48,6 +49,13 @@ export function pageMenuItems(
         if (editor) void editor.mentionLinks();
         else notify({ message: 'Open the page to turn its links into mentions.' });
       },
+    },
+    {
+      // A Notion journal imported as pages becomes weeks and days (§14.3, PLAN.md P14.8).
+      label: 'Convert into Journal…',
+      icon: 'cal',
+      testId: 'page-convert-journal',
+      run: () => void convertIntoJournal(pageId),
     },
     {
       label: 'Move to…',

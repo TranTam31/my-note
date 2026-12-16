@@ -21,6 +21,7 @@ import type { RecoveryEntry, ScrollAnchor } from '../../../shared/bridge';
 import { PageEditor } from '../../editor/PageEditor';
 import { editorFor } from '../../editor/saving/open-editors';
 import { call, errorMessage } from '../../services/bridge';
+import { subscribeJournalWeeks } from '../../services/journal-events';
 import { notify } from '../../services/notices';
 import { bumpRevision } from '../../services/workspace';
 import { Button } from '../../ui/button/Button';
@@ -71,6 +72,8 @@ export function JournalView({
   onScroll,
 }: JournalViewProps) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
+  /** Raised when weeks were written elsewhere: every week is read again from the store. */
+  const [generation, setGeneration] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [initial] = useState(initialAnchor);
 
@@ -80,8 +83,22 @@ export function JournalView({
       (weeks) => !cancelled && setLoad({ state: 'ready', weeks }),
       (error: unknown) => !cancelled && setLoad({ state: 'failed', message: errorMessage(error) }),
     );
+    // Weeks written elsewhere (a conversion): the list is read again, and each week with it (its
+    // editor is rebuilt from the store, since a patch would not bring new blocks' children).
+    // Editors were saved first, and the dialog that wrote them kept the keys from them.
+    const unsubscribe = subscribeJournalWeeks(() => {
+      loadWeeks(journalId, currentWeek()).then(
+        (weeks) => {
+          if (cancelled) return;
+          setLoad({ state: 'ready', weeks });
+          setGeneration((n) => n + 1);
+        },
+        (error: unknown) => notify({ message: errorMessage(error), tone: 'error' }),
+      );
+    });
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, [journalId]);
 
@@ -274,7 +291,7 @@ export function JournalView({
                 ) : null;
               if (entry.kind === 'week') {
                 return (
-                  <div key={entry.week.id}>
+                  <div key={`${entry.week.id}:${generation}`}>
                     {heading}
                     <JournalWeek
                       week={entry.week}

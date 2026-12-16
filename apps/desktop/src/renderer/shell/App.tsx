@@ -22,6 +22,7 @@ import { SearchDialog } from '../dialogs/search/SearchDialog';
 import { PasteReport } from '../dialogs/paste-report/PasteReport';
 import { CsvImport } from '../dialogs/import-report/CsvImport';
 import { ImportReport } from '../dialogs/import-report/ImportReport';
+import { JournalConvertDialog } from '../dialogs/journal-convert/JournalConvert';
 import { LinkMentionsDialog } from '../dialogs/link-mentions/LinkMentions';
 import { BackupPassword } from '../dialogs/import-report/BackupPassword';
 import { openSettings } from '../dialogs/settings/settings';
@@ -660,6 +661,7 @@ function Workbench({
       <PasteReport />
       <ImportReport />
       <LinkMentionsDialog />
+      <JournalConvertDialog />
       <CsvImport />
       <BackupPassword />
       <SettingsDialog />

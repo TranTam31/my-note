@@ -45,6 +45,19 @@ const position = z
   .strict()
   .refine((p) => p.before === undefined || p.after === undefined, 'before or after, not both');
 const title = z.string().max(10_000);
+/** The answers to a Journal conversion's review (§14.3): a week per page, a day per block. */
+const convertChoices = z
+  .object({
+    weekStarts: z
+      .record(id, z.string().refine(isWeekStart))
+      .refine((r) => Object.keys(r).length <= 10_000)
+      .optional(),
+    intoDay: z
+      .record(id, z.string().refine(isIsoDate))
+      .refine((r) => Object.keys(r).length <= 10_000)
+      .optional(),
+  })
+  .strict();
 /** Trimmed and checked again by the store; spaces inside are collapsed there. */
 const topicName = z
   .string()
@@ -384,6 +397,17 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'history.dayChanges': z.object({ pageId: id, day: z.string().refine(isIsoDate) }).strict(),
   'journal.month': z.object({ month: z.string().refine(isMonthKey) }).strict(),
   'journal.year': z.object({ year: z.number().int().min(1000).max(9999) }).strict(),
+  'journal.convertPreview': z
+    .object({ rootId: id, today: z.string().refine(isIsoDate), choices: convertChoices.optional() })
+    .strict(),
+  'journal.convert': z
+    .object({
+      rootId: id,
+      today: z.string().refine(isIsoDate),
+      choices: convertChoices.optional(),
+      sourceHash: z.string().regex(/^[0-9a-f]{64}$/),
+    })
+    .strict(),
   'topics.view': z
     .object({
       topicId: id,

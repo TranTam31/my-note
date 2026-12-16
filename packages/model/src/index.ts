@@ -15,5 +15,6 @@ export * from './media';
 export * from './search';
 export * from './web-address';
 export * from './journal/dates';
+export * from './journal/convert';
 export * from './topics';
 export { newId } from './uuid';
