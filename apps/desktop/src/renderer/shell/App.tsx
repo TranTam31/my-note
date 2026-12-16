@@ -7,6 +7,7 @@ import type {
   RecoveryEntry,
   ScrollAnchor,
   Tab,
+  View,
   WorkspaceInfo,
 } from '../../shared/bridge';
 import { flushAll, registerFlush } from '../editor/saving/flush-registry';
@@ -321,6 +322,32 @@ function Workbench({
     };
     setNavigator({
       openPage,
+      openJournal: (target, how) => {
+        const journalId = getWorkspace()?.journalId;
+        if (!journalId) return;
+        const view: View = { main: journalId };
+        if (target.mode) view.journal = target.mode;
+        if (target.weekId) {
+          view.scroll = { main: 0, mainAnchor: { blockId: target.weekId, offset: 0 } };
+        }
+        const active = activePageTab(latest.current.session);
+        // The weeks asked for where they are shown already: nothing to do.
+        const here = active?.current;
+        if (
+          (how === 'replace' || how === 'peek') &&
+          here?.main === journalId &&
+          !here.journal &&
+          !target.mode &&
+          !target.weekId
+        ) {
+          return;
+        }
+        if (how === 'newTab' && active)
+          dispatch({ type: 'newTab', pageId: journalId, front: false, view });
+        else if (how === 'newTabFront' || how === 'newTab' || !active) {
+          void go({ type: 'newTab', pageId: journalId, front: true, view });
+        } else void go({ type: 'openView', view, replace: target.replace === true });
+      },
       openWeb: (url, front) => {
         const tab = newWebTab(url);
         if (front || url === null) {
@@ -420,8 +447,13 @@ function Workbench({
       const tab =
         order.map((id) => journalTabs.find((t) => t.id === id)).find((t) => t !== undefined) ??
         journalTabs[0];
-      if (tab?.id === session.activeTabId) requestToday();
-      else if (tab) void go({ type: 'activate', tabId: tab.id }).then(requestToday);
+      // A tab showing a month, a year or a topic goes back to the weeks first.
+      const toWeeks = async () => {
+        if (tab?.current.journal) await go({ type: 'openView', view: { main: journalId } });
+        requestToday();
+      };
+      if (tab?.id === session.activeTabId) void toWeeks();
+      else if (tab) void go({ type: 'activate', tabId: tab.id }).then(toWeeks);
       else void go({ type: 'newTab', pageId: journalId, front: true }).then(requestToday);
     };
     const onKey = (event: KeyboardEvent) => {

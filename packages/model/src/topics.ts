@@ -364,3 +364,11 @@ export function knownTopics(topics: readonly Topic[], ids: readonly string[]): s
   const known = new Set(topics.map((t) => t.id));
   return [...new Set(ids)].filter((id) => known.has(id));
 }
+
+/** Where a topic view's items come from: Journal blocks, blocks in pages, pages through their
+ * edit activity, and untagged blocks that mention a tagged page (§14.3). */
+export const TOPIC_SOURCES = ['journal', 'blocks', 'pages', 'mentions'] as const;
+export type TopicSource = (typeof TOPIC_SOURCES)[number];
+
+/** The most weeks one topic view request may read. */
+export const TOPIC_VIEW_MAX_WEEKS = 52;

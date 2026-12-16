@@ -1,6 +1,7 @@
 import {
   applyChangesRequestSchema,
   isIsoDate,
+  isMonthKey,
   isWeekStart,
   MAX_ASSET_BYTES,
   PAGE_WIDTH_MAX,
@@ -9,6 +10,8 @@ import {
   MAX_TOPIC_NAME,
   MAX_TOPICS_PER_BLOCK,
   TOPIC_COLORS,
+  TOPIC_SOURCES,
+  TOPIC_VIEW_MAX_WEEKS,
 } from '@mynote/model';
 import { z } from 'zod';
 import {
@@ -17,6 +20,7 @@ import {
   LOCK_IDLE_CHOICES,
   MAX_SPELLCHECK_LANGUAGES,
   THEME_CHOICES,
+  TOPIC_RANGES,
   WEB_TAB_COMMANDS,
   type BridgeResult,
   type OperationName,
@@ -91,6 +95,19 @@ const webUrl = z
 const fileName = z.string().min(1).max(1_000);
 
 const MAX_HISTORY = 50;
+const journalMode = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('month'), month: z.string().refine(isMonthKey) }).strict(),
+  z.object({ kind: z.literal('year'), year: z.number().int().min(1000).max(9999) }).strict(),
+  z
+    .object({
+      kind: z.literal('topic'),
+      topicId: id,
+      only: z.literal(true).optional(),
+      range: z.enum(TOPIC_RANGES).optional(),
+      hide: z.array(z.enum(TOPIC_SOURCES)).max(TOPIC_SOURCES.length).optional(),
+    })
+    .strict(),
+]);
 const MAX_TABS = 100;
 const scrollAnchor = z.object({ blockId: id, offset: z.number().min(-1e6).max(1e6) }).strict();
 const view = z
@@ -98,6 +115,7 @@ const view = z
     main: id,
     peek: id.optional(),
     journalWeek: z.string().refine(isWeekStart).optional(),
+    journal: journalMode.optional(),
     scroll: z
       .object({
         main: z.number().nonnegative().max(1e9),
@@ -364,6 +382,19 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
     .object({ from: z.string().refine(isIsoDate), to: z.string().refine(isIsoDate) })
     .strict(),
   'history.dayChanges': z.object({ pageId: id, day: z.string().refine(isIsoDate) }).strict(),
+  'journal.month': z.object({ month: z.string().refine(isMonthKey) }).strict(),
+  'journal.year': z.object({ year: z.number().int().min(1000).max(9999) }).strict(),
+  'topics.view': z
+    .object({
+      topicId: id,
+      subTopics: z.boolean(),
+      from: z.string().refine(isIsoDate).optional(),
+      to: z.string().refine(isIsoDate).optional(),
+      sources: z.array(z.enum(TOPIC_SOURCES)).max(TOPIC_SOURCES.length),
+      before: z.string().refine(isWeekStart).optional(),
+      weeks: z.number().int().min(1).max(TOPIC_VIEW_MAX_WEEKS).optional(),
+    })
+    .strict(),
   'topics.list': empty,
   'topics.create': z
     .object({

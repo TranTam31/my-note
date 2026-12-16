@@ -1,8 +1,21 @@
 // The bar at the top of the main view (design/ui-prototype.html, `.topbar`): back and forward,
 // the breadcrumb of the page, the save status, how many places link here, and the page menu.
 // The active tab flows into it, so the breadcrumb reads as that tab's address.
+import {
+  isoWeek,
+  localDate,
+  monthKey,
+  parseMonthKey,
+  topicLabel,
+  topicOutline,
+  weekMonth,
+  weekStartOf,
+} from '@mynote/model';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { JournalMode } from '../../../shared/bridge';
+import { nav } from '../../services/navigation';
+import { currentTopics, reloadTopics, useTopics } from '../../services/topics';
 import { call } from '../../services/bridge';
 import { useTarget } from '../../services/targets';
 import { usePageZoom, useZoomFlash, zoomPages } from '../../services/zoom';
@@ -22,13 +35,25 @@ import styles from './View.module.css';
 
 export interface ViewBarProps {
   pageId: string;
+  /** A Journal tab's month, year or topic; its weeks when left out (§14.3). */
+  journal?: JournalMode | undefined;
+  /** A Journal tab: the Monday of the week at the top of its weeks. */
+  journalWeek?: string | undefined;
   canGoBack: boolean;
   canGoForward: boolean;
   onBack(): void;
   onForward(): void;
 }
 
-export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: ViewBarProps) {
+export function ViewBar({
+  pageId,
+  journal: mode,
+  journalWeek,
+  canGoBack,
+  canGoForward,
+  onBack,
+  onForward,
+}: ViewBarProps) {
   const target = useTarget(pageId);
   const journal = isJournal(pageId);
   // The Journal has no backlinks or page menu of its own (§14.3).
@@ -39,6 +64,15 @@ export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: 
   const layout = usePageLayoutPanel(pageId, 'main');
   const editedPages = useEditedPagesOn();
   const [managingTopics, setManagingTopics] = useState(false);
+  const topics = useTopics();
+  const topicMode = mode?.kind === 'topic' ? mode : null;
+  /** Topics in the bar: the view of the first topic, or the tree to make one when there is none. */
+  const openTopics = async () => {
+    if (currentTopics().length === 0) await reloadTopics();
+    const first = topicOutline(currentTopics())[0];
+    if (first) nav.openJournal({ mode: { kind: 'topic', topicId: first.topic.id } }, 'replace');
+    else setManagingTopics(true);
+  };
   return (
     <header className={styles.bar} data-testid="view-bar">
       <div className={styles.nav}>
@@ -60,12 +94,34 @@ export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: 
         />
       </div>
       {journal ? (
-        <span
-          className={[styles.crumbs, styles.current, styles.journalCrumb].join(' ')}
-          data-testid="breadcrumb"
-        >
-          <Icon name="journal" size={14} />
-          Journal
+        <span className={[styles.crumbs, styles.journalCrumb].join(' ')} data-testid="breadcrumb">
+          {mode ? (
+            <button
+              type="button"
+              className={styles.crumbButton}
+              data-testid="journal-crumb"
+              onClick={() => nav.openJournal({}, 'replace')}
+            >
+              <Icon name="journal" size={14} />
+              Journal
+            </button>
+          ) : (
+            <span className={styles.current}>
+              <Icon name="journal" size={14} />
+              Journal
+            </span>
+          )}
+          {topicMode && (
+            <>
+              <span className={styles.crumbSep}>/</span>
+              <span>Topics</span>
+              <span className={styles.crumbSep}>/</span>
+              <span className={styles.current}>
+                <Icon name="hash" size={14} />
+                {topicLabel(topics, topicMode.topicId) || 'Topic'}
+              </span>
+            </>
+          )}
         </span>
       ) : (
         <Breadcrumbs key={pageId} pageId={pageId} />
@@ -73,28 +129,46 @@ export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: 
       <SaveStatus />
       <div className={styles.actions}>
         <ZoomIndicator zoom={zoom} flash={zoomFlash} onChange={zoomPages} />
-        {journal && (
-          // The topic tree is defined on the Journal (§14.3); the topic view joins it in P14.7.
+        {journal && !topicMode && <ModeSwitch mode={mode} journalWeek={journalWeek} />}
+        {journal && !topicMode && (
+          // The topic view; the tree itself is managed from there (§14.3).
           <button
             type="button"
             className={styles.textButton}
-            title="Manage the topics blocks and pages are tagged with"
+            title="Read by topic"
             data-testid="journal-topics"
-            onClick={() => setManagingTopics(true)}
+            onClick={() => void openTopics()}
           >
             <Icon name="hash" size={15} />
             Topics
           </button>
         )}
+        {topicMode && (
+          <button
+            type="button"
+            className={styles.textButton}
+            title="Rename, colour, nest and delete topics"
+            data-testid="journal-manage-topics"
+            onClick={() => setManagingTopics(true)}
+          >
+            <Icon name="edit" size={15} />
+            Manage topics
+          </button>
+        )}
         {managingTopics &&
           // Over the whole window: the bar's own layer sits under the Journal's month headings.
           createPortal(<ManageTopics onClose={() => setManagingTopics(false)} />, document.body)}
-        {journal && (
-          // The switch is one setting for this device, for every Journal tab (§14.3).
+        {journal && !topicMode && (
+          // The switch is one setting for this device, for every Journal tab (§14.3). It acts on
+          // the weeks only; in a month or a year it stays in place, disabled, so the bar keeps
+          // its layout.
           <button
             type="button"
             className={[styles.textButton, styles.toggleButton].join(' ')}
-            title="Show the pages edited each day"
+            title={
+              mode ? 'Edited pages shows under the days in Weeks' : 'Show the pages edited each day'
+            }
+            disabled={mode !== undefined}
             aria-pressed={editedPages}
             data-testid="journal-edited"
             onClick={() => setEditedPagesOn(!editedPages)}
@@ -110,7 +184,11 @@ export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: 
             className={[styles.textButton, styles.todayButton].join(' ')}
             title="Today (Ctrl+J)"
             data-testid="journal-today"
-            onClick={requestToday}
+            onClick={() => {
+              // From a month, a year or a topic, back to the weeks first.
+              if (mode) nav.openJournal({}, 'replace');
+              requestToday();
+            }}
           >
             <Icon name="today" size={15} />
             Today
@@ -180,5 +258,48 @@ function BacklinkCount({ pageId }: { pageId: string }) {
       <Icon name="link" size={14} />
       {value}
     </button>
+  );
+}
+
+/** Weeks, Month and Year (design/journal.html): each a step in the tab's history. */
+function ModeSwitch({
+  mode,
+  journalWeek,
+}: {
+  mode: JournalMode | undefined;
+  journalWeek: string | undefined;
+}) {
+  const today = localDate(new Date());
+  // The month and year to open: those of what the tab shows now.
+  let year: number;
+  let month: number;
+  if (mode?.kind === 'month') ({ year, month } = parseMonthKey(mode.month));
+  else if (mode?.kind === 'year') {
+    year = mode.year;
+    month = year === isoWeek(today).year ? weekMonth(weekStartOf(today)).month : 12;
+  } else ({ year, month } = weekMonth(weekStartOf(journalWeek ?? today)));
+  const shown = mode?.kind ?? 'weeks';
+  const choices: { kind: 'weeks' | 'month' | 'year'; label: string; mode?: JournalMode }[] = [
+    { kind: 'weeks', label: 'Weeks' },
+    { kind: 'month', label: 'Month', mode: { kind: 'month', month: monthKey(year, month) } },
+    { kind: 'year', label: 'Year', mode: { kind: 'year', year } },
+  ];
+  return (
+    <div className={styles.seg} role="group" aria-label="Show">
+      {choices.map((choice) => (
+        <button
+          key={choice.kind}
+          type="button"
+          aria-pressed={shown === choice.kind}
+          data-testid={`journal-mode-${choice.kind}`}
+          onClick={() =>
+            shown !== choice.kind &&
+            nav.openJournal(choice.mode ? { mode: choice.mode } : {}, 'replace')
+          }
+        >
+          {choice.label}
+        </button>
+      ))}
+    </div>
   );
 }

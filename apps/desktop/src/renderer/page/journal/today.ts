@@ -1,7 +1,16 @@
 // Today (PLAN.md P14.3, ARCHITECTURE.md §14.3): Ctrl+J asks the Journal view on screen to go to
 // the current week with the caret in today. The tab may only just be opening or coming forward,
 // so the request waits here until a shown Journal view takes it.
-import { localDate, monthLabel, weekMonth, weekStartOf } from '@mynote/model';
+import {
+  localDate,
+  monthLabel,
+  parseMonthKey,
+  topicLabel,
+  weekMonth,
+  weekStartOf,
+  type Topic,
+} from '@mynote/model';
+import type { View } from '../../../shared/bridge';
 
 let pending = false;
 const listeners = new Set<() => void>();
@@ -35,4 +44,24 @@ export function journalTitle(weekStart: string | undefined, now = new Date()): s
   if (!weekStart || weekStart === currentWeek(now)) return 'Journal';
   const { year, month } = weekMonth(weekStart);
   return `Journal · ${monthLabel(year, month)}`;
+}
+
+/**
+ * A Journal tab's title for what it shows: the weeks as `journalTitle` names them, "Journal ·
+ * December 2026" for a month, "Journal · 2026" for a year, "# Music › Piano" for a topic.
+ */
+export function journalViewTitle(
+  view: Pick<View, 'journal' | 'journalWeek'>,
+  topics: readonly Topic[],
+  now = new Date(),
+): string {
+  const mode = view.journal;
+  if (!mode) return journalTitle(view.journalWeek, now);
+  if (mode.kind === 'month') {
+    const { year, month } = parseMonthKey(mode.month);
+    return `Journal · ${monthLabel(year, month)}`;
+  }
+  if (mode.kind === 'year') return `Journal · ${mode.year}`;
+  const label = topicLabel(topics, mode.topicId);
+  return label ? `# ${label}` : 'Topic';
 }

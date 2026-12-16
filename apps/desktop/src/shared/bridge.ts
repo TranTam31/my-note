@@ -9,6 +9,7 @@ import type {
   RecordValues,
   Topic,
   TopicColor,
+  TopicSource,
   ViewLayout,
 } from '@mynote/model';
 import type {
@@ -21,6 +22,17 @@ import type {
   DayChanges,
   EditedDay,
   EditedPageRow,
+  MonthView,
+  ReadDay,
+  ReadWeek,
+  TopicItem,
+  TopicPageRef,
+  TopicView,
+  TopicWeek,
+  YearDay,
+  YearMonth,
+  YearView,
+  YearWeek,
   RecordDetails,
   PageListEntry,
   PagePath,
@@ -46,6 +58,17 @@ export type {
   DayChanges,
   EditedDay,
   EditedPageRow,
+  MonthView,
+  ReadDay,
+  ReadWeek,
+  TopicItem,
+  TopicPageRef,
+  TopicView,
+  TopicWeek,
+  YearDay,
+  YearMonth,
+  YearView,
+  YearWeek,
   RecordDetails,
   PageListEntry,
   PagePath,
@@ -288,11 +311,35 @@ export interface ScrollAnchor {
 }
 
 /** What a tab shows (§9.2): a page, maybe a side peek, and where each was scrolled to. */
+/** A date range of the topic view, counted back from today. */
+export const TOPIC_RANGES = ['all', '30d', '12m', 'year', 'lastYear'] as const;
+export type TopicRange = (typeof TOPIC_RANGES)[number];
+
+/**
+ * What a Journal tab shows besides its weeks (§14.3): a month, a year, or a topic with its
+ * filters. No mode is the weeks.
+ */
+export type JournalMode =
+  | { kind: 'month'; month: string }
+  | { kind: 'year'; year: number }
+  | {
+      kind: 'topic';
+      topicId: string;
+      /** This level only: sub-topics left out. */
+      only?: true;
+      /** All time when left out. */
+      range?: TopicRange;
+      /** Sources switched off. */
+      hide?: TopicSource[];
+    };
+
 export interface View {
   main: string;
   peek?: string;
   /** A Journal view: the Monday of the week at its top, for the tab's title (§14.3). */
   journalWeek?: string;
+  /** A Journal view's month, year or topic; the weeks when left out (§14.3). */
+  journal?: JournalMode;
   scroll?: {
     main: number;
     peek?: number;
@@ -591,6 +638,23 @@ export interface Operations {
   'journal.editedPages': { payload: { from: string; to: string }; result: EditedDay[] };
   /** One page's changes on one day, for the side peek's tints (§14.3). */
   'history.dayChanges': { payload: { pageId: string; day: string }; result: DayChanges };
+  /** The month view (§14.3): the month's weeks, their own blocks and a line per day. */
+  'journal.month': { payload: { month: string }; result: MonthView };
+  /** The year view (§14.3): counts per day, per month and in all. */
+  'journal.year': { payload: { year: number }; result: YearView };
+  /** The topic view (§14.3): a few weeks of a topic's items, newest first. */
+  'topics.view': {
+    payload: {
+      topicId: string;
+      subTopics: boolean;
+      from?: string;
+      to?: string;
+      sources: TopicSource[];
+      before?: string;
+      weeks?: number;
+    };
+    result: TopicView;
+  };
   /** The topic tree and how many live blocks and pages carry each topic (§14.3). */
   'topics.list': {
     payload: Record<string, never>;
@@ -743,6 +807,9 @@ export const OPERATION_NAMES = [
   'journal.setWeekTitle',
   'journal.editedPages',
   'history.dayChanges',
+  'journal.month',
+  'journal.year',
+  'topics.view',
   'topics.list',
   'topics.create',
   'topics.update',

@@ -2,11 +2,16 @@
 // containment and codecs.
 import {
   addDays,
+  addMonths,
   allowsChild,
   blockTypes,
   daysBetween,
   inWeek,
   isIsoDate,
+  isMonthKey,
+  monthWeekStarts,
+  shortDayLabel,
+  yearWeekStarts,
   isoWeek,
   isWeekStart,
   localDate,
@@ -111,6 +116,34 @@ describe('weeks', () => {
     expect(weekLabel('2026-12-14')).toBe('Week 51 · 14–20 Dec 2026');
     expect(weekLabel('2026-01-26')).toBe('Week 5 · 26 Jan – 1 Feb 2026');
     expect(weekLabel('2025-12-29')).toBe('Week 1 · 29 Dec 2025 – 4 Jan 2026');
+  });
+});
+
+describe('months and years of weeks (P14.7)', () => {
+  it('read and step through months written YYYY-MM', () => {
+    expect(isMonthKey('2026-12')).toBe(true);
+    for (const bad of ['2026-13', '2026-00', '2026-1', '26-12', 2026, '0999-01']) {
+      expect(isMonthKey(bad)).toBe(false);
+    }
+    expect(addMonths('2026-12', 1)).toBe('2027-01');
+    expect(addMonths('2026-01', -1)).toBe('2025-12');
+    expect(addMonths('2026-05', -17)).toBe('2024-12');
+  });
+
+  it('hold the weeks whose Thursday falls in them', () => {
+    // December 2026: Thursday 3 Dec (week of 30 Nov) to Thursday 31 Dec (week of 28 Dec).
+    expect(monthWeekStarts('2026-12')).toEqual({ first: '2026-11-30', last: '2026-12-28' });
+    // February 2026 starts on a Sunday: its first Thursday is 5 Feb.
+    expect(monthWeekStarts('2026-02')).toEqual({ first: '2026-02-02', last: '2026-02-23' });
+    // 2026 begins with the week of 29 Dec 2025 (Thursday 1 Jan) and has 53 weeks.
+    expect(yearWeekStarts(2026)).toEqual({ first: '2025-12-29', last: '2026-12-28' });
+    expect(yearWeekStarts(2027)).toEqual({ first: '2027-01-04', last: '2027-12-27' });
+    for (const year of [2024, 2025, 2026, 2027]) {
+      const { first, last } = yearWeekStarts(year);
+      expect(isoWeek(first)).toEqual({ year, week: 1 });
+      expect(isoWeek(addDays(last, 7)).week).toBe(1);
+    }
+    expect(shortDayLabel('2026-12-14')).toBe('Mon 14');
   });
 });
 

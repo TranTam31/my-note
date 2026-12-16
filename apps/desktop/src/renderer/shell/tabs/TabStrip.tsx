@@ -10,7 +10,8 @@ import { MenuPopup, type MenuItem } from '../../ui/menu/Menu';
 import styles from './TabStrip.module.css';
 import { displayTitle, useTarget } from '../../services/targets';
 import { Icon } from '../../ui/icon/Icon';
-import { journalTitle } from '../../page/journal/today';
+import { journalViewTitle } from '../../page/journal/today';
+import { useTopics } from '../../services/topics';
 import { isJournal } from '../../services/workspace';
 
 export interface TabStripProps {
@@ -135,8 +136,9 @@ function PageTabButton({ tab, ...rest }: TabButtonProps & { tab: Tab }) {
   const target = useTarget(tab.current.main);
   // The Journal is named by what the tab shows (§14.3).
   const journal = isJournal(tab.current.main);
+  const topics = useTopics();
   const title = journal
-    ? journalTitle(tab.current.journalWeek)
+    ? journalViewTitle(tab.current, topics)
     : target === undefined
       ? ''
       : displayTitle(target);
@@ -144,7 +146,11 @@ function PageTabButton({ tab, ...rest }: TabButtonProps & { tab: Tab }) {
   return (
     <TabFrame {...rest} tabId={tab.id} title={title} gone={gone} pageId={tab.current.main}>
       <span className={styles.icon} aria-hidden="true">
-        {journal ? <Icon name="journal" size={14} /> : (target?.icon ?? '📄')}
+        {journal ? (
+          <Icon name={tab.current.journal?.kind === 'topic' ? 'hash' : 'journal'} size={14} />
+        ) : (
+          (target?.icon ?? '📄')
+        )}
       </span>
       <span className={styles.title}>{title}</span>
       {tab.current.peek !== undefined && <PeekBadge pageId={tab.current.peek} />}

@@ -363,3 +363,55 @@ describe('scroll anchors and tabs kept mounted (PLAN.md P13.2)', () => {
     expect(keptTabIds(state.session, [web!, page!], () => false)).toEqual([page]);
   });
 });
+
+describe('Journal views in a tab (P14.7)', () => {
+  const journal = 'journal';
+  const month = { kind: 'month' as const, month: '2026-12' };
+  it('a mode is a step in the history; arrows and filters change it in place', () => {
+    let state = initialTabs(journal);
+    state = run(state, { type: 'openView', view: { main: journal, journal: month } });
+    expect(current(state).journal).toEqual(month);
+    expect(activeTab(state.session).back).toHaveLength(1);
+    // The previous month replaces the view: Back still goes to the weeks.
+    state = run(state, {
+      type: 'openView',
+      view: { main: journal, journal: { kind: 'month', month: '2026-11' } },
+      replace: true,
+    });
+    expect(activeTab(state.session).back).toHaveLength(1);
+    // The same view again changes nothing.
+    expect(
+      run(state, {
+        type: 'openView',
+        view: { main: journal, journal: { kind: 'month', month: '2026-11' } },
+      }),
+    ).toBe(state);
+    state = run(state, { type: 'back' });
+    expect(current(state).journal).toBeUndefined();
+  });
+
+  it('a week opened from a view comes with its place; a new tab may open at a view', () => {
+    let state = initialTabs(journal);
+    const anchor = { blockId: 'week', offset: 0 };
+    state = run(state, { type: 'openView', view: { main: journal, journal: month } });
+    state = run(state, {
+      type: 'openView',
+      view: { main: journal, scroll: { main: 0, mainAnchor: anchor } },
+    });
+    expect(current(state).scroll?.mainAnchor).toEqual(anchor);
+    state = run(state, {
+      type: 'newTab',
+      pageId: journal,
+      front: true,
+      view: { main: journal, journal: { kind: 'year', year: 2026 } },
+    });
+    expect(current(state).journal).toEqual({ kind: 'year', year: 2026 });
+  });
+
+  it('the side peek opens and closes over a mode without losing it', () => {
+    let state = initialTabs(journal);
+    state = run(state, { type: 'openView', view: { main: journal, journal: month } });
+    state = run(state, { type: 'openPeek', pageId: 'page' }, { type: 'closePeek' });
+    expect(current(state).journal).toEqual(month);
+  });
+});

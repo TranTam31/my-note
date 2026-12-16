@@ -1,0 +1,242 @@
+/* Stored blocks drawn without an editor (the Journal's read-only views, §14.3). */
+.blocks {
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--text);
+  min-width: 0;
+}
+
+/* Buttons start plain; each class below gives its own look (`:where` keeps this weakest). */
+:where(.blocks) button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.block {
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 0;
+  border-radius: 4px;
+}
+
+.marker {
+  flex: none;
+  min-width: 16px;
+  color: var(--text-2);
+  text-align: center;
+  user-select: none;
+}
+
+.text {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.children {
+  padding-left: 22px;
+}
+
+.h1,
+.h2,
+.h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+.h1 {
+  font-size: 1.45em;
+}
+
+.h2 {
+  font-size: 1.25em;
+}
+
+.h3 {
+  font-size: 1.1em;
+}
+
+.check {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  margin-top: 4px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 3px;
+  color: var(--accent-text);
+}
+
+.check[data-checked='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.checked {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+.twisty {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border-radius: 4px;
+  color: var(--text-2);
+}
+
+.twisty:hover {
+  background: var(--bg-hover);
+}
+
+.quote {
+  border-left: 3px solid var(--text);
+  padding-left: 12px;
+  margin: 2px 0;
+}
+
+.callout {
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin: 2px 0;
+  background: var(--bg-subtle);
+}
+
+.code {
+  margin: 4px 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font:
+    13px/1.5 Consolas,
+    'Cascadia Mono',
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.inlineCode {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--bg-hover);
+  font:
+    0.9em Consolas,
+    'Cascadia Mono',
+    monospace;
+}
+
+.equation {
+  padding: 4px 0;
+  overflow-x: auto;
+}
+
+.divider {
+  border: 0;
+  border-top: 1px solid var(--border-strong);
+  margin: 10px 0;
+}
+
+.figure {
+  margin: 4px 0;
+}
+
+.figure figcaption {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.image {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.table {
+  border-collapse: collapse;
+  margin: 4px 0;
+  font-size: 13.5px;
+}
+
+.table th,
+.table td {
+  border: 1px solid var(--border-strong);
+  padding: 3px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  background: var(--bg-subtle);
+  font-weight: 600;
+}
+
+.columns {
+  display: flex;
+  gap: 24px;
+}
+
+.column {
+  flex: 1;
+  min-width: 0;
+}
+
+.link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--text-3);
+  cursor: pointer;
+}
+
+.mention {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 0 2px;
+  border-radius: 3px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.mention:hover {
+  background: var(--bg-hover);
+}
+
+.mentionTitle {
+  text-decoration: underline;
+  text-decoration-color: var(--text-3);
+  font-weight: 500;
+}
+
+.mention[data-gone='true'] .mentionTitle {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+.chip {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--chip-bg);
+  color: var(--chip-tx);
+  font-size: 12px;
+  line-height: 20px;
+  vertical-align: 1px;
+  white-space: nowrap;
+}

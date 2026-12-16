@@ -341,10 +341,9 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
             className={styles.item}
             data-testid="open-journal"
             onClick={(event) => {
-              const journalId = getWorkspace()?.journalId;
-              // The Journal is a view of its own, never in the side peek.
+              // The Journal's weeks: a view of its own, never in the side peek.
               const how = howFromEvent(event);
-              if (journalId) nav.openPage(journalId, how === 'peek' ? 'replace' : how);
+              nav.openJournal({}, how === 'peek' ? 'replace' : how);
             }}
             onAuxClick={(event) => {
               const journalId = getWorkspace()?.journalId;

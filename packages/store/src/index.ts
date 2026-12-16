@@ -40,6 +40,8 @@ export * from './notion-repair';
 export * from './link-mentions';
 export * from './sites';
 export * from './journal';
+export * from './journal-read';
+export * from './topic-view';
 export {
   editedPagesOn,
   pageHistory,

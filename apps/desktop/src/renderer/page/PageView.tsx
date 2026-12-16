@@ -511,12 +511,15 @@ function PageTopics({ pageId, role }: { pageId: string; role: 'main' | 'peek' })
                 <button
                   type="button"
                   className={styles.topicName}
-                  title="Change topics"
-                  onClick={(event) => {
-                    backRef.current = null;
-                    const rect = event.currentTarget.getBoundingClientRect();
-                    setAt({ x: rect.left, y: rect.bottom + 4 });
-                  }}
+                  title="Open this topic (Add topic changes them)"
+                  data-testid="page-topic-open"
+                  onClick={(event) =>
+                    nav.openJournal({ mode: { kind: 'topic', topicId: id } }, howFromEvent(event))
+                  }
+                  onAuxClick={(event) =>
+                    event.button === 1 &&
+                    nav.openJournal({ mode: { kind: 'topic', topicId: id } }, 'newTab')
+                  }
                 >
                   {path.length > 1 && (
                     <span className={styles.topicPath}>

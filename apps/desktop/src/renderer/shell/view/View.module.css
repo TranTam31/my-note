@@ -199,3 +199,67 @@ button.crumb:hover {
   border: 1px solid var(--border-strong);
   font-weight: 500;
 }
+
+.journalCrumb > span,
+.crumbButton {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.journalCrumb > span:not(.current) {
+  color: var(--text-2);
+}
+
+.crumbButton {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 3px 6px;
+  border-radius: 4px;
+  color: var(--text-2);
+  font: inherit;
+}
+
+.crumbButton:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.crumbSep {
+  color: var(--text-3);
+}
+
+/* Weeks, Month and Year in the Journal's bar (design/journal.html `.seg`). */
+.seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--bg-hover);
+}
+
+.seg button {
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 5px;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.seg button[aria-pressed='true'] {
+  background: var(--bg);
+  color: var(--text);
+  font-weight: 500;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+/* Edited pages in a month or a year: shown in place, not usable there. */
+.textButton:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

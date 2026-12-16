@@ -169,9 +169,13 @@ test('a block selection, the handle menu and a chip open the picker; a new topic
   // The selection is kept: Ctrl+Shift+D again lists both topics as chips.
   await expect(page.locator('[data-role="main"][data-block-selection]')).toHaveCount(1);
 
-  // A press on a chip opens the picker for that line; × on a chip takes the topic away.
+  // A press on a chip opens a menu of the line's topics; Edit topics opens the picker for that
+  // line; × on a chip takes the topic away.
   await page.keyboard.press('Escape');
   await clickChip(page, ids.third);
+  const menu = page.getByTestId('topic-chip-menu');
+  await expect(menu.getByTestId('topic-chip-open')).toHaveText(['# Study']);
+  await menu.getByTestId('topic-chip-edit').click();
   await expect(picker(page)).toBeVisible();
   await expect(picker(page).getByTestId('topic-picker-chips')).toContainText('Study');
   await picker(page).getByRole('button', { name: 'Remove Study' }).click();
@@ -232,7 +236,10 @@ const names = (page: Page) =>
 test('Manage topics: rename, add, nest by dragging, delete with the sub-topics’ choice', async () => {
   const page = await launch(profile());
   await page.getByTestId('open-journal').click();
+  // Topics opens the first topic's view; the tree is managed from its bar.
   await page.getByTestId('journal-topics').click();
+  await expect(page.getByTestId('topic-view')).toBeVisible();
+  await page.getByTestId('journal-manage-topics').click();
   const dialog = page.getByTestId('manage-topics');
   await expect(dialog).toBeVisible();
   await expect.poll(() => names(page)).toEqual(['Music', 'Piano', 'Study']);

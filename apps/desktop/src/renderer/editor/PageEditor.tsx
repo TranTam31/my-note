@@ -19,6 +19,8 @@ import {
   blockTypes,
   buildTree,
   decodeTopicsProp,
+  topicLabel,
+  topicOutline,
   DEFAULT_CALLOUT_ICON,
   encodeTopicsProp,
   documentViewFromBlocks,
@@ -106,7 +108,8 @@ import { isToggle, schema, type MyNoteEditor } from './schema';
 import { Icon } from '../ui/icon/Icon';
 import { suggestionMenuOptions } from './suggestion-menu-position';
 import { TopicPicker } from '../dialogs/topics/TopicPicker';
-import { useTopics } from '../services/topics';
+import { currentTopics, useTopics } from '../services/topics';
+import { MenuPopup } from '../ui/menu/Menu';
 import type { Anchor } from '../ui/popover/Popover';
 import { onTopicChip, topicChipRules } from './topic-chips';
 
@@ -316,6 +319,10 @@ export function PageEditor({
   const tintLayerRef = useRef<HTMLDivElement>(null);
   const [pastedLink, setPastedLink] = useState<PastedLink | null>(null);
   const [topicPicker, setTopicPicker] = useState<TopicPickerState | null>(null);
+  /** The menu a press on a block's topic chip opens: its topics' views, and Edit topics. */
+  const [chipMenu, setChipMenu] = useState<{ id: string; at: { x: number; y: number } } | null>(
+    null,
+  );
   // Bumped after the picker changes a block, so it reads the blocks' topics again.
   const [, setTopicVersion] = useState(0);
   const topics = useTopics();
@@ -680,8 +687,8 @@ export function PageEditor({
       setTopicPicker({ ids: tagged, at: { x: rect.left, y: rect.bottom + 4 }, back });
     };
 
-    // A press on a block's topic chip opens the picker for that block (the chip is a style rule,
-    // so the press lands on the block's text: its box is measured).
+    // A press on a block's topic chip opens a menu of its topics' views, and Edit topics (the chip
+    // is a style rule, so the press lands on the block's text: its box is measured).
     const onChipDown = (event: MouseEvent) => {
       if (event.button !== 0 || inIsland(event.target)) return;
       const inline = (event.target as Element | null)?.closest?.<HTMLElement>('.bn-inline-content');
@@ -692,7 +699,7 @@ export function PageEditor({
       if (!chip || !id) return;
       event.preventDefault();
       event.stopPropagation();
-      setTopicPicker({ ids: [id], at: { x: chip.left, y: chip.bottom + 4 }, back: 'text' });
+      setChipMenu({ id, at: { x: chip.left, y: chip.bottom + 4 } });
     };
     container.addEventListener('mousedown', onChipDown, { capture: true });
 
@@ -1318,6 +1325,38 @@ export function PageEditor({
       <LinkContextMenu containerRef={containerRef} />
       {pastedLink && (
         <LinkMenu link={pastedLink} editor={editor} onClose={() => setPastedLink(null)} />
+      )}
+      {chipMenu && (
+        <MenuPopup
+          at={chipMenu.at}
+          testId="topic-chip-menu"
+          items={[
+            ...topicOutline(currentTopics())
+              .filter(({ topic }) =>
+                decodeTopicsProp(
+                  (editor.getBlock(chipMenu.id)?.props as { topics?: unknown } | undefined)?.topics,
+                ).includes(topic.id),
+              )
+              .map(({ topic }) => ({
+                label: `# ${topicLabel(currentTopics(), topic.id)}`,
+                testId: 'topic-chip-open',
+                run: () =>
+                  nav.openJournal(
+                    { mode: { kind: 'topic' as const, topicId: topic.id } },
+                    'replace',
+                  ),
+              })),
+            {
+              label: 'Edit topics…',
+              icon: 'hash' as const,
+              hint: 'Ctrl+Shift+D',
+              separated: true,
+              testId: 'topic-chip-edit',
+              run: () => setTopicPicker({ ids: [chipMenu.id], at: chipMenu.at, back: 'text' }),
+            },
+          ]}
+          onClose={() => setChipMenu(null)}
+        />
       )}
       {topicPicker && (
         <TopicPicker

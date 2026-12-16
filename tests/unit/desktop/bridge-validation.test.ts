@@ -96,6 +96,47 @@ describe('bridge request validation', () => {
     refused('pages.update', { id, topics: Array.from({ length: 51 }, () => other) });
   });
 
+  it('takes the read-only views’ requests and a Journal tab’s mode (P14.7)', () => {
+    const id = '0b8f5e7c-3f4a-4b7e-9c1d-2a6e8f0b1c3d';
+    const ok = (op: Parameters<typeof validateRequest>[0], payload: unknown) =>
+      expect(validateRequest(op, payload)).toMatchObject({ ok: true });
+    const refused = (op: Parameters<typeof validateRequest>[0], payload: unknown) =>
+      expect(validateRequest(op, payload)).toMatchObject({ ok: false });
+    ok('journal.month', { month: '2026-12' });
+    refused('journal.month', { month: '2026-13' });
+    refused('journal.month', { month: '2026-1' });
+    ok('journal.year', { year: 2026 });
+    refused('journal.year', { year: 2026.5 });
+    refused('journal.year', { year: 99 });
+    const view = { topicId: id, subTopics: true, sources: ['journal', 'pages'] };
+    ok('topics.view', view);
+    ok('topics.view', { ...view, from: '2026-01-01', to: '2026-12-31', before: '2026-12-14' });
+    ok('topics.view', { ...view, weeks: 52 });
+    refused('topics.view', { ...view, weeks: 53 });
+    refused('topics.view', { ...view, sources: ['web'] });
+    refused('topics.view', { ...view, before: '2026-12-15' });
+    refused('topics.view', { ...view, topicId: 'music' });
+
+    const session = (journal: unknown) => ({
+      workspaceId: id,
+      session: {
+        tabs: [{ id, back: [], current: { main: id, journal }, forward: [] }],
+        activeTabId: id,
+        peekWidth: 520,
+      },
+    });
+    ok('uiState.save', session({ kind: 'month', month: '2026-12' }));
+    ok('uiState.save', session({ kind: 'year', year: 2026 }));
+    ok('uiState.save', session({ kind: 'topic', topicId: id }));
+    ok(
+      'uiState.save',
+      session({ kind: 'topic', topicId: id, only: true, range: '12m', hide: ['mentions'] }),
+    );
+    refused('uiState.save', session({ kind: 'week' }));
+    refused('uiState.save', session({ kind: 'topic', topicId: id, range: 'forever' }));
+    refused('uiState.save', session({ kind: 'month', month: '2026-12', extra: 1 }));
+  });
+
   it("takes a page's layout: a width of 30–100 % and an alignment, or null", () => {
     const id = '0b8f5e7c-3f4a-4b7e-9c1d-2a6e8f0b1c3d';
     for (const layout of [

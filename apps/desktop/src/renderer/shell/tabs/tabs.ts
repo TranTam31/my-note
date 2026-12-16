@@ -46,7 +46,13 @@ export type TabsAction =
   | { type: 'expandPeek' }
   | { type: 'back' }
   | { type: 'forward' }
-  | { type: 'newTab'; pageId: string; front: boolean }
+  /**
+   * The active tab shows `view` (a Journal mode, or a week to read from); `replace` changes the
+   * current view without a step in the history (a month's arrows, a topic view's filters).
+   */
+  | { type: 'openView'; view: View; replace?: boolean }
+  /** A new page tab after the active one, at `view` when given. */
+  | { type: 'newTab'; pageId: string; front: boolean; view?: View }
   /** A web tab (from `newWebTab`) after the active one. */
   | { type: 'newWebTab'; tab: WebTab; front: boolean }
   /** A web tab's address changed (or it went to the start page). */
@@ -76,8 +82,15 @@ export type TabsAction =
   /** Drops pages that no longer exist from every history; a missing peek closes. */
   | { type: 'dropMissing'; missing: ReadonlySet<string>; fallbackPageId: string };
 
-export function newTab(pageId: string): Tab {
-  return { id: newId(), back: [], current: { main: pageId }, forward: [] };
+export function newTab(pageId: string, view?: View): Tab {
+  return { id: newId(), back: [], current: view ?? { main: pageId }, forward: [] };
+}
+
+/** Whether two views show the same thing, wherever they are scrolled to. */
+function sameView(a: View, b: View): boolean {
+  const shown = (view: View) =>
+    JSON.stringify([view.main, view.peek ?? null, view.journal ?? null]);
+  return shown(a) === shown(b);
 }
 
 export function initialTabs(pageId: string): TabsState {
@@ -141,6 +154,8 @@ function withActive(state: TabsState, update: (tab: Tab) => Tab): TabsState {
 
 function withoutPeek(view: View): View {
   const out: View = { main: view.main };
+  if (view.journalWeek !== undefined) out.journalWeek = view.journalWeek;
+  if (view.journal) out.journal = view.journal;
   if (view.scroll) {
     out.scroll = { main: view.scroll.main };
     if (view.scroll.mainAnchor) out.scroll.mainAnchor = view.scroll.mainAnchor;
@@ -184,6 +199,17 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
               forward: [],
             },
       );
+    case 'openView':
+      return withActive(state, (tab) => {
+        if (sameView(tab.current, action.view) && !action.view.scroll) return tab;
+        if (action.replace) return { ...tab, current: action.view };
+        return {
+          ...tab,
+          back: capped([...tab.back, tab.current]),
+          current: action.view,
+          forward: [],
+        };
+      });
     case 'openPeek':
       return withActive(state, (tab) =>
         tab.current.peek === action.pageId
@@ -228,7 +254,7 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
         };
       });
     case 'newTab': {
-      const tab = newTab(action.pageId);
+      const tab = newTab(action.pageId, action.view);
       const tabs = [...session.tabs];
       tabs.splice(index + 1, 0, tab);
       return {

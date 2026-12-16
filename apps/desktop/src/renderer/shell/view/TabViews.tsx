@@ -6,6 +6,9 @@ import type { RecoveryEntry, ScrollAnchor, Tab } from '../../../shared/bridge';
 import { PageFind } from '../../page/PageFind';
 import findStyles from '../../page/PageFind.module.css';
 import { JournalView } from '../../page/journal/JournalView';
+import { JournalMonth } from '../../page/journal/read/JournalMonth';
+import { JournalYear } from '../../page/journal/read/JournalYear';
+import { TopicView } from '../../page/journal/read/TopicView';
 import { PageView } from '../../page/PageView';
 import { isJournal } from '../../services/workspace';
 import { useFind } from '../../services/find';
@@ -57,6 +60,8 @@ export const TabViews = memo(function TabViews({
       <div ref={column} className={styles.mainColumn}>
         <ViewBar
           pageId={view.main}
+          journal={view.journal}
+          journalWeek={view.journalWeek}
           canGoBack={canGoBack}
           canGoForward={tab.forward.length > 0}
           onBack={actions.back}
@@ -68,8 +73,17 @@ export const TabViews = memo(function TabViews({
             <PageFind key={view.main} view={mainView} />
           </div>
         )}
-        {isJournal(view.main) ? (
+        {isJournal(view.main) && view.journal?.kind === 'month' ? (
+          <JournalMonth month={view.journal.month} />
+        ) : isJournal(view.main) && view.journal?.kind === 'year' ? (
+          <JournalYear year={view.journal.year} />
+        ) : isJournal(view.main) && view.journal?.kind === 'topic' ? (
+          <TopicView mode={view.journal} />
+        ) : isJournal(view.main) ? (
           <JournalView
+            // Again for each step of the tab's history: a week opened from a month, a year or a
+            // topic comes with its own place.
+            key={`weeks:${tab.back.length}`}
             journalId={view.main}
             recoveries={recoveries}
             onRecoveryHandled={actions.recoveryHandled}

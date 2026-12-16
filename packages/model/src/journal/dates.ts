@@ -179,3 +179,66 @@ export function weekLabel(weekStart: IsoDate): string {
   else range = `${start.day}–${end.day} ${MONTHS[end.month - 1]} ${end.year}`;
   return `Week ${week} · ${range}`;
 }
+
+/** A month as the Journal's month view names it: `YYYY-MM`. */
+export type MonthKey = string;
+
+const MONTH_KEY = /^(\d{4})-(\d{2})$/;
+
+/** Whether `value` is a month written `YYYY-MM` (years 1000–9999). */
+export function isMonthKey(value: unknown): value is MonthKey {
+  if (typeof value !== 'string') return false;
+  const match = MONTH_KEY.exec(value);
+  if (!match) return false;
+  const [year, month] = [Number(match[1]), Number(match[2])];
+  return year >= 1000 && month >= 1 && month <= 12;
+}
+
+/** `2026-12` from a year and a month (1–12). */
+export function monthKey(year: number, month: number): MonthKey {
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`;
+}
+
+/** The year and month (1–12) a month key names. */
+export function parseMonthKey(key: MonthKey): { year: number; month: number } {
+  if (!isMonthKey(key)) throw new RangeError(`Not a month: ${key}`);
+  return { year: Number(key.slice(0, 4)), month: Number(key.slice(5, 7)) };
+}
+
+/** The month `months` after `key` (before, when negative). */
+export function addMonths(key: MonthKey, months: number): MonthKey {
+  const { year, month } = parseMonthKey(key);
+  const index = year * 12 + (month - 1) + months;
+  return monthKey(Math.floor(index / 12), (index % 12) + 1);
+}
+
+/** The Mondays of the first and last weeks whose Thursday is between `first` and `last`. */
+function weeksWithThursdayIn(first: IsoDate, last: IsoDate): { first: IsoDate; last: IsoDate } {
+  const firstThursday = addDays(first, (3 - weekdayIndex(first) + 7) % 7);
+  const lastThursday = addDays(last, -((weekdayIndex(last) - 3 + 7) % 7));
+  return { first: addDays(firstThursday, -3), last: addDays(lastThursday, -3) };
+}
+
+/** The Mondays of the first and last weeks belonging to a month (by their Thursday). */
+export function monthWeekStarts(key: MonthKey): { first: IsoDate; last: IsoDate } {
+  if (!isMonthKey(key)) throw new RangeError(`Not a month: ${key}`);
+  const first = `${key}-01`;
+  const last = addDays(`${addMonths(key, 1)}-01`, -1);
+  return weeksWithThursdayIn(first, last);
+}
+
+/** The Mondays of the first and last weeks belonging to a year (by their Thursday). */
+export function yearWeekStarts(year: number): { first: IsoDate; last: IsoDate } {
+  const y = String(year).padStart(4, '0');
+  return weeksWithThursdayIn(`${y}-01-01`, `${y}-12-31`);
+}
+
+/** "Mon 14": a day under its week. */
+export function shortDayLabel(date: IsoDate): string {
+  return `${weekdayLabel(date)} ${parts(date).day}`;
+}
+
+/** "Dec": a month's short name (1–12). */
+export function shortMonthName(month: number): string {
+  return MONTHS[month - 1]!;
+}
