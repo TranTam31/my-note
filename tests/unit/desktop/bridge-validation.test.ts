@@ -68,6 +68,34 @@ describe('bridge request validation', () => {
     refused('editedPages.set', { on: 'yes' });
   });
 
+  it('takes topic operations and a page’s topics (P14.6)', () => {
+    const id = '0b8f5e7c-3f4a-4b7e-9c1d-2a6e8f0b1c3d';
+    const other = '1c9f6e8d-4a5b-4c8f-8d2e-3b7f9a1c2d4e';
+    const ok = (op: Parameters<typeof validateRequest>[0], payload: unknown) =>
+      expect(validateRequest(op, payload)).toMatchObject({ ok: true });
+    const refused = (op: Parameters<typeof validateRequest>[0], payload: unknown) =>
+      expect(validateRequest(op, payload)).toMatchObject({ ok: false });
+    ok('topics.list', {});
+    ok('topics.create', { name: 'Piano', parentId: id, color: 'purple' });
+    ok('topics.create', { id, name: 'Music' });
+    refused('topics.create', { name: '' });
+    refused('topics.create', { name: 'Music', color: 'teal' });
+    refused('topics.create', { name: 'x'.repeat(201) });
+    ok('topics.update', { id, name: 'Music theory' });
+    ok('topics.update', { id, color: 'green' });
+    refused('topics.update', { id: 'x', name: 'Music' });
+    ok('topics.move', { id, parentId: null });
+    ok('topics.move', { id, parentId: other, before: other });
+    refused('topics.move', { id });
+    ok('topics.delete', { id, children: 'lift' });
+    ok('topics.delete', { id, children: 'delete' });
+    refused('topics.delete', { id, children: 'keep' });
+    ok('pages.update', { id, topics: [other] });
+    ok('pages.update', { id, topics: [] });
+    refused('pages.update', { id, topics: ['music'] });
+    refused('pages.update', { id, topics: Array.from({ length: 51 }, () => other) });
+  });
+
   it("takes a page's layout: a width of 30–100 % and an alignment, or null", () => {
     const id = '0b8f5e7c-3f4a-4b7e-9c1d-2a6e8f0b1c3d';
     for (const layout of [

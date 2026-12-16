@@ -97,4 +97,5 @@ export const workspace: BlockTypeDefinition<Record<string, never>, null> = {
   markdown: (_block, children) => children,
   canContain: 'pages',
   loadChildrenWithParent: false,
+  topics: false,
 };

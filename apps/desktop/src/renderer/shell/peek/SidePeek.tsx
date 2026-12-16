@@ -116,6 +116,7 @@ export function SidePeek({ pageId, width, onResize, onClose, onExpand, children 
               className={styles.menuButton}
               items={() =>
                 pageMenuItems(pageId, {
+                  role: 'peek',
                   onPageLayout: () => layout.open(menuRef.current?.querySelector('button') ?? null),
                 })
               }

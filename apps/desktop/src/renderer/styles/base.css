@@ -136,3 +136,37 @@ body > :not(#root),
   background-color: #ff9632;
   color: #1f1f1f;
 }
+
+/* Topic colours (PLAN.md P14.6): an element marked with a topic's colour gets its tag pair. */
+[data-topic-color='gray'] {
+  --chip-bg: var(--c-gray-bg);
+  --chip-tx: var(--c-gray-tx);
+}
+[data-topic-color='blue'] {
+  --chip-bg: var(--c-blue-bg);
+  --chip-tx: var(--c-blue-tx);
+}
+[data-topic-color='green'] {
+  --chip-bg: var(--c-green-bg);
+  --chip-tx: var(--c-green-tx);
+}
+[data-topic-color='amber'] {
+  --chip-bg: var(--c-amber-bg);
+  --chip-tx: var(--c-amber-tx);
+}
+[data-topic-color='orange'] {
+  --chip-bg: var(--c-orange-bg);
+  --chip-tx: var(--c-orange-tx);
+}
+[data-topic-color='red'] {
+  --chip-bg: var(--c-red-bg);
+  --chip-tx: var(--c-red-tx);
+}
+[data-topic-color='pink'] {
+  --chip-bg: var(--c-pink-bg);
+  --chip-tx: var(--c-pink-tx);
+}
+[data-topic-color='purple'] {
+  --chip-bg: var(--c-purple-bg);
+  --chip-tx: var(--c-purple-tx);
+}

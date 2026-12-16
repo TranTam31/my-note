@@ -6,6 +6,9 @@ import {
   PAGE_WIDTH_MAX,
   PAGE_WIDTH_MIN,
   parseWebUrl,
+  MAX_TOPIC_NAME,
+  MAX_TOPICS_PER_BLOCK,
+  TOPIC_COLORS,
 } from '@mynote/model';
 import { z } from 'zod';
 import {
@@ -38,6 +41,11 @@ const position = z
   .strict()
   .refine((p) => p.before === undefined || p.after === undefined, 'before or after, not both');
 const title = z.string().max(10_000);
+/** Trimmed and checked again by the store; spaces inside are collapsed there. */
+const topicName = z
+  .string()
+  .min(1)
+  .max(MAX_TOPIC_NAME * 2);
 /** Property, option and view IDs; the worker checks the rest against the registry. */
 const key = z.string().min(1).max(64);
 const recordValues = z
@@ -167,6 +175,7 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
         .strict()
         .nullable()
         .optional(),
+      topics: z.array(id).max(MAX_TOPICS_PER_BLOCK).optional(),
     })
     .strict(),
   'pages.duplicate': z
@@ -355,6 +364,20 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
     .object({ from: z.string().refine(isIsoDate), to: z.string().refine(isIsoDate) })
     .strict(),
   'history.dayChanges': z.object({ pageId: id, day: z.string().refine(isIsoDate) }).strict(),
+  'topics.list': empty,
+  'topics.create': z
+    .object({
+      id: id.optional(),
+      name: topicName,
+      color: z.enum(TOPIC_COLORS).optional(),
+      parentId: id.optional(),
+    })
+    .strict(),
+  'topics.update': z
+    .object({ id, name: topicName.optional(), color: z.enum(TOPIC_COLORS).optional() })
+    .strict(),
+  'topics.move': z.object({ id, parentId: id.nullable(), before: id.optional() }).strict(),
+  'topics.delete': z.object({ id, children: z.enum(['lift', 'delete']) }).strict(),
   'links.mention': z
     .object({
       previews: z

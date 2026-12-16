@@ -20,6 +20,8 @@ import {
 import {
   addSite,
   assetFilePath,
+  createTopic,
+  updatePage,
   checkWorkspace,
   collectWorkspaceRows,
   createPage,
@@ -69,7 +71,14 @@ async function seeded(): Promise<{ ws: Workspace; trashedId: string }> {
   ws.sqlite
     .prepare(`UPDATE blocks SET props = json_set(props, '$.width', 320) WHERE type = 'image'`)
     .run();
-  apply([paragraph(randomUUID(), pageId, 'Đoạn văn sẽ còn nguyên sau khi mở lại')]);
+  // Topics (P14.6): the tree on the Journal, a tagged block and a tagged page.
+  const music = createTopic(ws.db, { name: 'Âm nhạc', color: 'purple' });
+  const piano = createTopic(ws.db, { name: 'Piano', parentId: music.id });
+  apply([
+    paragraph(randomUUID(), pageId, 'Đoạn văn sẽ còn nguyên sau khi mở lại'),
+    { ...paragraph(randomUUID(), pageId, 'Gắn chủ đề'), props: { topics: [piano.id] } },
+  ]);
+  updatePage(ws.db, { id: pageId, topics: [music.id] });
   const trashed = createPage(ws.db, { parentId: ws.rootId, title: 'Trang trong thùng rác' });
   trashBlock(ws.db, { id: trashed.page.id });
   // Saved sites of the start page (P12.3), one with an icon.
@@ -164,6 +173,11 @@ describe('archive round trip', () => {
       tableRows(ws, 'import_origins', 'import_run_id, source_system, source_id'),
     );
     expect(tableRows(copy, 'meta', 'key')).toEqual(tableRows(ws, 'meta', 'key'));
+    // Derived from the props by the restore's inserts (P14.6).
+    expect(tableRows(ws, 'block_topics', 'block_id, topic_id')).toHaveLength(2);
+    expect(tableRows(copy, 'block_topics', 'block_id, topic_id')).toEqual(
+      tableRows(ws, 'block_topics', 'block_id, topic_id'),
+    );
     expect(written.manifest.counts.sites).toBe(2);
     expect(tableRows(copy, 'saved_sites', 'sort_key')).toEqual(
       tableRows(ws, 'saved_sites', 'sort_key'),

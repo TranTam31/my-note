@@ -2,7 +2,13 @@
 // design/ui-prototype.html "Page"): icon, editable title, created / edited line, a record's
 // properties, the editor, and "Linked from". A page in the trash or deleted for good shows what
 // happened instead of an empty editor. The main view's breadcrumb is in its bar (shell/view).
-import { pageLayoutOf, type BlockRow, type PageLayout } from '@mynote/model';
+import {
+  knownTopics,
+  pageLayoutOf,
+  topicPath,
+  type BlockRow,
+  type PageLayout,
+} from '@mynote/model';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Backlink, RecoveryEntry, ScrollAnchor } from '../../shared/bridge';
 import { RecordProperties } from '../blocks/database/RecordProperties';
@@ -26,6 +32,14 @@ import { applyAnchor, topAnchor } from './scroll-anchor';
 import { clearLayoutPreview, sameLayout, useLayoutPreview } from '../services/page-layout';
 import { useTarget } from '../services/targets';
 import { useRevision } from '../services/workspace';
+import { TopicPicker } from '../dialogs/topics/TopicPicker';
+import {
+  onPageTopicsRequest,
+  requestPageTopics,
+  setPageTopics,
+  useTopics,
+} from '../services/topics';
+import type { Anchor } from '../ui/popover/Popover';
 
 type Load =
   | { state: 'loading' }
@@ -399,6 +413,11 @@ function PageHeader({
           save();
         }}
         onKeyDown={(event) => {
+          if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.code === 'KeyD') {
+            event.preventDefault();
+            requestPageTopics(pageId, role);
+            return;
+          }
           if (event.key === 'Enter') {
             event.preventDefault();
             save();
@@ -409,8 +428,136 @@ function PageHeader({
           }
         }}
       />
+      <PageTopics pageId={pageId} role={role} />
       <PageMeta statusKey={`${role}:${pageId}`} createdAt={createdAt} editedAt={editedAt} />
     </header>
+  );
+}
+
+const sameList = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id, i) => id === b[i]);
+
+/**
+ * The page's topics as chips under its title (design/journal.html "6 · Page topics"): shown once
+ * the page has one, with the path faded, × to remove and Add topic. Set by a page operation, never
+ * by the hosting editor (§14.3). The picker opens from here, the page menu and Ctrl+Shift+D in
+ * the title.
+ */
+function PageTopics({ pageId, role }: { pageId: string; role: 'main' | 'peek' }) {
+  const target = useTarget(pageId);
+  const tree = useTopics();
+  const stored = target?.state === 'live' ? (target.topics ?? []) : [];
+  // What was picked shows until the store has it.
+  const [draft, setDraft] = useState<string[] | null>(null);
+  if (draft !== null && sameList(draft, stored)) setDraft(null);
+  const ids = draft ?? stored;
+  const shown = knownTopics(tree, ids);
+  const [at, setAt] = useState<Anchor | null>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const backRef = useRef<HTMLElement | null>(null);
+
+  useEffect(
+    () =>
+      onPageTopicsRequest((id, view) => {
+        if (id !== pageId || view !== role) return;
+        const focused = document.activeElement;
+        backRef.current = focused instanceof HTMLElement ? focused : null;
+        const anchor =
+          rowRef.current ??
+          document.querySelector(
+            `[data-page-id="${CSS.escape(pageId)}"] [data-testid="page-title"]`,
+          );
+        const rect = anchor?.getBoundingClientRect();
+        if (rect) setAt({ x: rect.left, y: rect.bottom + 4 });
+      }),
+    [pageId, role],
+  );
+
+  const set = (topicId: string, on: boolean) => {
+    const next = on
+      ? ids.includes(topicId)
+        ? ids
+        : [...ids, topicId]
+      : ids.filter((id) => id !== topicId);
+    if (sameList(next, ids)) return;
+    // IDs the tree no longer defines are not sent back: the worker would refuse them.
+    const kept = knownTopics(tree, next);
+    setDraft(kept);
+    void setPageTopics(pageId, kept).then((ok) => {
+      if (!ok) setDraft(null);
+    });
+  };
+
+  const close = () => {
+    setAt(null);
+    if (backRef.current?.isConnected) backRef.current.focus({ preventScroll: true });
+    backRef.current = null;
+  };
+
+  return (
+    <>
+      {shown.length > 0 && (
+        <div className={styles.topics} ref={rowRef} data-testid="page-topics">
+          {shown.map((id) => {
+            const path = topicPath(tree, id);
+            const topic = path.at(-1)!;
+            return (
+              <span
+                key={id}
+                className={styles.topic}
+                data-topic-color={topic.color}
+                data-topic-id={id}
+              >
+                <button
+                  type="button"
+                  className={styles.topicName}
+                  title="Change topics"
+                  onClick={(event) => {
+                    backRef.current = null;
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    setAt({ x: rect.left, y: rect.bottom + 4 });
+                  }}
+                >
+                  {path.length > 1 && (
+                    <span className={styles.topicPath}>
+                      {path
+                        .slice(0, -1)
+                        .map((t) => t.name)
+                        .join(' › ')}{' '}
+                      ›{' '}
+                    </span>
+                  )}
+                  {topic.name}
+                </button>
+                <button
+                  type="button"
+                  className={styles.topicRemove}
+                  aria-label={`Remove ${topic.name}`}
+                  data-testid="page-topic-remove"
+                  onClick={() => set(id, false)}
+                >
+                  <Icon name="x" size={10} />
+                </button>
+              </span>
+            );
+          })}
+          <Button
+            variant="text"
+            size="small"
+            icon="plus"
+            data-testid="page-topic-add"
+            onClick={(event) => {
+              backRef.current = null;
+              const rect = event.currentTarget.getBoundingClientRect();
+              setAt({ x: rect.left, y: rect.bottom + 4 });
+            }}
+          >
+            Add topic
+          </Button>
+        </div>
+      )}
+      {at && <TopicPicker at={at} targets={[ids]} onSet={set} onClose={close} />}
+    </>
   );
 }
 

@@ -6,9 +6,12 @@
 import { z } from 'zod';
 import { dayLabel, isIsoDate, isWeekStart, weekdayLabel, weekLabel } from '../journal/dates';
 import type { BlockTypeDefinition } from '../registry';
+import { topicTreeSchema, type Topic } from '../topics';
 
-/** Topics (P14.6) will live here; until then the Journal carries no props. */
-export type JournalProps = Record<string, never>;
+export interface JournalProps {
+  /** The topic tree (§14.3), siblings in order; absent until the first topic. */
+  topics?: Topic[];
+}
 
 export interface JournalWeekProps {
   /** The week's Monday, unique in the Journal. */
@@ -28,7 +31,7 @@ export const JOURNAL_REFUSED_TYPES: readonly string[] = ['page', 'database'];
 export const journal: BlockTypeDefinition<JournalProps, null> = {
   type: 'journal',
   version: 1,
-  props: z.object({}).strict() as z.ZodType<JournalProps>,
+  props: z.object({ topics: topicTreeSchema.optional() }).strict() as z.ZodType<JournalProps>,
   content: null,
   contentProps: [],
   text: () => '',
@@ -36,6 +39,8 @@ export const journal: BlockTypeDefinition<JournalProps, null> = {
   markdown: (_block, children) => (children ? `# Journal\n\n${children}` : '# Journal'),
   canContain: 'weeks',
   onlyIn: ['workspace'],
+  // Its `topics` prop is the tree itself, not an assignment.
+  topics: false,
   // Never opened in an editor: the Journal view loads its weeks one by one.
   loadChildrenWithParent: false,
 };

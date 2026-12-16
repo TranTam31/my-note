@@ -8,6 +8,7 @@ import {
   duplicateTitle,
   pageLayoutOf,
   remapMentions,
+  topicsOf,
   type BlockRow,
   type PageLayout,
   type Registry,
@@ -17,6 +18,7 @@ import { derivedText } from './blocks';
 import { StoreError } from './errors';
 import { deleteHistory, recorderFor, type HistoryRecorder } from './history';
 import { blockLinks, blocks } from './schema';
+import { checkTopicIds } from './topics';
 import {
   ancestors,
   checkNewParent,
@@ -134,6 +136,8 @@ export interface UpdatePageInput {
     | { width?: number | undefined; align?: 'left' | 'center' | 'right' | undefined }
     | null
     | undefined;
+  /** The page's topics (§14.3), each defined by the Journal; an empty list removes them. */
+  topics?: string[] | undefined;
 }
 
 /**
@@ -169,12 +173,19 @@ export function updatePage(
       if (layout.width === undefined && layout.align === undefined) delete next.layout;
       else next.layout = layout;
     }
+    if (input.topics !== undefined) {
+      const topics = checkTopicIds(tx, input.topics);
+      if (topics.length > 0) next.topics = topics;
+      else delete next.topics;
+    }
     const props = parseProps(definition, next);
     const p = pageProps(props);
     const contentChanged = p.title !== current.title || p.icon !== current.icon;
     const layoutChanged =
       JSON.stringify(pageLayoutOf(props)) !== JSON.stringify(pageLayoutOf(row.props));
-    if (contentChanged || layoutChanged || p.fullWidth !== current.fullWidth) {
+    // Classification, not content: recorded in the history, "edited" stays where it was.
+    const topicsChanged = JSON.stringify(topicsOf(props)) !== JSON.stringify(topicsOf(row.props));
+    if (contentChanged || layoutChanged || topicsChanged || p.fullWidth !== current.fullWidth) {
       recorderFor(tx, options, now).change(row);
       tx.update(blocks)
         .set({
@@ -725,6 +736,8 @@ export interface ResolvedTarget {
   icon?: string;
   /** A page's layout when it is not the default (width, alignment). */
   layout?: PageLayout;
+  /** A page's topics as stored (IDs the tree no longer defines included). */
+  topics?: string[];
   /** The page the block belongs to (itself for a page). */
   pageId?: string;
 }
@@ -756,6 +769,7 @@ export function resolveTargets(
       ...(isPage && Object.keys(pageLayoutOf(row.props)).length > 0
         ? { layout: pageLayoutOf(row.props) }
         : {}),
+      ...(isPage && topicsOf(row.props).length > 0 ? { topics: topicsOf(row.props) } : {}),
       ...(page ? { pageId: page.id } : {}),
     };
   });

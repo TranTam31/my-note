@@ -1,6 +1,7 @@
 // Model half of every block type (ARCHITECTURE.md §7.2). The worker validates and indexes writes
 // with it; the renderer converts between rows and editor blocks with it.
-import type { z } from 'zod';
+import { z } from 'zod';
+import { decodeTopicsProp, encodeTopicsProp, topicsPropSchema } from './topics';
 
 /**
  * What may sit under a block: ordinary blocks; pages too; pages only (the workspace root);
@@ -53,6 +54,12 @@ export interface BlockTypeDefinition<P = unknown, C = unknown> {
   placementOnly?: boolean;
   /** Editor half, when the type is edited inside BlockNote. */
   editor?: EditorCodec<P, C>;
+  /**
+   * False for types that never carry topics: the workspace root and the Journal (whose own
+   * `topics` prop is the topic tree). Every other type accepts the optional `topics` prop, added
+   * by `defineRegistry` (§14.3).
+   */
+  topics?: false;
 }
 
 /** Converts between a stored row and a BlockNote block of one type. */
@@ -83,7 +90,8 @@ export interface Registry {
   readonly separateBodyTypes: readonly string[];
 }
 
-export function defineRegistry(definitions: readonly AnyBlockTypeDefinition[]): Registry {
+export function defineRegistry(given: readonly AnyBlockTypeDefinition[]): Registry {
+  const definitions = given.map(withTopics);
   const byType = new Map<string, AnyBlockTypeDefinition>();
   for (const definition of definitions) {
     if (byType.has(definition.type)) throw new Error(`Duplicate block type ${definition.type}.`);
@@ -128,4 +136,70 @@ export function allowsChild(
     case 'records':
       return child.isPage === true;
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * A type's props schema that also accepts `topics` (§14.3): the topic IDs are checked on their
+ * own, the rest by the type's schema, so no type declares the prop itself.
+ */
+function propsWithTopics<P>(schema: z.ZodType<P>): z.ZodType<P> {
+  return z.unknown().transform((value, context) => {
+    const report = (issues: readonly z.core.$ZodIssue[]) => {
+      for (const issue of issues) {
+        context.addIssue({ code: 'custom', message: issue.message, path: [...issue.path] });
+      }
+      return z.NEVER;
+    };
+    if (!isRecord(value) || value.topics === undefined) {
+      const parsed = schema.safeParse(value);
+      return parsed.success ? parsed.data : report(parsed.error.issues);
+    }
+    const { topics, ...rest } = value;
+    const parsedTopics = topicsPropSchema.safeParse(topics);
+    if (!parsedTopics.success) {
+      return report(parsedTopics.error.issues.map((i) => ({ ...i, path: ['topics', ...i.path] })));
+    }
+    const parsed = schema.safeParse(rest);
+    if (!parsed.success) return report(parsed.error.issues);
+    return { ...(parsed.data as object), topics: parsedTopics.data } as P;
+  }) as unknown as z.ZodType<P>;
+}
+
+/**
+ * The definition with the `topics` prop: in its schema, and through its editor codec as a string
+ * prop (`topics`, IDs joined by spaces). Pages and databases are placement only in a hosting
+ * editor: their topics are set by a page operation, so their codecs are left alone.
+ */
+function withTopics(definition: AnyBlockTypeDefinition): AnyBlockTypeDefinition {
+  if (definition.topics === false) return definition;
+  const codec = definition.editor;
+  return {
+    ...definition,
+    props: propsWithTopics(definition.props),
+    ...(codec && !definition.placementOnly
+      ? {
+          editor: {
+            ...codec,
+            encode: (block, previous) => {
+              const data = codec.encode(block, previous);
+              const topics = decodeTopicsProp(block.props.topics);
+              return topics.length > 0
+                ? { ...data, props: { ...(data.props as object), topics } }
+                : data;
+            },
+            // None stored: the editor's default (an empty string) stands.
+            decode: (data) => {
+              const decoded = codec.decode(data);
+              const topics = (data.props as { topics?: string[] } | null)?.topics ?? [];
+              if (topics.length === 0) return decoded;
+              return { ...decoded, props: { ...decoded.props, topics: encodeTopicsProp(topics) } };
+            },
+          } satisfies EditorCodec<unknown, unknown>,
+        }
+      : {}),
+  };
 }

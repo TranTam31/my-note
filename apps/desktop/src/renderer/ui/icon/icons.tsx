@@ -777,6 +777,15 @@ export const ICONS = {
       strokeLinejoin="round"
     />
   ),
+  // From design/journal.html (topics).
+  hash: (
+    <path
+      d="M6.2 2.5L5 13.5M11 2.5L9.8 13.5M2.8 6h11M2.2 10h11"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+    />
+  ),
   // From design/journal.html (the Journal and Today).
   journal: (
     <>

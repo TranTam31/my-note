@@ -2,6 +2,7 @@
 // the breadcrumb of the page, the save status, how many places link here, and the page menu.
 // The active tab flows into it, so the breadcrumb reads as that tab's address.
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { call } from '../../services/bridge';
 import { useTarget } from '../../services/targets';
 import { usePageZoom, useZoomFlash, zoomPages } from '../../services/zoom';
@@ -12,6 +13,7 @@ import { Menu } from '../../ui/menu/Menu';
 import { requestToday } from '../../page/journal/today';
 import { setEditedPagesOn, useEditedPagesOn } from '../../services/edited-pages';
 import { usePageLayoutPanel } from '../page-layout/PageLayoutPanel';
+import { ManageTopics } from '../../dialogs/topics/ManageTopics';
 import { Breadcrumbs } from './Breadcrumbs';
 import { pageMenuItems } from './page-menu';
 import { SaveStatus } from './SaveStatus';
@@ -36,6 +38,7 @@ export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: 
   const menuRef = useRef<HTMLSpanElement>(null);
   const layout = usePageLayoutPanel(pageId, 'main');
   const editedPages = useEditedPagesOn();
+  const [managingTopics, setManagingTopics] = useState(false);
   return (
     <header className={styles.bar} data-testid="view-bar">
       <div className={styles.nav}>
@@ -70,6 +73,22 @@ export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: 
       <SaveStatus />
       <div className={styles.actions}>
         <ZoomIndicator zoom={zoom} flash={zoomFlash} onChange={zoomPages} />
+        {journal && (
+          // The topic tree is defined on the Journal (§14.3); the topic view joins it in P14.7.
+          <button
+            type="button"
+            className={styles.textButton}
+            title="Manage the topics blocks and pages are tagged with"
+            data-testid="journal-topics"
+            onClick={() => setManagingTopics(true)}
+          >
+            <Icon name="hash" size={15} />
+            Topics
+          </button>
+        )}
+        {managingTopics &&
+          // Over the whole window: the bar's own layer sits under the Journal's month headings.
+          createPortal(<ManageTopics onClose={() => setManagingTopics(false)} />, document.body)}
         {journal && (
           // The switch is one setting for this device, for every Journal tab (§14.3).
           <button
@@ -107,6 +126,7 @@ export function ViewBar({ pageId, canGoBack, canGoForward, onBack, onForward }: 
               className={styles.menuButton}
               items={() =>
                 pageMenuItems(pageId, {
+                  role: 'main',
                   onPageLayout: () => layout.open(menuRef.current?.querySelector('button') ?? null),
                 })
               }

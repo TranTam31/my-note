@@ -18,7 +18,9 @@ import {
 import {
   blockTypes,
   buildTree,
+  decodeTopicsProp,
   DEFAULT_CALLOUT_ICON,
+  encodeTopicsProp,
   documentViewFromBlocks,
   fragmentFromEditorBlocks,
   newId,
@@ -103,6 +105,10 @@ import styles from './PageEditor.module.css';
 import { isToggle, schema, type MyNoteEditor } from './schema';
 import { Icon } from '../ui/icon/Icon';
 import { suggestionMenuOptions } from './suggestion-menu-position';
+import { TopicPicker } from '../dialogs/topics/TopicPicker';
+import { useTopics } from '../services/topics';
+import type { Anchor } from '../ui/popover/Popover';
+import { onTopicChip, topicChipRules } from './topic-chips';
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 const subscribe = (onChange: () => void) => {
@@ -219,8 +225,17 @@ interface Commands {
   setColor(blockId: string, kind: ColorKind, color: string): void;
   moveTo(block: EditorBlock): Promise<void>;
   copyLink(blockId: string): void;
+  /** Topics… (handle menu): the topic picker for the blocks this menu acts on. */
+  topics(blockId: string): void;
   /** The blocks a menu opened on this block acts on. */
   targets(blockId: string): string[];
+}
+
+/** The topic picker, open on these blocks; the focus goes back to the text or the selection. */
+interface TopicPickerState {
+  ids: string[];
+  at: Anchor;
+  back: 'text' | 'selection';
 }
 
 export interface PageEditorProps {
@@ -300,6 +315,11 @@ export function PageEditor({
   const commandsRef = useRef<Commands | null>(null);
   const tintLayerRef = useRef<HTMLDivElement>(null);
   const [pastedLink, setPastedLink] = useState<PastedLink | null>(null);
+  const [topicPicker, setTopicPicker] = useState<TopicPickerState | null>(null);
+  // Bumped after the picker changes a block, so it reads the blocks' topics again.
+  const [, setTopicVersion] = useState(0);
+  const topics = useTopics();
+  const chipRules = useMemo(() => topicChipRules(topics), [topics]);
   const onReadyRef = useRef(onReady);
   useEffect(() => {
     onReadyRef.current = onReady;
@@ -643,10 +663,44 @@ export function PageEditor({
       return result.inserted;
     };
 
+    /** Opens the topic picker under the first of these blocks (pages and databases have none). */
+    const openTopics = (ids: string[], back: TopicPickerState['back']) => {
+      const tagged = ids.filter((id) => {
+        const block = editor.getBlock(id);
+        return block !== undefined && 'topics' in block.props;
+      });
+      if (tagged.length === 0) {
+        notify({ message: 'Give a page its topics from its title or its ⋯ menu.' });
+        return;
+      }
+      const element = container.querySelector<HTMLElement>(
+        `.bn-block-outer[data-id="${CSS.escape(tagged[0]!)}"] > .bn-block > .bn-block-content`,
+      );
+      const rect = (element ?? container).getBoundingClientRect();
+      setTopicPicker({ ids: tagged, at: { x: rect.left, y: rect.bottom + 4 }, back });
+    };
+
+    // A press on a block's topic chip opens the picker for that block (the chip is a style rule,
+    // so the press lands on the block's text: its box is measured).
+    const onChipDown = (event: MouseEvent) => {
+      if (event.button !== 0 || inIsland(event.target)) return;
+      const inline = (event.target as Element | null)?.closest?.<HTMLElement>('.bn-inline-content');
+      const content = inline?.closest<HTMLElement>('.bn-block-content[data-topics]');
+      if (!inline || !content || !container.contains(content)) return;
+      const chip = onTopicChip(inline, event.clientX, event.clientY);
+      const id = content.closest<HTMLElement>('.bn-block-outer[data-id]')?.dataset.id;
+      if (!chip || !id) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setTopicPicker({ ids: [id], at: { x: chip.left, y: chip.bottom + 4 }, back: 'text' });
+    };
+    container.addEventListener('mousedown', onChipDown, { capture: true });
+
     const selection = new BlockSelectionController(editor, pageId, container, {
       copy: copyBlocks,
       paste: (event, ids) => void paste(event, { after: ids.at(-1)! }),
       duplicate: (ids) => void duplicate(ids),
+      topics: (ids) => openTopics(ids, selection.active ? 'selection' : 'text'),
     });
     // Drawn straight into the DOM: a box drag changes the selection every frame, and a React
     // render of the whole editor each time made the box lag behind the mouse.
@@ -897,6 +951,9 @@ export function PageEditor({
         });
       },
       targets,
+      topics(blockId: string) {
+        openTopics(targets(blockId), selection.active ? 'selection' : 'text');
+      },
       async moveTo(block: EditorBlock) {
         const blocks = targets(block.id)
           .map((id) => editor.getBlock(id) as unknown as EditorBlock | undefined)
@@ -988,6 +1045,7 @@ export function PageEditor({
       tint?.dispose();
       selection.dispose();
       container.removeEventListener('click', onClick);
+      container.removeEventListener('mousedown', onChipDown, { capture: true });
       container.removeEventListener('copy', onTextClipboard, { capture: true });
       container.removeEventListener('cut', onTextClipboard, { capture: true });
       container.removeEventListener('dragover', onFileDragOver, { capture: true });
@@ -1007,6 +1065,31 @@ export function PageEditor({
       });
     };
   }, [editor, pageId, rows, role, initialReveal, inJournal]);
+
+  /** Gives a topic to every block the picker is open on, or takes it away: one undo step. */
+  const setBlockTopic = (ids: readonly string[], topicId: string, on: boolean) => {
+    editor.transact(() => {
+      for (const id of ids) {
+        const block = editor.getBlock(id);
+        if (!block || !('topics' in block.props)) continue;
+        const current = decodeTopicsProp((block.props as { topics?: unknown }).topics);
+        const next = on
+          ? current.includes(topicId)
+            ? current
+            : [...current, topicId]
+          : current.filter((t) => t !== topicId);
+        if (next.length === current.length && next.every((t, i) => t === current[i])) continue;
+        editor.updateBlock(id, { props: { topics: encodeTopicsProp(next) } } as never);
+      }
+    });
+    setTopicVersion((v) => v + 1);
+  };
+  const closeTopicPicker = () => {
+    const back = topicPicker?.back;
+    setTopicPicker(null);
+    if (back === 'text') editor.focus();
+    else containerRef.current?.focus({ preventScroll: true });
+  };
 
   // A recovery file from an earlier session: restore it as ordinary edits, saved like any change.
   const restoreRecovery = async () => {
@@ -1145,6 +1228,12 @@ export function PageEditor({
         <SelectionColorsItem
           setColor={(id, kind, color) => commandsRef.current?.setColor(id, kind, color)}
         />
+        <BlockActionItem
+          label="Topics…"
+          testId="block-topics"
+          when={(block) => 'topics' in block.props}
+          run={(block) => commandsRef.current?.topics(block.id)}
+        />
         <CopyLinkItem run={(id) => commandsRef.current?.copyLink(id)} />
         <BlockActionItem
           label="Move to…"
@@ -1183,6 +1272,7 @@ export function PageEditor({
       tabIndex={-1}
     >
       <div ref={tintLayerRef} className={styles.selectionTint} aria-hidden="true" />
+      {chipRules && <style>{chipRules}</style>}
       {revealed && (
         <style>{`[data-role="${role}"] .bn-block-outer[data-id="${CSS.escape(revealed)}"] > .bn-block { background: var(--highlight); border-radius: 4px; }`}</style>
       )}
@@ -1228,6 +1318,17 @@ export function PageEditor({
       <LinkContextMenu containerRef={containerRef} />
       {pastedLink && (
         <LinkMenu link={pastedLink} editor={editor} onClose={() => setPastedLink(null)} />
+      )}
+      {topicPicker && (
+        <TopicPicker
+          at={topicPicker.at}
+          targets={topicPicker.ids
+            .map((id) => editor.getBlock(id))
+            .filter((block) => block !== undefined)
+            .map((block) => decodeTopicsProp((block.props as { topics?: unknown }).topics))}
+          onSet={(topicId, on) => setBlockTopic(topicPicker.ids, topicId, on)}
+          onClose={closeTopicPicker}
+        />
       )}
     </div>
   );

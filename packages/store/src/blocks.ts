@@ -13,6 +13,7 @@ import {
   type BlockChange,
   type BlockRow,
   type Registry,
+  type Topic,
 } from '@mynote/model';
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import { ensureHistoryStart } from './edited-pages';
@@ -20,6 +21,7 @@ import { StoreError } from './errors';
 import { HistoryRecorder, withoutUiState } from './history';
 import { checkJournalRow, ensureJournal } from './journal';
 import { appliedBatches, blockLinks, blocks, meta } from './schema';
+import { topicTree, withKnownTopics } from './topics';
 import { inJournal } from './tree';
 import type { WorkspaceDb } from './workspace';
 
@@ -312,6 +314,8 @@ class BatchWriter {
   private readonly retyped = new Set<string>();
   /** The editor's root is the Journal or inside it: no page or database may come in (§14.3). */
   private readonly inJournal: boolean;
+  /** The topic tree, read once when a block in the batch carries topics. */
+  private topics: readonly Topic[] | undefined;
 
   constructor(
     private readonly tx: Tx,
@@ -420,10 +424,11 @@ class BatchWriter {
         `A ${definition.type} block is saved through its own operations, not as an edit.`,
       );
     }
-    const props = parseWith(
-      definition.props,
-      change.props,
-      `props of ${change.type} block ${change.id}`,
+    // Topics the Journal does not define (pasted from another workspace, or deleted since) are
+    // dropped rather than refused, so the page's saves never fail over them (§14.3).
+    const props = withKnownTopics(
+      parseWith(definition.props, change.props, `props of ${change.type} block ${change.id}`),
+      () => (this.topics ??= topicTree(this.tx)),
     );
     let content: unknown = null;
     if (definition.content) {

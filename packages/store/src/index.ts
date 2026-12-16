@@ -57,3 +57,16 @@ export {
   type EditedDay,
   type EditedPageRow,
 } from './edited-pages';
+export {
+  checkTopicIds,
+  createTopic,
+  deleteTopic,
+  expectedBlockTopics,
+  listTopics,
+  moveTopic,
+  rebuildBlockTopics,
+  topicTree,
+  updateTopic,
+  type CreateTopicInput,
+  type TopicList,
+} from './topics';

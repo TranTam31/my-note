@@ -30,6 +30,8 @@ export interface SelectionHandlers {
   copy(ids: string[], data: DataTransfer, cut: boolean): void;
   paste(event: ClipboardEvent, ids: string[]): void;
   duplicate(ids: string[]): void;
+  /** Ctrl+Shift+D: the topic picker for these blocks (the selection, or the caret's block). */
+  topics(ids: string[]): void;
 }
 
 /**
@@ -267,6 +269,12 @@ export class BlockSelectionController {
       return;
     }
     if (!this.active) {
+      if (mod && event.shiftKey && event.code === 'KeyD' && this.editor.isFocused()) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.handlers.topics([this.editor.getTextCursorPosition().block.id]);
+        return;
+      }
       if (mod && event.key === '/' && this.editor.isFocused()) {
         event.preventDefault();
         event.stopPropagation();
@@ -345,6 +353,10 @@ export class BlockSelectionController {
       case mod && event.key.toLowerCase() === 'a':
         take();
         this.select(selectAll(this.doc, this.rootId));
+        return;
+      case mod && event.shiftKey && event.code === 'KeyD':
+        take();
+        this.handlers.topics(ids);
         return;
       case mod && event.key.toLowerCase() === 'd':
         take();

@@ -18,6 +18,7 @@ import {
   applyChanges,
   canonicalJson,
   createDatabase,
+  createTopic,
   duplicatePage,
   listChildPages,
   loadTree,
@@ -263,6 +264,32 @@ describe.each([
       row(`${label}: apply one changed block, its first change that day`, firstOfDay, null, 5);
       const historyOff = measure(() => editOne(paragraphs[0]!, false), 300);
       row(`${label}: apply one changed block, history off`, historyOff, null);
+      // Topics (§14.3, P14.6): a tagged block's save reads the tree once and the triggers rewrite
+      // its `block_topics` rows.
+      const topics = [
+        createTopic(ws.db, { name: `Bench ${label} A` }).id,
+        createTopic(ws.db, { name: `Bench ${label} B` }).id,
+      ];
+      const tagged = paragraphs[1]!;
+      const taggedEdit = measure(() => {
+        n += 1;
+        applyChanges(ws.db, {
+          batchId: randomUUID(),
+          rootId: page2k,
+          changes: [
+            {
+              op: 'upsert',
+              id: tagged.id,
+              type: 'paragraph',
+              parentId: tagged.parent_id,
+              sortKey: tagged.sort_key,
+              content: [{ type: 'text', text: `edited ${n}`, styles: {} }],
+              props: { topics: n % 2 === 0 ? topics : [topics[0]!] },
+            },
+          ],
+        });
+      }, 300);
+      row(`${label}: apply one changed block with topics`, taggedEdit, null, 5);
 
       const load = measure(() => loadTree(ws.db, page2k), 50);
       const loadRaw = measure(() => {

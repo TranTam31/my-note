@@ -155,3 +155,23 @@ export const blockHistory = sqliteTable(
     index('block_history_day').on(t.day),
   ],
 );
+
+/**
+ * Which blocks carry which topic (§14.3): derived from each block's `props.topics`, so every topic
+ * query reads an index instead of every block's props. Written by triggers on `blocks` in the
+ * same statement as the props (migration `0008_block_topics`), so every write path keeps it, and
+ * rebuildable from the props (`rebuildBlockTopics`). Only tagged blocks have rows; a deleted
+ * block keeps its rows until it is purged. The Journal's own `topics` prop is the tree, not an
+ * assignment, and has none.
+ */
+export const blockTopics = sqliteTable(
+  'block_topics',
+  {
+    blockId: text('block_id').notNull(),
+    topicId: text('topic_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.blockId, t.topicId] }),
+    index('block_topics_topic').on(t.topicId),
+  ],
+);

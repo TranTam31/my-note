@@ -6,6 +6,7 @@ import { nav } from '../../services/navigation';
 import { notify } from '../../services/notices';
 import { editorFor } from '../../editor/saving/open-editors';
 import { duplicatePage, movePage, trashPage } from '../../services/page-actions';
+import { requestPageTopics } from '../../services/topics';
 import { getWorkspace } from '../../services/workspace';
 import { getPageZoom, zoomPages } from '../../services/zoom';
 import { zoomPercent } from '../../../shared/zoom';
@@ -13,9 +14,17 @@ import type { MenuItem } from '../../ui/menu/Menu';
 
 export function pageMenuItems(
   pageId: string,
-  options: { onPageLayout?: () => void } = {},
+  options: { onPageLayout?: () => void; role?: 'main' | 'peek' } = {},
 ): MenuItem[] {
   return [
+    {
+      // A page's topics (§14.3): the picker opens under its title.
+      label: 'Topics…',
+      icon: 'hash',
+      hint: 'Ctrl+Shift+D',
+      testId: 'page-topics',
+      run: () => requestPageTopics(pageId, options.role ?? 'main'),
+    },
     { label: 'Open in new tab', icon: 'tab', run: () => nav.openPage(pageId, 'newTabFront') },
     {
       label: 'Copy link',

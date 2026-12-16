@@ -7,6 +7,8 @@ import type {
   DatabaseProps,
   LinkPreview,
   RecordValues,
+  Topic,
+  TopicColor,
   ViewLayout,
 } from '@mynote/model';
 import type {
@@ -361,6 +363,8 @@ export interface Operations {
       icon?: string | null;
       /** Null for the default layout; `align: 'center'` is stored as no alignment. */
       layout?: { width?: number; align?: 'left' | 'center' | 'right' } | null;
+      /** The page's topics, each defined by the Journal; an empty list removes them (§14.3). */
+      topics?: string[];
     };
     result: PageSummary;
   };
@@ -587,6 +591,27 @@ export interface Operations {
   'journal.editedPages': { payload: { from: string; to: string }; result: EditedDay[] };
   /** One page's changes on one day, for the side peek's tints (§14.3). */
   'history.dayChanges': { payload: { pageId: string; day: string }; result: DayChanges };
+  /** The topic tree and how many live blocks and pages carry each topic (§14.3). */
+  'topics.list': {
+    payload: Record<string, never>;
+    result: { topics: Topic[]; uses: Record<string, number> };
+  };
+  /** A new topic at the end of its level; a sub-topic takes its parent's colour by default. */
+  'topics.create': {
+    payload: { id?: string; name: string; color?: TopicColor; parentId?: string };
+    result: Topic;
+  };
+  'topics.update': { payload: { id: string; name?: string; color?: TopicColor }; result: Topic };
+  /** Under another topic (null: the top level), before a sibling or last. Answers the tree. */
+  'topics.move': {
+    payload: { id: string; parentId: string | null; before?: string };
+    result: Topic[];
+  };
+  /** Its sub-topics move up a level (`lift`) or go with it (`delete`). */
+  'topics.delete': {
+    payload: { id: string; children: 'lift' | 'delete' };
+    result: { topics: Topic[]; removed: string[] };
+  };
   'trash.list': { payload: Record<string, never>; result: TrashEntry[] };
   'trash.purge': { payload: { ids?: string[] }; result: { purged: number } };
   'recovery.save': { payload: RecoveryEntry; result: null };
@@ -718,6 +743,11 @@ export const OPERATION_NAMES = [
   'journal.setWeekTitle',
   'journal.editedPages',
   'history.dayChanges',
+  'topics.list',
+  'topics.create',
+  'topics.update',
+  'topics.move',
+  'topics.delete',
   'trash.list',
   'trash.purge',
   'recovery.save',

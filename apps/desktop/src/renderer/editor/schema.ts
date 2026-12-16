@@ -47,8 +47,31 @@ function withWrapProp<T extends ReturnType<typeof createCodeBlockSpec>>(spec: T)
   };
 }
 
+/**
+ * Every block spec with the `topics` prop (§14.3): the topic IDs joined by spaces, empty for none.
+ * Being a prop, it undoes, copies and splits with the block; BlockNote shows a non-empty value as
+ * `data-topics` on the block's content, which the chips' style rules select (`topic-chips.ts`).
+ * Pages and databases are placement only here: their topics are a page operation.
+ */
+function withTopicsProp<T extends Record<string, { config: { propSchema: object } }>>(specs: T): T {
+  return Object.fromEntries(
+    Object.entries(specs).map(([type, spec]) => [
+      type,
+      type === 'page' || type === 'database'
+        ? spec
+        : {
+            ...spec,
+            config: {
+              ...spec.config,
+              propSchema: { ...spec.config.propSchema, topics: { default: '' as string } },
+            },
+          },
+    ]),
+  ) as T;
+}
+
 export const schema = BlockNoteSchema.create({
-  blockSpecs: {
+  blockSpecs: withTopicsProp({
     paragraph: defaultBlockSpecs.paragraph,
     heading: createHeadingBlockSpec({ levels: [1, 2, 3] }),
     bulletListItem: defaultBlockSpecs.bulletListItem,
@@ -82,7 +105,7 @@ export const schema = BlockNoteSchema.create({
     bookmark: bookmarkBlockSpec(),
     embed: embedBlockSpec(),
     journalDay: journalDayBlockSpec(),
-  },
+  }),
   inlineContentSpecs: {
     ...defaultInlineContentSpecs,
     mention: mentionSpec,

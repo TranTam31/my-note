@@ -12,6 +12,7 @@ import {
 } from '@mynote/model';
 import { sql } from 'drizzle-orm';
 import { canonicalJson, derivedText } from './blocks';
+import { expectedBlockTopics } from './topics';
 import type { SqliteConnection, WorkspaceDb } from './workspace';
 
 export interface WorkspaceProblem {
@@ -30,7 +31,8 @@ export interface WorkspaceProblem {
     | 'missing-asset'
     | 'saved-site'
     | 'journal'
-    | 'history';
+    | 'history'
+    | 'topics';
   blockId?: string;
   message: string;
 }
@@ -188,6 +190,7 @@ export function checkWorkspace(
 
   problems.push(...checkJournal(rows, byId));
   problems.push(...checkHistory(db, byId));
+  problems.push(...checkTopics(db, registry));
 
   // 7. Saved sites (PLAN.md P12.3): a web address, a valid position, an icon that exists.
   const sites = db.all<{ id: string; url: string; sort_key: string; icon_asset_id: string | null }>(
@@ -330,6 +333,33 @@ function checkJournal(rows: readonly Row[], byId: ReadonlyMap<string, Row>): Wor
         current = current.parent_id === null ? undefined : byId.get(current.parent_id);
       }
     }
+  }
+  return problems;
+}
+
+/** `block_topics` holds exactly the topics the props assign (§14.3): it is derived, never edited. */
+function checkTopics(db: WorkspaceDb, registry: Registry): WorkspaceProblem[] {
+  const problems: WorkspaceProblem[] = [];
+  const key = (row: { blockId: string; topicId: string }) => `${row.blockId} ${row.topicId}`;
+  const expected = new Set(expectedBlockTopics(db, registry).map(key));
+  const stored = db
+    .all<{ block_id: string; topic_id: string }>(sql`SELECT block_id, topic_id FROM block_topics`)
+    .map((row) => ({ blockId: row.block_id, topicId: row.topic_id }));
+  for (const row of stored) {
+    if (expected.delete(key(row))) continue;
+    problems.push({
+      kind: 'topics',
+      blockId: row.blockId,
+      message: `block_topics lists topic ${row.topicId}, which the block does not carry.`,
+    });
+  }
+  for (const missing of expected) {
+    const [blockId, topicId] = missing.split(' ');
+    problems.push({
+      kind: 'topics',
+      blockId: blockId!,
+      message: `block_topics misses topic ${topicId!}.`,
+    });
   }
   return problems;
 }
