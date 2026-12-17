@@ -17,6 +17,7 @@ import {
 } from '@mynote/model';
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { renderTex } from '../../../blocks/equation/katex';
+import { StaticWebMention } from '../../../blocks/media/WebMention';
 import { linkClickHandlers } from '../../../services/links';
 import { howFromEvent, nav } from '../../../services/navigation';
 import { displayTitle, useTarget } from '../../../services/targets';
@@ -405,11 +406,7 @@ export function InlineText({ content }: { content: readonly Inline[] }) {
           case 'mention':
             return <PageLink key={i} id={item.targetId} />;
           case 'webMention':
-            return (
-              <a key={i} className={styles.link} href={item.url} {...linkClickHandlers(item.url)}>
-                {item.title || item.url}
-              </a>
-            );
+            return <StaticWebMention key={i} mention={item} />;
           case 'equation': {
             const rendered = renderTex(item.expression, false);
             return rendered.html ? (

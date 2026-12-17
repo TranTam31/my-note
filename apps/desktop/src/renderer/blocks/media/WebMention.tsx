@@ -5,7 +5,7 @@
 // default browser; the card copies the link. Right-click opens the link menu (PLAN.md P12.1):
 // open as a browser profile, copy, fetch the preview again, show as a URL, bookmark or embed,
 // or remove the link and keep its title as text.
-import { assetUrl, youTubeVideoId, type LinkPreview } from '@mynote/model';
+import { assetUrl, youTubeVideoId, type LinkPreview, type WebMentionInline } from '@mynote/model';
 import type { BlockNoteEditor } from '@blocknote/core';
 import { createReactInlineContentSpec } from '@blocknote/react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
@@ -345,8 +345,9 @@ function WebMentionLabel({
   onPreview,
 }: {
   props: MentionProps;
-  place: MentionPlace;
-  onPreview(preview: LinkPreview): void;
+  /** Where it sits in an editor; without one (a read-only view) the menu has only link actions. */
+  place?: MentionPlace;
+  onPreview?(preview: LinkPreview): void;
 }) {
   // The mention the card is open under; null while closed.
   const [open, setOpen] = useState<HTMLElement | null>(null);
@@ -441,12 +442,23 @@ function WebMentionLabel({
         <LinkActionsMenu
           at={menu}
           url={props.url}
-          extra={mentionMenuItems(props, place, onPreview)}
+          extra={place && onPreview ? mentionMenuItems(props, place, onPreview) : undefined}
           onClose={() => setMenu(null)}
         />
       )}
     </>
   );
+}
+
+/**
+ * A stored web mention drawn outside an editor (the Journal's read-only views, §14.3): the same
+ * label, card and link menu, without the actions that change the page.
+ */
+export function StaticWebMention({ mention }: { mention: WebMentionInline }) {
+  const props = Object.fromEntries(
+    WEB_MENTION_KEYS.map((key) => [key, mention[key] ?? '']),
+  ) as MentionProps;
+  return <WebMentionLabel props={props} />;
 }
 
 export const webMentionSpec = createReactInlineContentSpec(
