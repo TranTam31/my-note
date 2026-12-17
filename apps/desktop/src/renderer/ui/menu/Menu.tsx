@@ -74,6 +74,24 @@ function menuButtons(menu: HTMLElement | null): HTMLButtonElement[] {
   );
 }
 
+/**
+ * A label too long for the menu scrolls sideways while its item is hovered or focused, so the
+ * menu keeps its width. The distance and a duration matching it go to CSS variables.
+ */
+function measureLabel(item: HTMLElement): void {
+  const label = item.querySelector<HTMLElement>(`.${styles.label}`);
+  if (!label) return;
+  // The label's own scroll width: an inline element reports none.
+  const hidden = label.scrollWidth - label.clientWidth;
+  if (hidden <= 1) {
+    delete label.dataset.overflow;
+    return;
+  }
+  label.dataset.overflow = '';
+  label.style.setProperty('--label-shift', `${-hidden}px`);
+  label.style.setProperty('--label-scroll', `${Math.max(2, hidden / 30 + 1.2)}s`);
+}
+
 function Avatar({ label, avatar }: { label: string; avatar: { picture?: string; color: string } }) {
   return avatar.picture ? (
     <img className={styles.avatar} src={avatar.picture} alt="" draggable={false} />
@@ -177,7 +195,9 @@ export function MenuPopup({
       ref={ref}
       className={styles.menu}
       role="menu"
-      style={{ left, top }}
+      // Placed for MENU_WIDTH, it may not grow past the window's edge: a longer label is clipped
+      // and scrolls on hover (measureLabel) instead.
+      style={{ left, top, maxWidth: space.x(window.innerWidth) - left - 4 }}
       onKeyDown={onKeyDown}
       data-testid={testId}
     >
@@ -196,12 +216,14 @@ export function MenuPopup({
             // Mouse moves rather than enters: React's enter events miss menus portaled out of
             // an editor's node views.
             onMouseMove={(event) => {
+              measureLabel(event.currentTarget);
               if (item.submenu) {
                 if (sub?.label !== item.label) openSub(item, event.currentTarget, false);
               } else if (sub) {
                 setSub(null);
               }
             }}
+            onFocus={(event) => measureLabel(event.currentTarget)}
             onKeyDown={(event) => {
               if (item.submenu && (event.key === 'ArrowRight' || event.key === 'Enter')) {
                 event.preventDefault();
@@ -223,7 +245,9 @@ export function MenuPopup({
             ) : (
               item.icon && <Icon name={item.icon} />
             )}
-            <span className={styles.label}>{item.label}</span>
+            <span className={styles.label}>
+              <span className={styles.labelText}>{item.label}</span>
+            </span>
             {item.hint && <span className={styles.hint}>{item.hint}</span>}
             {item.submenu && (
               <span className={styles.chev}>

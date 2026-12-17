@@ -116,3 +116,35 @@
   font-weight: 600;
   object-fit: cover;
 }
+
+/* A label wider than the menu scrolls to its end and back while hovered or focused (measureLabel). */
+.labelText {
+  display: inline;
+}
+
+.item:is(:hover, :focus-visible) .label[data-overflow] {
+  text-overflow: clip;
+}
+
+.item:is(:hover, :focus-visible) .label[data-overflow] .labelText {
+  display: inline-block;
+  animation: labelScroll var(--label-scroll, 3s) ease-in-out 300ms infinite alternate;
+}
+
+@keyframes labelScroll {
+  0%,
+  15% {
+    transform: translateX(0);
+  }
+
+  85%,
+  100% {
+    transform: translateX(var(--label-shift, 0));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item:is(:hover, :focus-visible) .label[data-overflow] .labelText {
+    animation: none;
+  }
+}
