@@ -27,6 +27,7 @@ import { IconButton } from '../../ui/button/IconButton';
 import { Icon } from '../../ui/icon/Icon';
 import { EditorBoundary } from '../EditorBoundary';
 import pageStyles from '../PageView.module.css';
+import { usePinch } from '../use-pinch';
 import styles from './JournalView.module.css';
 import { currentWeek, subscribeToday, takeToday } from './today';
 import { useEditedPages } from './use-edited-pages';
@@ -84,6 +85,9 @@ export function JournalView({
   /** Raised when weeks were written elsewhere: the week is read again from the store. */
   const [generation, setGeneration] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // A touchpad pinch magnifies the week without changing its layout, as on a page (use-pinch.ts).
+  const frameRef = useRef<HTMLDivElement>(null);
+  usePinch(frameRef, scrollRef);
 
   useEffect(() => {
     let cancelled = false;
@@ -306,7 +310,7 @@ export function JournalView({
   const panel = useMonthPanel();
 
   return (
-    <div className={pageStyles.frame}>
+    <div ref={frameRef} className={pageStyles.frame}>
       <div
         ref={scrollRef}
         className={[pageStyles.scroll, styles.scroll].join(' ')}

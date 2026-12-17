@@ -11,12 +11,13 @@ import {
   weekRange,
   type BlockRow,
 } from '@mynote/model';
-import { useMemo, type MouseEvent, type ReactNode } from 'react';
+import { useMemo, useRef, type MouseEvent, type ReactNode } from 'react';
 import type { MonthView, ReadWeek } from '../../../../shared/bridge';
 import { howFromEvent, nav } from '../../../services/navigation';
 import { Button } from '../../../ui/button/Button';
 import { IconButton } from '../../../ui/button/IconButton';
 import pageStyles from '../../PageView.module.css';
+import { usePinch } from '../../use-pinch';
 import { currentWeek } from '../today';
 import { useJournalWeekStarts } from '../use-journal-weeks';
 import { useStepKeys } from '../use-step-keys';
@@ -185,9 +186,14 @@ function ownBlocks(weekId: string, rows: readonly BlockRow[]): string[] {
 
 /** The scroll area and column every read-only Journal view sits in. */
 export function ReadFrame({ testId, children }: { testId: string; children: ReactNode }) {
+  // A touchpad pinch magnifies the view without changing its layout, as on a page (use-pinch.ts).
+  const frameRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  usePinch(frameRef, scrollRef);
   return (
-    <div className={pageStyles.frame}>
+    <div ref={frameRef} className={pageStyles.frame}>
       <div
+        ref={scrollRef}
         className={pageStyles.scroll}
         data-testid="main-view"
         data-zoom-area
