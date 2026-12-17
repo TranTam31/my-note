@@ -23,7 +23,16 @@ import {
 } from './imports';
 import type { ClipboardSampleStore } from './clipboard-samples';
 import type { DeepLinkRouter } from './deep-links';
-import { chooseAsset, openPlayer, openWebLink, saveAssetCopy, showAssetInFolder } from './media';
+import {
+  chooseAsset,
+  copyAssetImage,
+  copyImageBlock,
+  openPlayer,
+  openWebLink,
+  readClipboardBlocks,
+  saveAssetCopy,
+  showAssetInFolder,
+} from './media';
 import { fetchPreview, PreviewError, type PreviewDeps } from './previews';
 import type { RecoveryStore } from './recovery';
 import type { Spellcheck } from './spellcheck';
@@ -197,6 +206,10 @@ async function handleMain(
         await clipboard.writeText(link);
         return { ok: true, value: { link } };
       }
+      case 'clipboard.copyImageBlock':
+        return await copyImageBlock(options.host, payload as Payload<'clipboard.copyImageBlock'>);
+      case 'clipboard.readBlocks':
+        return await readClipboardBlocks();
       case 'clipboard.writeText':
         await clipboard.writeText((payload as Payload<'clipboard.writeText'>).text);
         return { ok: true, value: null };
@@ -289,6 +302,8 @@ async function handleMain(
           options.host,
           (payload as Payload<'assets.showInFolder'>).id,
         );
+      case 'assets.copyImage':
+        return await copyAssetImage(options.host, (payload as Payload<'assets.copyImage'>).id);
       case 'previews.fetch': {
         const { url, kind } = payload as Payload<'previews.fetch'>;
         try {

@@ -31,17 +31,20 @@
 .imageTools {
   position: absolute;
   top: 6px;
-  left: max(6px, calc(100% - 92px));
+  right: 6px;
+  left: 6px;
   display: flex;
-  justify-content: flex-end;
-  width: max-content;
+  justify-content: safe flex-end;
   gap: 2px;
+  /* The row spans the image: only its buttons take presses. */
+  pointer-events: none;
   opacity: 0;
   transition: opacity 120ms;
 }
 
 .imageTool {
   display: flex;
+  pointer-events: auto;
   gap: 4px;
   align-items: center;
   padding: 2px 8px;

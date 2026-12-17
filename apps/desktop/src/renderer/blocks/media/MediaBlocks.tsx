@@ -210,19 +210,22 @@ function ImageView({
             draggable={false}
             onError={() => setFailed(true)}
           />
-          {!caption && !editing && (
+          {!editing && (
             <div className={styles.imageTools}>
-              <button
-                type="button"
-                className={styles.imageTool}
-                data-testid="image-add-caption"
-                title="Add a caption"
-                onMouseDown={keepSelection}
-                onClick={() => setEditing(true)}
-              >
-                <Icon name="text" size={14} />
-                Caption
-              </button>
+              {!caption && (
+                <button
+                  type="button"
+                  className={styles.imageTool}
+                  data-testid="image-add-caption"
+                  title="Add a caption"
+                  onMouseDown={keepSelection}
+                  onClick={() => setEditing(true)}
+                >
+                  <Icon name="text" size={14} />
+                  Caption
+                </button>
+              )}
+              <CopyImageButton assetId={assetId} />
             </div>
           )}
           <ResizeBar
@@ -248,6 +251,38 @@ function ImageView({
         />
       )}
     </figure>
+  );
+}
+
+/** How long Copy image shows that it copied. */
+const COPIED_MS = 1500;
+
+/** Copy image: the stored picture on the clipboard, through the main process. */
+function CopyImageButton({ assetId }: { assetId: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), COPIED_MS);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  return (
+    <button
+      type="button"
+      className={styles.imageTool}
+      data-testid="image-copy"
+      data-copied={copied || undefined}
+      title="Copy image"
+      aria-label={copied ? 'Copied' : 'Copy image'}
+      onMouseDown={keepSelection}
+      onClick={() =>
+        void request('assets.copyImage', { id: assetId }).then((result) => {
+          if (result.ok) setCopied(true);
+          else notify({ message: result.error.message, tone: 'error' });
+        })
+      }
+    >
+      <Icon name={copied ? 'tick' : 'copy'} size={14} />
+    </button>
   );
 }
 

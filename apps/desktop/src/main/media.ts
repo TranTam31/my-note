@@ -1,12 +1,22 @@
 // Media in the main process (ARCHITECTURE.md §6.9, §10): the asset protocol, the file dialogs,
-// Save a copy… and Show in folder, the isolated YouTube player and opening web links.
+// Save a copy… and Show in folder, copying images, the isolated YouTube player and opening web
+// links.
 import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { access, copyFile, writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { Readable } from 'node:stream';
 import { parseWebUrl, youTubePlayerUrl, youTubeVideoId } from '@mynote/model';
-import { BrowserWindow, dialog, protocol, session, shell } from 'electron';
+import {
+  BrowserWindow,
+  clipboard,
+  ClipboardItem,
+  dialog,
+  nativeImage,
+  protocol,
+  session,
+  shell,
+} from 'electron';
 import type { AssetInfo, BridgeResult } from '../shared/bridge';
 import { ASSET_SCHEME, assetHeaders, assetIdFromUrl } from './asset-urls';
 import type { WorkerHost } from './worker-host';
@@ -132,6 +142,65 @@ export async function showAssetInFolder(
     );
   }
   shell.showItemInFolder(located.value.path);
+  return { ok: true, value: null };
+}
+
+/** Puts a stored image on the clipboard as a picture. */
+/** A stored image as PNG bytes, the picture format every app reads from the clipboard. */
+async function imagePng(worker: WorkerHost, id: string): Promise<BridgeResult<Buffer>> {
+  const read = await worker.requestInternal('assets.read', { id });
+  if (!read.ok) return read;
+  if (!read.value) return fail('not-found', 'The image is not in this workspace.');
+  // Electron reads PNG and JPEG (and BMP on Windows); other formats come back empty.
+  const image = nativeImage.createFromBuffer(Buffer.from(read.value.bytes));
+  if (image.isEmpty()) {
+    return fail('unsupported', 'This kind of image cannot be copied. Use Save a copy… instead.');
+  }
+  return { ok: true, value: image.toPNG() };
+}
+
+const pngItem = (png: Buffer) => new Blob([new Uint8Array(png)], { type: 'image/png' });
+
+/** Puts a stored image on the clipboard as a picture. */
+export async function copyAssetImage(worker: WorkerHost, id: string): Promise<BridgeResult<null>> {
+  const png = await imagePng(worker, id);
+  if (!png.ok) return png;
+  // Electron 45's clipboard takes web-style items.
+  await clipboard.write([new ClipboardItem({ 'image/png': pngItem(png.value) })]);
+  return { ok: true, value: null };
+}
+
+/**
+ * MyNote's blocks beside a picture on the clipboard. A format written here never reaches a paste
+ * event's `clipboardData` (only the picture does), so MyNote's paste asks for it back
+ * (`readClipboardBlocks`). Chromium keeps it as a web custom format, which other apps ignore.
+ */
+const BLOCKS_FORMAT = 'web application/x-mynote-blocks+json';
+
+/**
+ * Ctrl+C on one image block: the picture for other apps, and the block (caption, width) for
+ * MyNote, with no text, which other apps would paste instead of the picture. An image Electron
+ * cannot read keeps what the copy event wrote (the block and its Markdown).
+ */
+export async function copyImageBlock(
+  worker: WorkerHost,
+  input: { id: string; blocks: string },
+): Promise<BridgeResult<null>> {
+  const png = await imagePng(worker, input.id);
+  if (!png.ok) return { ok: true, value: null };
+  await clipboard.write([
+    new ClipboardItem({ 'image/png': pngItem(png.value), [BLOCKS_FORMAT]: input.blocks }),
+  ]);
+  return { ok: true, value: null };
+}
+
+/** The blocks `copyImageBlock` put beside the picture on the clipboard, or null. */
+export async function readClipboardBlocks(): Promise<BridgeResult<string | null>> {
+  for (const item of await clipboard.read()) {
+    if (!item.types.includes(BLOCKS_FORMAT)) continue;
+    const blob = await item.getType(BLOCKS_FORMAT);
+    if (blob instanceof Blob) return { ok: true, value: await blob.text() };
+  }
   return { ok: true, value: null };
 }
 

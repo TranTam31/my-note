@@ -256,6 +256,95 @@ test('/image, /file, Save a copy… and Show in folder', async () => {
   await expect(file).toHaveCount(1);
 });
 
+test('an image is copied from its hover button and pastes back as an image', async () => {
+  const page = await start();
+  scratch = mkdtempSync(join(tmpdir(), 'mynote-e2e-files-'));
+  const imagePath = join(scratch, 'Sơ đồ.png');
+  writeFileSync(imagePath, GRAY_PNG);
+  await mockDialogs(launched!.app, { open: [imagePath] });
+  await newLine(page);
+  await page.keyboard.type('/image');
+  await page.keyboard.press('Enter');
+  const images = mainView(page).getByTestId('image-block');
+  await expect(images).toHaveCount(1);
+  await expectLoaded(images.locator('img'));
+  await waitForSaved(page);
+
+  // Copy image puts the picture on the clipboard: pasting it makes a second image.
+  await images.locator('img').hover({ force: true });
+  await images.getByTestId('image-copy').click();
+  await expect(images.getByTestId('image-copy')).toHaveAttribute('data-copied', 'true');
+  await newLine(page);
+  await page.keyboard.press('Control+v');
+  await expect(images).toHaveCount(2);
+  await expectLoaded(images.nth(1).locator('img'));
+  await waitForSaved(page);
+});
+
+test('Ctrl+C on an image copies the picture, and MyNote pastes the block back', async () => {
+  const page = await start();
+  // A picture big enough to click without landing on its resize bar.
+  const picture = Buffer.from(
+    await launched!.app.evaluate(({ nativeImage }) => {
+      const pixels = Buffer.alloc(120 * 80 * 4, 0x80);
+      return nativeImage
+        .createFromBitmap(pixels, { width: 120, height: 80 })
+        .toPNG()
+        .toString('base64');
+    }),
+    'base64',
+  );
+  scratch = mkdtempSync(join(tmpdir(), 'mynote-e2e-files-'));
+  const imagePath = join(scratch, 'Sơ đồ.png');
+  writeFileSync(imagePath, picture);
+  await mockDialogs(launched!.app, { open: [imagePath] });
+  await newLine(page);
+  await page.keyboard.type('/image');
+  await page.keyboard.press('Enter');
+  const images = mainView(page).getByTestId('image-block');
+  await expect(images).toHaveCount(1);
+  await expectLoaded(images.locator('img'));
+  await images.locator('img').hover();
+  await images.getByTestId('image-add-caption').click();
+  await page.getByTestId('caption-input').fill('Biểu đồ');
+  await page.keyboard.press('Enter');
+  await waitForSaved(page);
+
+  /** The formats on the system clipboard, read from the main process. */
+  const clipboardTypes = () =>
+    launched!.app.evaluate(async ({ clipboard }) =>
+      (await clipboard.read()).flatMap((item) => item.types),
+    );
+  /** The picture arrives a moment after the key (the main process writes it); never text. */
+  const expectPicture = async () => {
+    await expect.poll(async () => (await clipboardTypes()).includes('image/png')).toBe(true);
+    expect(await clipboardTypes()).not.toContain('text/plain');
+  };
+
+  // A clicked image: the picture for other apps.
+  await images.locator('img').click();
+  await page.keyboard.press('Control+c');
+  await expectPicture();
+  await launched!.app.evaluate(({ clipboard }) => clipboard.writeText('-'));
+
+  // Selected as a block: the same, and MyNote pastes the block back, caption included.
+  await images.locator('img').click();
+  await page.keyboard.press('Escape');
+  const id = await images.evaluate((figure) =>
+    figure.closest('.bn-block-outer')!.getAttribute('data-id')!,
+  );
+  await expect(page.locator('[data-role="main"]')).toHaveAttribute('data-block-selection', id);
+  await page.keyboard.press('Control+c');
+  await expectPicture();
+  await page.keyboard.press('Escape');
+  await newLine(page);
+  await page.keyboard.press('Control+v');
+  await expect(images).toHaveCount(2);
+  await expect(images.nth(1).getByTestId('image-caption')).toHaveText('Biểu đồ');
+  await expectLoaded(images.nth(1).locator('img'));
+  await waitForSaved(page);
+});
+
 test('files dropped on a block are inserted after it', async () => {
   const page = await start();
   const first = mainView(page).locator('.bn-editor [data-node-type="blockOuter"]').first();

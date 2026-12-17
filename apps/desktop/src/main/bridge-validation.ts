@@ -301,6 +301,7 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
     .strict(),
   'assets.saveCopy': z.object({ id, name: fileName.optional() }).strict(),
   'assets.showInFolder': z.object({ id }).strict(),
+  'assets.copyImage': z.object({ id }).strict(),
   'previews.fetch': z
     .object({ url: webUrl, kind: z.enum(['mention', 'bookmark', 'embed']) })
     .strict(),
@@ -501,6 +502,8 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'edit.run': z.object({ command: z.enum(EDIT_COMMANDS) }).strict(),
   'clipboard.copyBlockLink': z.object({ blockId: id }).strict(),
   'clipboard.writeText': z.object({ text: z.string().max(1_000_000) }).strict(),
+  'clipboard.copyImageBlock': z.object({ id, blocks: z.string().max(8 * 1024 * 1024) }).strict(),
+  'clipboard.readBlocks': empty,
   'deepLinks.ready': empty,
   'dev.saveClipboardSample': z
     .object({

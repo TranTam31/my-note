@@ -551,6 +551,8 @@ export interface Operations {
   'assets.saveCopy': { payload: { id: string; name?: string }; result: { saved: boolean } };
   /** Show in folder: the asset's file in the system file manager. */
   'assets.showInFolder': { payload: { id: string }; result: null };
+  /** Copy image: the stored image on the clipboard as a picture. */
+  'assets.copyImage': { payload: { id: string }; result: null };
   /** Fetches a link preview after the user chose Mention, Bookmark or Embed (§10). */
   'previews.fetch': {
     payload: { url: string; kind: 'mention' | 'bookmark' | 'embed' };
@@ -734,6 +736,13 @@ export interface Operations {
   /** Plain text to the clipboard (a code block's Copy): written by the main process, which works
    * whether or not the window has the focus. */
   'clipboard.writeText': { payload: { text: string }; result: null };
+  /**
+   * Ctrl+C on one image block: the picture for other apps and the block (`blocks`, MyNote's
+   * clipboard payload) for MyNote; `id` is the image's asset.
+   */
+  'clipboard.copyImageBlock': { payload: { id: string; blocks: string }; result: null };
+  /** The blocks `clipboard.copyImageBlock` put beside the picture, or null. */
+  'clipboard.readBlocks': { payload: Record<string, never>; result: string | null };
   /** The renderer can take deep links now; queued ones are delivered. */
   'deepLinks.ready': { payload: Record<string, never>; result: null };
   /**
@@ -797,6 +806,7 @@ export const OPERATION_NAMES = [
   'workspace.switch',
   'assets.saveCopy',
   'assets.showInFolder',
+  'assets.copyImage',
   'previews.fetch',
   'player.open',
   'links.open',
@@ -861,6 +871,8 @@ export const OPERATION_NAMES = [
   'edit.run',
   'clipboard.copyBlockLink',
   'clipboard.writeText',
+  'clipboard.copyImageBlock',
+  'clipboard.readBlocks',
   'deepLinks.ready',
   'dev.saveClipboardSample',
 ] as const satisfies readonly OperationName[];
@@ -891,6 +903,8 @@ export const MAIN_OPERATIONS = [
   'edit.run',
   'clipboard.copyBlockLink',
   'clipboard.writeText',
+  'clipboard.copyImageBlock',
+  'clipboard.readBlocks',
   'deepLinks.ready',
   'dev.saveClipboardSample',
   'assets.choose',
@@ -919,6 +933,7 @@ export const MAIN_OPERATIONS = [
   'workspace.switch',
   'assets.saveCopy',
   'assets.showInFolder',
+  'assets.copyImage',
   'previews.fetch',
   'player.open',
   'links.open',

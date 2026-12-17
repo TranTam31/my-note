@@ -27,7 +27,13 @@ import { request } from '../../services/bridge';
 import { notify } from '../../services/notices';
 import { filesToStore, mediaBlock, storeFiles } from '../../blocks/media/assets';
 import { reportPaste, type PasteReportItem } from '../../dialogs/paste-report/PasteReport';
-import { clipboardFormats, MYNOTE_BLOCKS_MIME, readPayload, takeCut } from './clipboard';
+import {
+  clipboardFormats,
+  MYNOTE_BLOCKS_MIME,
+  readPayload,
+  takeCut,
+  type BlocksPayload,
+} from './clipboard';
 import {
   insertFragment,
   type InsertAnchor,
@@ -188,6 +194,21 @@ function retargetInline(inline: Inline[], ids: PasteIds): Inline[] {
   return prepared.blocks[0]!.content as Inline[];
 }
 
+/** MyNote's own blocks: pasted with new IDs, or moved when they were cut here. */
+async function pastePayload(target: PasteTarget, payload: BlocksPayload): Promise<void> {
+  const same = payload.workspaceId === target.workspaceId;
+  const pageMode: PageMode = !same ? 'drop' : takeCut(payload) ? 'move' : 'copy';
+  const keepOutside = (id: string) => (same ? id : null);
+  const ids = migration
+    ? await migrationIds(target, payload.blocks, 'mynote', payload.workspaceId, keepOutside)
+    : {
+        idFor: () => newId(),
+        outside: keepOutside,
+        label: () => 'Link from another workspace',
+      };
+  await pasteFragment(target, payload.blocks, ids, pageMode, []);
+}
+
 function run(task: () => Promise<void>): void {
   void task().catch((error: unknown) => {
     console.error('[paste]', error);
@@ -249,19 +270,7 @@ export function handlePaste(event: ClipboardEvent, target: PasteTarget): boolean
 
   const payload = readPayload(formats[MYNOTE_BLOCKS_MIME]);
   if (payload && !target.tableCell) {
-    const same = payload.workspaceId === target.workspaceId;
-    const pageMode: PageMode = !same ? 'drop' : takeCut(payload) ? 'move' : 'copy';
-    const keepOutside = (id: string) => (same ? id : null);
-    run(async () => {
-      const ids = migration
-        ? await migrationIds(target, payload.blocks, 'mynote', payload.workspaceId, keepOutside)
-        : {
-            idFor: () => newId(),
-            outside: keepOutside,
-            label: () => 'Link from another workspace',
-          };
-      await pasteFragment(target, payload.blocks, ids, pageMode, []);
-    });
+    run(() => pastePayload(target, payload));
     return true;
   }
 
@@ -325,6 +334,14 @@ export function handlePaste(event: ClipboardEvent, target: PasteTarget): boolean
   const files = target.tableCell ? [] : filesToStore(event.clipboardData);
   if (files.length > 0) {
     run(async () => {
+      // An image block copied with Ctrl+C: its picture comes with the block, which only the main
+      // process can read (`clipboard.copyImageBlock`); the block keeps its caption and width.
+      const beside = files.length === 1 ? await request('clipboard.readBlocks', {}) : null;
+      const copied = beside?.ok ? readPayload(beside.value ?? undefined) : null;
+      if (copied) {
+        await pastePayload(target, copied);
+        return;
+      }
       const stored = await storeFiles(files, 'paste');
       const ids = insertMediaBlocks(
         target.editor,

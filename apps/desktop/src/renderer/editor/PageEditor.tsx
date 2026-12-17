@@ -546,19 +546,25 @@ export function PageEditor({
         .filter((b): b is NonNullable<typeof b> => b !== undefined);
       const workspaceId = getWorkspace()?.workspaceId ?? '';
       const fragment = fragmentFromEditorBlocks(blockTypes, blocks as unknown as EditorBlock[]);
-      data.setData(
-        MYNOTE_BLOCKS_MIME,
-        encodePayload({
-          format: 'mynote-blocks',
-          version: 1,
-          id: newId(),
-          workspaceId,
-          cut,
-          blocks: fragment,
-        }),
-      );
+      const encoded = encodePayload({
+        format: 'mynote-blocks',
+        version: 1,
+        id: newId(),
+        workspaceId,
+        cut,
+        blocks: fragment,
+      });
+      data.setData(MYNOTE_BLOCKS_MIME, encoded);
       data.setData('text/html', editor.blocksToHTMLLossy(blocks));
       data.setData('text/plain', editor.blocksToMarkdownLossy(blocks).replace(/\n+$/, ''));
+      // One image: the main process replaces this with the picture, for other apps, and the block
+      // beside it, which MyNote's paste reads back (§3.5). Until then, and for an image it cannot
+      // read, what is written above stays.
+      const only = blocks.length === 1 ? (blocks[0] as unknown as EditorBlock) : null;
+      const assetId = only?.type === 'image' ? (only.props as { assetId?: unknown }).assetId : '';
+      if (typeof assetId === 'string' && assetId !== '') {
+        void request('clipboard.copyImageBlock', { id: assetId, blocks: encoded });
+      }
       if (cut) {
         cutting = true;
         window.setTimeout(() => {
@@ -731,8 +737,14 @@ export function PageEditor({
     const onTextClipboard = (event: ClipboardEvent) => {
       if (selection.active || !event.clipboardData || !editor.isFocused()) return;
       if (inIsland(event.target)) return;
-      const spanned = (editor.getSelection()?.blocks ?? []) as unknown as EditorBlock[];
-      if (!spanned.some((b) => subtreeBlocks(b).some((inner) => travelsById(inner.type)))) return;
+      // A clicked block (an image) is a node selection, for which BlockNote reports no selection.
+      const nodeSelected = 'node' in editor.prosemirrorState.selection;
+      const spanned = (editor.getSelection()?.blocks ??
+        (nodeSelected ? [editor.getTextCursorPosition().block] : [])) as unknown as EditorBlock[];
+      // A clicked image is copied as a block too, so other apps get the picture (copyBlocks).
+      const image = spanned.length === 1 && spanned[0]!.type === 'image';
+      const byId = spanned.some((b) => subtreeBlocks(b).some((inner) => travelsById(inner.type)));
+      if (!image && !byId) return;
       event.preventDefault();
       event.stopPropagation();
       const ids = spanned.map((b) => b.id);
