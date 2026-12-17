@@ -26,6 +26,25 @@
   animation: dialogIn 240ms var(--ease-out);
 }
 
+.largeScrim {
+  /* Below the title bar, whose window buttons Windows draws over the page. */
+  align-items: stretch;
+  padding: calc(var(--title-bar-h) + 12px) 32px 32px;
+}
+
+.large {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  outline: none;
+  background: rgb(18 18 18 / 96%);
+  box-shadow: var(--shadow-pop);
+  animation: dialogIn 240ms var(--ease-out);
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;

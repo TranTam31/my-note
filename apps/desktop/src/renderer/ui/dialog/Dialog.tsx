@@ -16,10 +16,20 @@ export interface DialogProps {
   onClose(): void;
   testId?: string;
   width?: number;
+  /** A panel filling the window below the title bar, with a margin (the image viewer). */
+  large?: boolean;
   children: ReactNode;
 }
 
-export function Dialog({ label, heading = false, onClose, testId, width, children }: DialogProps) {
+export function Dialog({
+  label,
+  heading = false,
+  onClose,
+  testId,
+  width,
+  large = false,
+  children,
+}: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
   // Captured before the dialog takes the focus, so dismissing gives it back.
   const [previous] = useState(() =>
@@ -66,14 +76,14 @@ export function Dialog({ label, heading = false, onClose, testId, width, childre
 
   return (
     <div
-      className={styles.scrim}
+      className={large ? `${styles.scrim} ${styles.largeScrim}` : styles.scrim}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) dismiss();
       }}
     >
       <div
         ref={panel}
-        className={styles.dialog}
+        className={large ? styles.large : styles.dialog}
         role="dialog"
         aria-modal="true"
         aria-label={label}

@@ -1,0 +1,134 @@
+/* The image viewer over the whole window (ImageViewer.tsx): a bar on top, the picture below. */
+.events {
+  display: contents;
+}
+
+.viewer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  color: #f2f2f2;
+}
+
+.bar {
+  display: flex;
+  flex: none;
+  gap: 16px;
+  align-items: center;
+  height: 48px;
+  padding: 0 12px 0 20px;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: rgb(255 255 255 / 72%);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tools {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  padding: 3px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 8%);
+}
+
+.tool,
+.percent {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tool {
+  width: 30px;
+}
+
+.percent {
+  min-width: 58px;
+  padding: 0 6px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tool:hover,
+.percent:hover {
+  background: rgb(255 255 255 / 14%);
+}
+
+.tool:focus-visible,
+.percent:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: rgb(255 255 255 / 18%);
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.stage[data-pannable] {
+  cursor: grab;
+}
+
+.stage[data-dragging] {
+  cursor: grabbing;
+}
+
+.picture {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  box-shadow: 0 8px 40px rgb(0 0 0 / 45%);
+  transform-origin: 0 0;
+  animation: pictureIn 200ms var(--ease-out);
+}
+
+.picture[data-glide] {
+  transition: transform 160ms var(--ease-out);
+}
+
+@keyframes pictureIn {
+  from {
+    opacity: 0;
+  }
+}
+
+.missing {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  color: rgb(255 255 255 / 72%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .picture,
+  .picture[data-glide] {
+    transition: none;
+    animation: none;
+  }
+}

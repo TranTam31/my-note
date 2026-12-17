@@ -19,6 +19,7 @@ import { request } from '../../services/bridge';
 import { linkClickHandlers } from '../../services/links';
 import { notify } from '../../services/notices';
 import { useAssetInfo } from './assets';
+import { ImageViewer } from './ImageViewer';
 import { CopyLinkButton, LinkActionsMenu } from './LinkActions';
 import styles from './media.module.css';
 import { Icon } from '../../ui/icon/Icon';
@@ -187,6 +188,7 @@ function ImageView({
   const { assetId, name, caption, width } = block.props;
   const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [viewing, setViewing] = useState(false);
   return (
     <figure
       className={styles.image}
@@ -209,6 +211,7 @@ function ImageView({
             alt={caption || name}
             draggable={false}
             onError={() => setFailed(true)}
+            onDoubleClick={() => setViewing(true)}
           />
           {!editing && (
             <div className={styles.imageTools}>
@@ -225,8 +228,27 @@ function ImageView({
                   Caption
                 </button>
               )}
+              <button
+                type="button"
+                className={styles.imageTool}
+                data-testid="image-view"
+                title="View full size (double-click)"
+                aria-label="View full size"
+                onMouseDown={keepSelection}
+                onClick={() => setViewing(true)}
+              >
+                <Icon name="expand" size={14} />
+              </button>
               <CopyImageButton assetId={assetId} />
             </div>
+          )}
+          {viewing && (
+            <ImageViewer
+              assetId={assetId}
+              name={name}
+              caption={caption}
+              onClose={() => setViewing(false)}
+            />
           )}
           <ResizeBar
             onResize={(next) =>

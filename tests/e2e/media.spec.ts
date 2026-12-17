@@ -345,6 +345,85 @@ test('Ctrl+C on an image copies the picture, and MyNote pastes the block back', 
   await waitForSaved(page);
 });
 
+test('an image opens over the window, zooms at the pointer, moves and closes', async () => {
+  const page = await start();
+  // Larger than the window, so it opens fitted below its own size.
+  const picture = Buffer.from(
+    await launched!.app.evaluate(({ nativeImage }) => {
+      const width = 3000;
+      const height = 2000;
+      const pixels = Buffer.alloc(width * height * 4);
+      // Opaque: blue on the left third, red on the rest (Electron's bitmaps are BGRA).
+      for (let i = 0; i < width * height; i++) {
+        pixels[i * 4 + ((i % width) * 3 >= width ? 2 : 0)] = 0xc0;
+        pixels[i * 4 + 3] = 0xff;
+      }
+      return nativeImage.createFromBitmap(pixels, { width, height }).toPNG().toString('base64');
+    }),
+    'base64',
+  );
+  scratch = mkdtempSync(join(tmpdir(), 'mynote-e2e-files-'));
+  const imagePath = join(scratch, 'Bản đồ.png');
+  writeFileSync(imagePath, picture);
+  await mockDialogs(launched!.app, { open: [imagePath] });
+  await newLine(page);
+  await page.keyboard.type('/image');
+  await page.keyboard.press('Enter');
+  const image = mainView(page).getByTestId('image-block');
+  await expectLoaded(image.locator('img'));
+
+  // The hover button opens it fitted: the whole picture, below its own size.
+  await image.locator('img').hover();
+  await image.getByTestId('image-view').click();
+  const viewer = page.getByTestId('image-viewer');
+  const shown = viewer.getByTestId('image-viewer-picture');
+  await expect(shown).toHaveAttribute('data-scale', /./);
+  const scale = async () => Number(await shown.getAttribute('data-scale'));
+  const fitted = await scale();
+  expect(fitted).toBeLessThan(1);
+  await expect(viewer.getByTestId('image-viewer-percent')).toHaveText(
+    `${Math.round(fitted * 100)} %`,
+  );
+  const box = (await shown.boundingBox())!;
+  const viewport =
+    page.viewportSize() ??
+    (await page.evaluate(() => ({ width: innerWidth, height: innerHeight })));
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+
+  // The wheel zooms at the pointer: the picture's point under it stays there.
+  const at = { x: box.x + box.width * 0.25, y: box.y + box.height * 0.5 };
+  await page.mouse.move(at.x, at.y);
+  const before = { x: (at.x - box.x) / box.width, y: (at.y - box.y) / box.height };
+  await page.mouse.wheel(0, -400);
+  await expect.poll(scale).toBeGreaterThan(fitted * 1.5);
+  const zoomed = (await shown.boundingBox())!;
+  expect((at.x - zoomed.x) / zoomed.width).toBeCloseTo(before.x, 2);
+  expect((at.y - zoomed.y) / zoomed.height).toBeCloseTo(before.y, 2);
+
+  // A drag moves it; a click on the picture does not close it.
+  await page.mouse.down();
+  await page.mouse.move(at.x - 120, at.y, { steps: 6 });
+  await page.mouse.up();
+  const moved = (await shown.boundingBox())!;
+  // Its edges never come inside the window, so this drags towards the hidden part.
+  expect(moved.x).toBeCloseTo(zoomed.x - 120, 0);
+  await expect(viewer).toBeVisible();
+
+  // The percentage puts it back to fitted; Escape closes and gives the focus back.
+  await viewer.getByTestId('image-viewer-percent').click();
+  await expect.poll(scale).toBeCloseTo(fitted, 3);
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+
+  // A double-click opens it too; a click on the dark area closes it.
+  await image.locator('img').dblclick();
+  await expect(viewer).toBeVisible();
+  await expect(shown).toHaveAttribute('data-scale', /./);
+  await page.mouse.click(viewport.width - 10, viewport.height - 10);
+  await expect(viewer).toHaveCount(0);
+});
+
 test('files dropped on a block are inserted after it', async () => {
   const page = await start();
   const first = mainView(page).locator('.bn-editor [data-node-type="blockOuter"]').first();
