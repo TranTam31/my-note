@@ -69,8 +69,12 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
     page,
     userDataDir,
     async close() {
-      await app.close();
-      if (ownsDir) rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5 });
+      try {
+        await app.close();
+      } finally {
+        // Even when closing fails; anything left goes with the run's folder (global-setup.ts).
+        if (ownsDir) rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5 });
+      }
     },
   };
 }

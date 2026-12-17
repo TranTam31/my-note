@@ -52,7 +52,7 @@ On the maintainer's computer, E2E runs leave out every test that uses a YouTube 
 - Assets (stored images and files): `<workspace>/assets/<first two hash chars>/<sha256>`; writes go through `<workspace>/assets/.staging`, emptied at open.
 - Recovery files (a page's document after a save failed for good): `<profile>/recovery/<pageId>.json`, written by the main process.
 - Tabs, views and the theme setting (UI state for this device): `<profile>/ui-state.json`, one tab session per workspace ID plus `theme`, written by the main process. Sidebar expansion is in the renderer's localStorage.
-- Tests: integration tests use `os.tmpdir()/mynote-test-*`; E2E tests launch with a temporary `--user-data-dir` (`mynote-e2e-*`) and delete it afterwards. `.tmp/` in the repository is ignored and free for scratch workspaces.
+- Tests: integration tests use `os.tmpdir()/mynote-test-*`; E2E tests launch with a temporary `--user-data-dir` (`mynote-e2e-*`); each run points `TEMP`/`TMP` at its own `mynote-e2e-run-*` folder (`tests/e2e/global-setup.ts`), so every profile and scratch folder goes inside it and is deleted when the run ends, even one a test reuses or fails to close. `.tmp/` in the repository is ignored and free for scratch workspaces.
 
 ## Rules
 

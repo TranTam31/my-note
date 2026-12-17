@@ -4,6 +4,8 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests/e2e',
   testMatch: '**/*.spec.ts',
+  // A temporary folder for the run, deleted when it ends (global-setup.ts).
+  globalSetup: './tests/e2e/global-setup.ts',
   // The packaged-runtime check shows a window (packaged builds ignore hidden mode), so it runs
   // only through `pnpm test:e2e:packaged`. The typing benchmark runs only through `pnpm bench:e2e`.
   testIgnore: [
