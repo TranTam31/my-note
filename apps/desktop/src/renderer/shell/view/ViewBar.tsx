@@ -28,6 +28,7 @@ import { setEditedPagesOn, useEditedPagesOn } from '../../services/edited-pages'
 import { usePageLayoutPanel } from '../page-layout/PageLayoutPanel';
 import { ManageTopics } from '../../dialogs/topics/ManageTopics';
 import { Breadcrumbs } from './Breadcrumbs';
+import { journalMenuItems } from './journal-menu';
 import { pageMenuItems } from './page-menu';
 import { SaveStatus } from './SaveStatus';
 import { ZoomIndicator } from './ZoomIndicator';
@@ -193,6 +194,21 @@ export function ViewBar({
             <Icon name="today" size={15} />
             Today
           </button>
+        )}
+        {journal && (
+          <Menu
+            label="Journal actions"
+            testId="journal-menu"
+            className={styles.menuButton}
+            items={() =>
+              journalMenuItems(pageId, {
+                weeks: mode === undefined,
+                onManageTopics: () => setManagingTopics(true),
+              })
+            }
+          >
+            <Icon name="dots" />
+          </Menu>
         )}
         {live && <BacklinkCount pageId={pageId} />}
         {live && (

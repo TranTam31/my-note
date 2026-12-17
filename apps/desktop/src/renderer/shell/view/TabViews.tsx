@@ -88,6 +88,7 @@ export const TabViews = memo(function TabViews({
             onRecoveryHandled={actions.recoveryHandled}
             weekStart={view.journalWeek}
             anchor={view.scroll?.mainAnchor}
+            top={view.scroll?.main}
             onScroll={(top, anchor, week) => actions.scroll(tab.id, 'main', top, anchor, week)}
           />
         ) : (

@@ -8,7 +8,8 @@ import { rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { NOTION_FORMATS } from '@mynote/import';
-import { writeImport } from '@mynote/store';
+import { addDays, keysBetween, localDate, weekStartOf } from '@mynote/model';
+import { applyChanges, setUpWeek, writeImport } from '@mynote/store';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { launchApp, type LaunchedApp } from './helpers/app';
 import { endUndoStep, pasteFormats, waitForSaved, waitForWorkspace } from './helpers/editor';
@@ -446,6 +447,109 @@ test('Turn links into mentions on the workspace counts, asks, converts and repor
   await expect(dialog.getByTestId('link-mentions-found')).toContainText('1 link on 1 page');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+});
+
+/** A profile with an article link in this week and in last week, and on a page outside. */
+function journalLinks(): string {
+  const plain = (text: string) => ({ type: 'text', text, styles: {} });
+  const link = (href: string) => ({ type: 'link', href, content: [plain(href)] });
+  const thisWeek = weekStartOf(localDate(new Date()));
+  const profile = preparedProfile((ws) => {
+    for (const weekStart of [thisWeek, addDays(thisWeek, -7)]) {
+      const { week } = setUpWeek(ws.db, { weekStart });
+      const first = ws.sqlite
+        .prepare<[string], { sort_key: string }>(
+          `SELECT sort_key FROM blocks WHERE parent_id = ? ORDER BY sort_key LIMIT 1`,
+        )
+        .get(week.id)!.sort_key;
+      applyChanges(ws.db, {
+        batchId: randomUUID(),
+        rootId: week.id,
+        changes: [
+          {
+            op: 'upsert',
+            id: randomUUID(),
+            type: 'paragraph',
+            parentId: week.id,
+            sortKey: keysBetween(null, first, 1)[0]!,
+            content: [plain('- đọc '), link(ARTICLE)],
+            props: {},
+          },
+        ],
+      });
+    }
+    writeImport(ws.db, {
+      runId: randomUUID(),
+      source: 'notion-html',
+      name: 'Export.zip',
+      parentId: ws.rootId,
+      roots: [
+        {
+          id: randomUUID(),
+          type: 'page',
+          props: { title: 'Khác' },
+          content: null,
+          children: [
+            {
+              id: randomUUID(),
+              type: 'paragraph',
+              props: {},
+              content: [link(ARTICLE)],
+              children: [],
+            },
+          ],
+        },
+      ],
+      origins: [],
+      report: {},
+    });
+  });
+  profiles.push(profile);
+  return profile;
+}
+
+test("the Journal's ⋯ menu makes mentions of this week's links, then of the whole Journal's", async () => {
+  const page = await start({ userDataDir: journalLinks() });
+  await page.getByTestId('open-journal').click();
+  const week = page.locator('[data-testid="journal-week"]');
+  await expect(week.locator('.bn-editor')).toBeVisible();
+  await expect(week.locator(`a[href="${ARTICLE}"]`)).toHaveCount(1);
+
+  // This week: its link becomes a mention, as one step in its editor.
+  await page.getByTestId('journal-menu').click();
+  await page.getByTestId('journal-mention-week').click();
+  await expect(page.getByTestId('notice').filter({ hasText: 'Turned' })).toContainText(
+    'Turned 1 link into mentions.',
+  );
+  await expect(week.getByTestId('web-mention')).toHaveCount(1);
+  await expect(week.getByTestId('web-mention')).toContainText('Bài viết hay');
+  await waitForSaved(page);
+
+  // The whole Journal: only last week's link is left, and the page outside is not counted.
+  await page.getByTestId('journal-menu').click();
+  await page.getByTestId('journal-mention-all').click();
+  const dialog = page.getByTestId('link-mentions');
+  await expect(dialog.getByTestId('link-mentions-found')).toContainText(
+    '1 link in 1 week of the Journal show their address as their text (1 address)',
+  );
+  await dialog.getByTestId('link-mentions-confirm').click();
+  await expect(dialog.getByTestId('link-mentions-summary')).toContainText(
+    'Turned 1 link into mentions.',
+  );
+  await dialog.getByTestId('link-mentions-close').click();
+  await page.getByTestId('journal-previous-week').click();
+  await expect(week.getByTestId('web-mention')).toHaveCount(1);
+  await expect(week.locator(`a[href="${ARTICLE}"]`)).toHaveCount(0);
+
+  // In the month view the week's command is off; the page outside still has its URL.
+  await page.getByTestId('journal-mode-month').click();
+  await page.getByTestId('journal-menu').click();
+  await expect(page.getByTestId('journal-mention-week')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await sidebarRow(page, 'Khác').click();
+  await expectMainPage(page, 'Khác');
+  await expect(mainView(page).getByTestId('web-mention')).toHaveCount(0);
+  await expect(mainView(page).locator(`a[href="${ARTICLE}"]`)).toHaveCount(1);
 });
 
 test('a block handle shows the open hand, and the closed hand while dragging', async () => {

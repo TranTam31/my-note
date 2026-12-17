@@ -368,7 +368,7 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
         .max(60),
     })
     .strict(),
-  'links.findBare': empty,
+  'links.findBare': z.object({ rootId: id.optional() }).strict(),
   'sites.list': empty,
   'sites.add': z
     .object({
@@ -455,6 +455,7 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
             .strict(),
         )
         .max(200),
+      rootId: id.optional(),
     })
     .strict(),
   'trash.list': empty,

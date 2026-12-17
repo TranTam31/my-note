@@ -606,12 +606,12 @@ export interface Operations {
   };
   /**
    * Turn links into mentions (PLAN.md P11.11): the workspace's links whose text is their own
-   * address, counted before anything is fetched.
+   * address, counted before anything is fetched; under `rootId` only when given (the Journal).
    */
-  'links.findBare': { payload: Record<string, never>; result: BareLinks };
+  'links.findBare': { payload: { rootId?: string }; result: BareLinks };
   /** Turns the bare links with these addresses into web mentions, in one transaction. */
   'links.mention': {
-    payload: { previews: { source: string; preview: LinkPreview }[] };
+    payload: { previews: { source: string; preview: LinkPreview }[]; rootId?: string };
     result: { links: number; blocks: number; change: TreeChange };
   };
   /** Sites saved to the web tabs' start page, in order (PLAN.md P12.3). */

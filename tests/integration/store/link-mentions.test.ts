@@ -3,10 +3,13 @@
 // words of their own, trashed pages and addresses without a preview stay as they are.
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { keysBetween } from '@mynote/model';
 import {
+  applyChanges,
   findBareLinks,
   loadTree,
   mentionBareLinks,
+  setUpWeek,
   storeAssetBytes,
   trashBlock,
   writeImport,
@@ -217,5 +220,55 @@ describe('turn links into mentions (P11.11)', () => {
     };
     expect(row.text).toContain('Never Gonna Give You Up');
     expect(findBareLinks(ws.db)).toEqual({ urls: [OTHER], links: 1, pages: 1 });
+  });
+
+  it("finds the Journal's links, each week standing for a page, and keeps to the Journal when asked", () => {
+    const { ws } = openTestWorkspace();
+    seed(ws);
+    // A link written on a day of a week (journal → week → day → paragraph: no page above it).
+    const { week } = setUpWeek(ws.db, { weekStart: '2026-12-14' });
+    const day = loadTree(ws.db, week.id).rows.find((row) => row.type === 'journalDay')!;
+    const first = loadTree(ws.db, week.id)
+      .rows.filter((row) => row.parentId === day.id)
+      .sort((a, b) => (a.sortKey < b.sortKey ? -1 : 1))[0]!;
+    const line = randomUUID();
+    applyChanges(ws.db, {
+      batchId: randomUUID(),
+      rootId: week.id,
+      changes: [
+        {
+          op: 'upsert',
+          id: line,
+          type: 'paragraph',
+          parentId: day.id,
+          sortKey: keysBetween(null, first.sortKey, 1)[0]!,
+          content: [plain('- xem '), link(VIDEO)],
+          props: {},
+        },
+      ],
+    });
+    const journalId = week.parentId!;
+
+    // The whole workspace: the page's four links and the week's one.
+    expect(findBareLinks(ws.db)).toMatchObject({ links: 5, pages: 2 });
+    // The Journal alone.
+    expect(findBareLinks(ws.db, { rootId: journalId })).toEqual({
+      urls: [VIDEO],
+      links: 1,
+      pages: 1,
+    });
+
+    const result = mentionBareLinks(
+      ws.db,
+      [{ source: VIDEO, preview: { url: VIDEO, title: 'Never Gonna Give You Up' } }],
+      { rootId: journalId },
+    );
+    expect(result).toMatchObject({ links: 1, blocks: 1 });
+    expect(content(ws, week.id, line)).toEqual([
+      plain('- xem '),
+      { type: 'webMention', url: VIDEO, title: 'Never Gonna Give You Up' },
+    ]);
+    // The page's links to the same address were left as they were.
+    expect(findBareLinks(ws.db)).toMatchObject({ links: 4, pages: 1 });
   });
 });

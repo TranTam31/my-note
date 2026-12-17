@@ -45,6 +45,8 @@ export interface JournalViewProps {
    * A link to a week (from the month, year or topic views) names the week this way.
    */
   anchor?: ScrollAnchor | undefined;
+  /** How far the view was scrolled with that anchor. */
+  top?: number | undefined;
   /** The place changed: the week shown (anchor and Monday). */
   onScroll?(top: number, anchor: ScrollAnchor | undefined, weekStart: string | undefined): void;
 }
@@ -75,6 +77,7 @@ export function JournalView({
   onRecoveryHandled,
   weekStart,
   anchor,
+  top,
   onScroll,
 }: JournalViewProps) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
@@ -204,16 +207,17 @@ export function JournalView({
     });
   }, [loaded]);
 
-  // The place in the week: kept as an anchor on the week (how far its top is from the view's
-  // top), put back once the week's editor has drawn. A week reached by ‹ › or the panel has no
-  // anchor and starts at the top.
-  const restore = useRef<ScrollAnchor | undefined>(anchor);
+  // The place in the week: how far the view was scrolled, with an anchor on the week (how far its
+  // top was from the view's top), put back once the week's editor has drawn. A week reached by ‹ ›
+  // or the panel has neither and starts at the top.
+  const restore = useRef<{ anchor: ScrollAnchor; top: number | undefined } | undefined>(undefined);
   /** The place last scrolled to, and the timer that reports it once scrolling settles. */
   const place = useRef<{ top: number; anchor?: ScrollAnchor }>({ top: 0 });
   const scrollTimer = useRef<number | null>(null);
   const shownKey = `${shown}:${shownRow?.id ?? ''}`;
   useLayoutEffect(() => {
-    restore.current = anchor && shownRow && anchor.blockId === shownRow.id ? anchor : undefined;
+    restore.current =
+      anchor && shownRow && anchor.blockId === shownRow.id ? { anchor, top } : undefined;
     // A report still pending names the week left: it would pin the new step to it.
     if (scrollTimer.current !== null) {
       window.clearTimeout(scrollTimer.current);
@@ -230,11 +234,18 @@ export function JournalView({
     restore.current = undefined;
     if (!scroller || !at) return;
     const section = scroller.querySelector<HTMLElement>(
-      `[data-week-id="${CSS.escape(at.blockId)}"]`,
+      `[data-week-id="${CSS.escape(at.anchor.blockId)}"]`,
     );
     if (!section) return;
-    scroller.scrollTop +=
-      section.getBoundingClientRect().top - scroller.getBoundingClientRect().top - at.offset;
+    // The scroll position is exact: only the bar is above the week. The anchor stands in when the
+    // two disagree, as for a tab saved while the view showed every week.
+    const byAnchor =
+      scroller.scrollTop +
+      section.getBoundingClientRect().top -
+      scroller.getBoundingClientRect().top -
+      at.anchor.offset;
+    scroller.scrollTop =
+      at.top !== undefined && Math.abs(at.top - byAnchor) < 60 ? at.top : byAnchor;
   };
 
   // The tab is told which week it shows, and where in it, after scrolling settles and once more

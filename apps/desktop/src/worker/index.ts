@@ -221,8 +221,10 @@ const handlers: { [K in WorkerOperationName]: Handler<K> } = {
       ...(limit === undefined ? {} : { limit }),
       ...(options ? { match: options } : {}),
     }),
-  'links.findBare': (ws) => findBareLinks(ws.db),
-  'links.mention': (ws, { previews }) => mentionBareLinks(ws.db, previews),
+  'links.findBare': (ws, { rootId }) =>
+    findBareLinks(ws.db, rootId === undefined ? {} : { rootId }),
+  'links.mention': (ws, { previews, rootId }) =>
+    mentionBareLinks(ws.db, previews, rootId === undefined ? {} : { rootId }),
   'sites.list': (ws) => listSites(ws.db),
   'sites.add': (ws, { url, title, icon, iconAssetId }) =>
     addSite(ws.db, {

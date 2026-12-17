@@ -3,8 +3,9 @@
 // are offered as web mentions, and links with words of their own stay links.
 // - On the open page (page menu): previews are fetched, then every link changes in one editor
 //   transaction, so Ctrl+Z gives them all back.
-// - On the whole workspace (Import menu): counted first, then fetched a few at a time and written
-//   in batches through the worker, so a cancel keeps what is done; a backup is offered first.
+// - On the whole workspace (Import menu), or on the Journal alone (its ⋯ menu): counted first, then
+//   fetched a few at a time and written in batches through the worker, so a cancel keeps what is
+//   done; a backup is offered first.
 // Links whose preview fails stay URLs; running again finds only the links still bare.
 import {
   bareLinkAddresses,
@@ -129,9 +130,21 @@ export async function mentionLinksOnPage(editor: MyNoteEditor): Promise<void> {
 // ---------------------------------------------------------------------------------------------
 // The whole workspace
 
+/** What the run covers: the workspace, or the Journal (its block's ID). */
+export interface LinkRange {
+  journalId?: string;
+}
+
 type State =
-  | { step: 'confirm'; found: BareLinks }
-  | { step: 'running'; found: BareLinks; fetched: number; links: number; failed: number }
+  | { step: 'confirm'; found: BareLinks; range: LinkRange }
+  | {
+      step: 'running';
+      found: BareLinks;
+      range: LinkRange;
+      fetched: number;
+      links: number;
+      failed: number;
+    }
   | { step: 'done'; links: number; failed: FailedLink[]; cancelled: boolean };
 
 let state: State | null = null;
@@ -142,35 +155,42 @@ const set = (next: State | null) => {
   for (const listener of [...listeners]) listener();
 };
 
-/** Import → Turn links into mentions: counts the workspace's bare links and asks first. */
-export async function turnLinksIntoMentions(): Promise<void> {
+/**
+ * Import → Turn links into mentions (or the Journal's ⋯ menu, for the Journal): counts the bare
+ * links and asks first.
+ */
+export async function turnLinksIntoMentions(range: LinkRange = {}): Promise<void> {
   if (state) return;
   try {
     await flushEditors();
-    const found = await call('links.findBare', {});
+    const found = await call('links.findBare', rootOf(range));
     if (found.links === 0) {
-      notify({ message: 'No links to turn into mentions: no link has its address as its text.' });
+      notify({
+        message: `No links to turn into mentions${range.journalId ? ' in the Journal' : ''}: no link has its address as its text.`,
+      });
       return;
     }
-    set({ step: 'confirm', found });
+    set({ step: 'confirm', found, range });
   } catch (error) {
     notify({ message: `Links could not be read: ${errorMessage(error)}`, tone: 'error' }, 12_000);
   }
 }
 
-async function run(found: BareLinks): Promise<void> {
+const rootOf = (range: LinkRange) => (range.journalId ? { rootId: range.journalId } : {});
+
+async function run(found: BareLinks, range: LinkRange): Promise<void> {
   cancelled = false;
   let links = 0;
   let fetched = 0;
   const failed: FailedLink[] = [];
-  set({ step: 'running', found, fetched, links, failed: 0 });
+  set({ step: 'running', found, range, fetched, links, failed: 0 });
   const pending: { source: string; preview: LinkPreview }[] = [];
   let writing = Promise.resolve();
   const write = () => {
     const batch = pending.splice(0);
     if (batch.length === 0) return writing;
     writing = writing.then(async () => {
-      const result = await call('links.mention', { previews: batch });
+      const result = await call('links.mention', { previews: batch, ...rootOf(range) });
       links += result.links;
       await applyChangeEverywhere(result.change);
     });
@@ -223,10 +243,12 @@ export function LinkMentionsDialog() {
       {current.step === 'confirm' && (
         <>
           <p className={styles.note} data-testid="link-mentions-found">
-            {plural(current.found.links, 'link')} on {plural(current.found.pages, 'page')} show
-            their address as their text ({addresses(current.found.urls.length)}). Notion’s export
-            writes link mentions this way, so they can become mentions with the site’s icon and
-            title.
+            {current.range.journalId
+              ? `${plural(current.found.links, 'link')} in ${plural(current.found.pages, 'week')} of the Journal`
+              : `${plural(current.found.links, 'link')} on ${plural(current.found.pages, 'page')}`}{' '}
+            show their address as their text ({addresses(current.found.urls.length)}). Notion’s
+            export writes link mentions this way, so they can become mentions with the site’s icon
+            and title.
           </p>
           <p className={styles.note}>
             Previews are fetched from the internet, a few at a time. Links with words of their own
@@ -252,7 +274,7 @@ export function LinkMentionsDialog() {
               variant="primary"
               data-testid="link-mentions-confirm"
               disabled={backingUp}
-              onClick={() => void run(current.found)}
+              onClick={() => void run(current.found, current.range)}
             >
               Turn into mentions
             </Button>

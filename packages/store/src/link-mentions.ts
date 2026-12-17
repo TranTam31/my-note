@@ -3,7 +3,8 @@
 // address the user would have made one. The renderer fetches previews through the main process,
 // then hands them here a few at a time; every call is one transaction, so a cancel or a closed
 // window keeps what is done, and running again finds only the links still bare. Blocks in the
-// trash (a trashed page's blocks included) are left alone.
+// trash (a trashed page's blocks included) are left alone. The Journal's blocks count too, each
+// week standing for a page; `rootId` keeps to one subtree (the Journal's ⋯ menu, §14.3).
 import {
   bareLinkAddresses,
   blockTypes,
@@ -24,7 +25,7 @@ export interface BareLinks {
   urls: string[];
   /** Bare links in all, repeats included. */
   links: number;
-  /** Pages (and database records) holding them. */
+  /** Pages (and database records, and Journal weeks) holding them. */
   pages: number;
 }
 
@@ -44,11 +45,23 @@ export interface SourcedPreview {
 
 type Reader = Pick<WorkspaceDb, 'select'>;
 
+/** Where to look: the whole workspace, or the blocks under (and including) one block. */
+export interface LinkScope {
+  rootId?: string;
+}
+
+/** Blocks that stand for a page in the counts: pages, and the Journal's weeks. */
+const PAGE_LIKE = new Set(['page', 'journalWeek']);
+
 /**
  * Present blocks with rich text that may hold a bare link (the JSON has the word "link"), outside
- * the trash, each with the page it is on.
+ * the trash, each with the page (or Journal week) it is on.
  */
-function blocksWithLinks(db: Reader, registry: Registry): { row: Row; pageId: string }[] {
+function blocksWithLinks(
+  db: Reader,
+  registry: Registry,
+  scope: LinkScope = {},
+): { row: Row; pageId: string }[] {
   const candidates = db
     .select(rowColumns)
     .from(blocks)
@@ -71,24 +84,30 @@ function blocksWithLinks(db: Reader, registry: Registry): { row: Row; pageId: st
     let pageId: string | null = null;
     let id: string | null = row.id;
     let live = false;
+    let inScope = scope.rootId === undefined;
     for (let depth = 0; id !== null && depth < 10_000; depth++) {
       const node = tree.get(id);
       if (!node) break;
-      if (pageId === null && node.type === 'page') pageId = id;
+      if (pageId === null && PAGE_LIKE.has(node.type)) pageId = id;
+      if (id === scope.rootId) inScope = true;
       if (node.parentId === null) live = true;
       id = node.parentId;
     }
-    if (live && pageId !== null) out.push({ row, pageId });
+    if (live && inScope && pageId !== null) out.push({ row, pageId });
   }
   return out;
 }
 
 /** The bare links of the workspace, for the count shown before anything is fetched. */
-export function findBareLinks(db: WorkspaceDb, registry: Registry = blockTypes): BareLinks {
+export function findBareLinks(
+  db: WorkspaceDb,
+  scope: LinkScope = {},
+  registry: Registry = blockTypes,
+): BareLinks {
   const urls = new Set<string>();
   const pages = new Set<string>();
   let links = 0;
-  for (const { row, pageId } of blocksWithLinks(db, registry)) {
+  for (const { row, pageId } of blocksWithLinks(db, registry, scope)) {
     const found = bareLinkAddresses(row.content);
     links += found.length;
     found.forEach((url) => urls.add(url));
@@ -104,6 +123,7 @@ export function findBareLinks(db: WorkspaceDb, registry: Registry = blockTypes):
 export function mentionBareLinks(
   db: WorkspaceDb,
   previews: readonly SourcedPreview[],
+  scope: LinkScope = {},
   registry: Registry = blockTypes,
 ): LinkMentionResult {
   const bySource = new Map(previews.map((p) => [p.source, p.preview]));
@@ -113,7 +133,7 @@ export function mentionBareLinks(
     const changed: Row[] = [];
     let links = 0;
     if (bySource.size === 0) return { links, blocks: 0, change: { rows: [], removed: [] } };
-    for (const { row } of blocksWithLinks(tx, registry)) {
+    for (const { row } of blocksWithLinks(tx, registry, scope)) {
       const definition = registry.get(row.type)!;
       const replaced = replaceBareLinks(row.content, (address) => {
         const preview = bySource.get(address);
