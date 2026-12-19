@@ -279,18 +279,24 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
               onDrop(page, zoneFor(event));
             }}
           >
-            <button
-              type="button"
-              className={styles.expander}
-              aria-label={open ? 'Collapse' : 'Expand'}
-              tabIndex={-1}
-              data-testid="sidebar-expand"
-              onClick={() => toggle(page.id)}
-            >
-              <span className={open ? styles.chevronOpen : styles.chevron}>
-                <Icon name="chev" size={12} />
+            {/* The page's icon, which turns into the fold arrow while the row is hovered. */}
+            <span className={styles.slot}>
+              <span className={styles.icon} aria-hidden="true">
+                {page.icon ?? '📄'}
               </span>
-            </button>
+              <button
+                type="button"
+                className={styles.expander}
+                aria-label={open ? 'Collapse' : 'Expand'}
+                tabIndex={-1}
+                data-testid="sidebar-expand"
+                onClick={() => toggle(page.id)}
+              >
+                <span className={open ? styles.chevronOpen : styles.chevron}>
+                  <Icon name="chev" size={12} />
+                </span>
+              </button>
+            </span>
             {renaming === page.id ? (
               <RenameInput
                 initial={page.title}
@@ -309,9 +315,6 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
                   if (event.button === 1) nav.openPage(page.id, 'newTab');
                 }}
               >
-                <span className={styles.icon} aria-hidden="true">
-                  {page.icon ?? '📄'}
-                </span>
                 <span className={styles.title} data-testid="sidebar-title">
                   {page.title || 'Untitled'}
                 </span>

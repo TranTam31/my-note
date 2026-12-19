@@ -320,6 +320,32 @@
   color: var(--text);
 }
 
+/* A page row's icon slot: the icon, with the fold arrow over it shown on hover (§9.1). */
+.slot {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 4px;
+}
+
+.slot > .expander {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.row:hover .slot > .expander,
+.slot > .expander:focus-visible {
+  opacity: 1;
+}
+
+.row:hover .slot > .icon {
+  visibility: hidden;
+}
+
 .chevron,
 .chevronOpen {
   display: inline-grid;
