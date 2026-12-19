@@ -205,6 +205,60 @@
   scrollbar-width: thin;
 }
 
+/*
+ * The English entry (§14.6): its book icon turns into the fold arrow on hover, which sits over
+ * the icon as a button of its own (a button cannot hold another).
+ */
+.studyEntry {
+  position: relative;
+}
+
+.studyIcon {
+  display: inline-grid;
+  flex: none;
+}
+
+.studyToggle {
+  position: absolute;
+  top: 5px;
+  left: 6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.studyToggle:hover {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.studyEntry:hover .studyToggle,
+.studyToggle:focus-visible {
+  opacity: 1;
+}
+
+.foldable:hover .studyIcon {
+  visibility: hidden;
+}
+
+/* Not the item's trailing hint: the title stays next to the icon. */
+.item > .studyTitle:last-child {
+  margin-left: 0;
+}
+
+/* English's pages and topics (§14.6): in the fixed entries, sized to their rows. */
+.studyTree {
+  margin: 0 -6px;
+}
+
 .row {
   position: relative;
   display: flex;

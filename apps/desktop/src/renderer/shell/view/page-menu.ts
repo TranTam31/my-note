@@ -8,7 +8,7 @@ import { notify } from '../../services/notices';
 import { editorFor } from '../../editor/saving/open-editors';
 import { duplicatePage, movePage, trashPage } from '../../services/page-actions';
 import { requestPageTopics } from '../../services/topics';
-import { getWorkspace } from '../../services/workspace';
+import { getWorkspace, isStudy } from '../../services/workspace';
 import { getPageZoom, zoomPages } from '../../services/zoom';
 import { zoomPercent } from '../../../shared/zoom';
 import type { MenuItem } from '../../ui/menu/Menu';
@@ -17,7 +17,7 @@ export function pageMenuItems(
   pageId: string,
   options: { onPageLayout?: () => void; role?: 'main' | 'peek' } = {},
 ): MenuItem[] {
-  return [
+  const items: MenuItem[] = [
     {
       // A page's topics (§14.3): the picker opens under its title.
       label: 'Topics…',
@@ -120,4 +120,8 @@ export function pageMenuItems(
       run: () => void trashPage(pageId),
     },
   ];
+  // The English study page is never moved, duplicated, trashed or converted (§14.6).
+  return isStudy(pageId) ? items.filter((item) => !STUDY_REFUSED.has(item.label)) : items;
 }
+
+const STUDY_REFUSED = new Set(['Duplicate', 'Convert into Journal…', 'Move to…', 'Move to trash']);

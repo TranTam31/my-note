@@ -47,6 +47,7 @@ import type {
   SavedSite,
   SearchHit,
   SidebarPage,
+  StudyOverview,
   TrashEntry,
   TreeChange,
 } from '@mynote/store';
@@ -85,6 +86,7 @@ export type {
   Position,
   ResolvedTarget,
   SidebarPage,
+  StudyOverview,
   TrashEntry,
   TreeChange,
 };
@@ -286,6 +288,8 @@ export interface WorkspaceInfo {
   rootId: string;
   /** The Journal (§14.3): a view names it as it names a page, and shows its weeks. */
   journalId: string;
+  /** The English study block (§14.6), shown like a page; absent until it is set up. */
+  studyId?: string;
   /** Top-level pages in sidebar order. */
   pages: SidebarPage[];
   /** Stored assets whose file was missing when the workspace opened (§6.9). */
@@ -643,6 +647,16 @@ export interface Operations {
     payload: { weekStart: string };
     result: { week: BlockRow; created: boolean };
   };
+  /**
+   * The English study block and what the sidebar lists under it (§14.6): its pages and the Topics
+   * records. Null until it is set up.
+   */
+  'study.get': { payload: Record<string, never>; result: StudyOverview | null };
+  /**
+   * Sets up English study in one transaction (§14.6): the study block, a Topics database in it
+   * and the vocabulary. Refused when it exists.
+   */
+  'study.setUp': { payload: Record<string, never>; result: { studyId: string } };
   /** A week's own title (§14.3); blank removes it. Answers the week as stored. */
   'journal.setWeekTitle': { payload: { id: string; title: string }; result: BlockRow };
   /** The pages edited on each day of a range, with their counts (§14.3 Edited pages). */
@@ -841,6 +855,8 @@ export const OPERATION_NAMES = [
   'sites.remove',
   'sites.move',
   'journal.setUpWeek',
+  'study.get',
+  'study.setUp',
   'journal.setWeekTitle',
   'journal.editedPages',
   'history.dayChanges',

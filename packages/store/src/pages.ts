@@ -8,6 +8,7 @@ import {
   duplicateTitle,
   pageLayoutOf,
   remapMentions,
+  STUDY_STRUCTURE_TYPES,
   topicsOf,
   type BlockRow,
   type PageLayout,
@@ -418,6 +419,9 @@ export function trashBlock(
     if (JOURNAL_STRUCTURE_TYPES.includes(row.type)) {
       throw invalid('The Journal, its weeks and its days cannot be deleted.');
     }
+    if (STUDY_STRUCTURE_TYPES.includes(row.type)) {
+      throw invalid('English study and its vocabulary cannot be deleted.');
+    }
     if (row.deletedAt === null) {
       recorderFor(tx, options, now).delete(row);
       tx.update(blocks).set({ deletedAt: now }).where(eq(blocks.id, input.id)).run();
@@ -740,6 +744,8 @@ export interface ResolvedTarget {
   topics?: string[];
   /** The page the block belongs to (itself for a page). */
   pageId?: string;
+  /** The English study block is among its ancestors (§14.6): collecting and chips apply. */
+  inStudy?: true;
 }
 
 /** Labels and states of mention targets, page blocks and tabs (§6.9: missing, in trash, live). */
@@ -771,6 +777,7 @@ export function resolveTargets(
         : {}),
       ...(isPage && topicsOf(row.props).length > 0 ? { topics: topicsOf(row.props) } : {}),
       ...(page ? { pageId: page.id } : {}),
+      ...(chain.some((a) => a.type === 'study') ? { inStudy: true as const } : {}),
     };
   });
 }

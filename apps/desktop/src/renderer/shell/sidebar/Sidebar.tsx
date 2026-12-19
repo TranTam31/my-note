@@ -1,8 +1,9 @@
 // Sidebar (ARCHITECTURE.md §9.1, design/ui-prototype.html): workspace header with the collapse
 // button, Search and New page, the root's pages and the subpages of expanded pages (pages that sit
-// directly on a page), then the trash and the theme switch. Drag beside or inside, ⋯ menu.
-import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
-import type { SidebarPage } from '../../../shared/bridge';
+// directly on a page), then the trash and the theme switch. Drag beside or inside, ⋯ menu. The
+// Journal and English are fixed entries; English lists its pages and Topics records below it.
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import type { SidebarPage, StudyOverview } from '../../../shared/bridge';
 import { call } from '../../services/bridge';
 import { Menu, type MenuItem } from '../../ui/menu/Menu';
 import { howFromEvent, nav } from '../../services/navigation';
@@ -33,13 +34,16 @@ import styles from './Sidebar.module.css';
 import { openSettings } from '../../dialogs/settings/settings';
 import { ThemeSwitch } from './ThemeSwitch';
 import { WorkspaceMenu } from './WorkspaceMenu';
-import { getWorkspace, useRevision } from '../../services/workspace';
+import { getWorkspace, setStudyId, useRevision } from '../../services/workspace';
+import { openStudySetup } from '../../dialogs/study/StudySetup';
 import { Icon } from '../../ui/icon/Icon';
 import { IconButton } from '../../ui/button/IconButton';
 import { Kbd } from '../../ui/button/Kbd';
 import type { SidebarState } from './useSidebar';
 
 const EXPANDED_KEY = 'mynote-sidebar-expanded';
+/** Set while the list under English is folded away (open by default). */
+const STUDY_FOLDED_KEY = 'mynote-sidebar-study-folded';
 
 type DropZone = 'before' | 'inside' | 'after';
 
@@ -62,7 +66,17 @@ export interface SidebarProps {
 export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarProps) {
   const revision = useRevision();
   const [expanded, setExpanded] = useState(loadExpanded);
-  const [children, setChildren] = useState<Map<string, SidebarPage[]>>(new Map());
+  const [loaded, setLoaded] = useState<Map<string, SidebarPage[]>>(new Map());
+  const [study, setStudy] = useState<StudyOverview | null>(null);
+  const [studyOpen, setStudyOpen] = useState(
+    () => window.localStorage.getItem(STUDY_FOLDED_KEY) === null,
+  );
+  const toggleStudy = () =>
+    setStudyOpen((open) => {
+      if (open) window.localStorage.setItem(STUDY_FOLDED_KEY, '1');
+      else window.localStorage.removeItem(STUDY_FOLDED_KEY);
+      return !open;
+    });
   const [renaming, setRenaming] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ id: string; zone: DropZone } | null>(null);
   const dragged = useRef<string | null>(null);
@@ -91,12 +105,33 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
       if (cancelled) return;
       const next = new Map<string, SidebarPage[]>();
       for (const [parentId, list] of entries) if (list) next.set(parentId, list);
-      setChildren(next);
+      setLoaded(next);
     });
     return () => {
       cancelled = true;
     };
   }, [rootId, expanded, revision]);
+
+  // English study (§14.6): the study block and the entries under it, reloaded with the store.
+  useEffect(() => {
+    let cancelled = false;
+    void call('study.get', {})
+      .then((overview) => {
+        if (cancelled) return;
+        if (overview) setStudyId(overview.id);
+        setStudy(overview);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [revision]);
+
+  // The entries under English sit with the other lists, so their sub-pages expand as any page's.
+  const children = useMemo(
+    () => (study ? new Map([...loaded, [study.id, study.children]]) : loaded),
+    [loaded, study],
+  );
 
   const toggle = useCallback((id: string, open?: boolean) => {
     setExpanded((current) => {
@@ -123,6 +158,16 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
 
   const menuFor = (page: SidebarPage): MenuItem[] => {
     const parentId = parentOf(page.id) ?? rootId;
+    if (parentId === study?.id) {
+      // A topic or page listed under English: its parent may be the Topics database, so the
+      // sidebar does not reorder or move it; the database's own view does.
+      return [
+        { label: 'Rename', run: () => setRenaming(page.id) },
+        { label: 'Open in side peek', run: () => nav.openPage(page.id, 'peek') },
+        { label: 'Open in new tab', run: () => nav.openPage(page.id, 'newTabFront') },
+        { label: 'Move to trash', danger: true, run: () => void trashPage(page.id) },
+      ];
+    }
     const siblings = children.get(parentId) ?? [];
     const index = siblings.findIndex((p) => p.id === page.id);
     return [
@@ -168,6 +213,8 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
     dragged.current = null;
     setDrop(null);
     if (!id || id === target.id) return;
+    // Entries under English are not reordered from the sidebar (see `menuFor`).
+    if (zone !== 'inside' && study && parentOf(target.id) === study.id) return;
     if (zone === 'inside') {
       toggle(target.id, true);
       void movePage(id, target.id);
@@ -209,7 +256,7 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
               .filter(Boolean)
               .join(' ')}
             style={{ paddingLeft: 4 + depth * 14 }}
-            draggable={renaming !== page.id}
+            draggable={renaming !== page.id && parentId !== study?.id}
             onDragStart={(event) => {
               dragged.current = page.id;
               event.dataTransfer.setData(PAGE_DRAG_TYPE, page.id);
@@ -354,6 +401,52 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
             Journal
             <Kbd>Ctrl J</Kbd>
           </button>
+          {/* A fixed entry too (§14.6): the study page, or its setup while there is none. */}
+          <div className={study ? `${styles.studyEntry} ${styles.foldable}` : styles.studyEntry}>
+            <button
+              type="button"
+              className={styles.item}
+              data-testid="open-study"
+              aria-current={study !== null && study.id === activePageId ? 'page' : undefined}
+              onClick={(event) => {
+                if (study) nav.openPage(study.id, howFromEvent(event));
+                else openStudySetup();
+              }}
+              onAuxClick={(event) => {
+                if (event.button === 1 && study) nav.openPage(study.id, 'newTab');
+              }}
+            >
+              <span className={styles.studyIcon}>
+                <Icon name="book" />
+              </span>
+              <span className={styles.studyTitle}>{study?.title || 'English'}</span>
+            </button>
+            {study && (
+              <button
+                type="button"
+                className={styles.studyToggle}
+                aria-label={studyOpen ? 'Collapse English' : 'Expand English'}
+                aria-expanded={studyOpen}
+                tabIndex={-1}
+                data-testid="study-expand"
+                onClick={toggleStudy}
+              >
+                <span className={studyOpen ? styles.chevronOpen : styles.chevron}>
+                  <Icon name="chev" size={12} />
+                </span>
+              </button>
+            )}
+          </div>
+          {study && studyOpen && study.children.length > 0 && (
+            <div
+              className={styles.studyTree}
+              role="tree"
+              aria-label="English"
+              data-testid="study-tree"
+            >
+              {renderList(study.id, 1)}
+            </div>
+          )}
           <button
             type="button"
             className={styles.item}

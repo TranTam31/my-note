@@ -23,6 +23,7 @@ import {
   openWorkspace,
   restoreBackup,
   searchBlocks,
+  setUpStudy,
   StoreError,
   storeAssetBytes,
   trashBlock,
@@ -31,7 +32,7 @@ import {
   type Workspace,
 } from '@mynote/store';
 import { makeTempDir, STORE_MIGRATIONS } from '../../helpers/temp-dir';
-import { openTestWorkspace, paragraph } from '../../helpers/workspace';
+import { insertTerm, openTestWorkspace, paragraph } from '../../helpers/workspace';
 
 function tempDir(): string {
   const { dir, cleanup } = makeTempDir('mynote-test-backup-');
@@ -51,6 +52,13 @@ function seeded(): { ws: Workspace; sha256: string } {
   });
   const trashed = createPage(ws.db, { parentId: ws.rootId, title: 'Trang trong thùng rác' });
   trashBlock(ws.db, { id: trashed.page.id });
+  // English study (P15.4): a term met on the starter page.
+  setUpStudy(ws.db);
+  const sentence = 'Out of sight, out of mind.';
+  insertTerm(ws, 'out of sight, out of mind', {
+    meaning: 'xa mặt cách lòng',
+    contexts: [{ sentence, start: 0, end: 25, blockId: pageId, pageId, at: 1 }],
+  });
   return { ws, sha256: asset.sha256 };
 }
 
@@ -64,6 +72,7 @@ function snapshot(ws: Workspace) {
     assets: tableRows(ws, 'assets', 'id'),
     meta: tableRows(ws, 'meta', 'key'),
     history: tableRows(ws, 'block_history', 'block_id, day'),
+    termSources: tableRows(ws, 'term_sources', 'term_id, block_id'),
   };
 }
 
@@ -115,6 +124,7 @@ describe('backup', () => {
     const before = snapshot(ws);
     // The edit history travels with the database (§14.1).
     expect(before.history.length).toBeGreaterThan(0);
+    expect(before.termSources).toHaveLength(1);
     const parent = tempDir();
     const written = await backUp(ws, parent);
 

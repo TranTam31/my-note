@@ -17,4 +17,5 @@ export * from './web-address';
 export * from './journal/dates';
 export * from './journal/convert';
 export * from './topics';
+export * from './study';
 export { newId } from './uuid';

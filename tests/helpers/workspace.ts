@@ -1,9 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { blockTypes, foldForSearch, keyBetween, type BlockChange } from '@mynote/model';
+import {
+  blockTypes,
+  foldForSearch,
+  keyBetween,
+  termKey,
+  type BlockChange,
+  type TermContext,
+} from '@mynote/model';
 import {
   applyChanges,
   checkWorkspace,
+  derivedText,
+  findVocabulary,
   listChildPages,
+  schema,
   openWorkspace,
   type ApplyOptions,
   type Workspace,
@@ -117,4 +127,32 @@ export function getRow(ws: Workspace, id: string): StoredRow | undefined {
 
 export function countRows(ws: Workspace): number {
   return ws.sqlite.prepare<[], { n: number }>('SELECT count(*) AS n FROM blocks').get()!.n;
+}
+
+/**
+ * Writes an English study term (§14.6) as the term operations will: one row under the
+ * vocabulary, which must exist (`setUpStudy`). Returns its ID.
+ */
+export function insertTerm(
+  ws: Workspace,
+  phrase: string,
+  extra: { meaning?: string; contexts?: TermContext[] } = {},
+): string {
+  const props = { phrase, key: termKey(phrase), contexts: [], ...extra };
+  const id = randomUUID();
+  ws.db
+    .insert(schema.blocks)
+    .values({
+      id,
+      type: 'term',
+      parentId: findVocabulary(ws.db)!,
+      sortKey: nextKey(),
+      content: null,
+      props,
+      ...derivedText(blockTypes.get('term')!, props, null),
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    .run();
+  return id;
 }

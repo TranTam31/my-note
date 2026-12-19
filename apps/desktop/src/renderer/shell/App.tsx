@@ -23,6 +23,7 @@ import { PasteReport } from '../dialogs/paste-report/PasteReport';
 import { CsvImport } from '../dialogs/import-report/CsvImport';
 import { ImportReport } from '../dialogs/import-report/ImportReport';
 import { JournalConvertDialog } from '../dialogs/journal-convert/JournalConvert';
+import { StudySetupDialog } from '../dialogs/study/StudySetup';
 import { LinkMentionsDialog } from '../dialogs/link-mentions/LinkMentions';
 import { BackupPassword } from '../dialogs/import-report/BackupPassword';
 import { openSettings } from '../dialogs/settings/settings';
@@ -115,8 +116,8 @@ async function boot(): Promise<Boot> {
   if (lock.ok && lock.value.locked) return { state: 'locked', status: lock.value };
   const info = await request('workspace.info', {});
   if (!info.ok) return { state: 'failed', error: info.error };
-  const { workspaceId, rootId, journalId, missingAssets } = info.value;
-  setWorkspace({ workspaceId, rootId, journalId });
+  const { workspaceId, rootId, journalId, studyId, missingAssets } = info.value;
+  setWorkspace({ workspaceId, rootId, journalId, ...(studyId ? { studyId } : {}) });
   // Files deleted or moved out of the workspace folder by hand (§6.9).
   if (missingAssets > 0) {
     notify(
@@ -676,6 +677,7 @@ function Workbench({
       <ImportReport />
       <LinkMentionsDialog />
       <JournalConvertDialog />
+      <StudySetupDialog />
       <CsvImport />
       <BackupPassword />
       <SettingsDialog />

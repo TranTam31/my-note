@@ -22,7 +22,8 @@ import { HistoryRecorder, withoutUiState } from './history';
 import { checkJournalRow, ensureJournal } from './journal';
 import { appliedBatches, blockLinks, blocks, meta } from './schema';
 import { topicTree, withKnownTopics } from './topics';
-import { inJournal } from './tree';
+import { isStudyType } from './study';
+import { pageFreeArea, pageFreeRefusal } from './tree';
 import type { WorkspaceDb } from './workspace';
 
 /** Applied batches are kept this long for resends after a lost acknowledgement (§6.9). */
@@ -56,8 +57,9 @@ export function derivedText(
   props: unknown,
   content: unknown,
 ): { text: string; searchText: string } {
-  const text = definition.text({ props, content: content ?? null });
-  return { text, searchText: blockSearchText(text, content) };
+  const block = { props, content: content ?? null };
+  const text = definition.text(block);
+  return { text, searchText: blockSearchText(text, content, definition.searchTerms?.(block)) };
 }
 
 /**
@@ -162,16 +164,23 @@ export function loadTree(
     registry.separateBodyTypes.map((type) => sql`${type}`),
     sql`, `,
   );
+  // Types never shown in an editor (the vocabulary): left out with everything under them.
+  const hiddenTypes = sql.join(
+    ['', ...registry.hiddenTypes].map((type) => sql`${type}`),
+    sql`, `,
+  );
   const rows = db.all<TimedRow>(sql`
     WITH RECURSIVE tree AS (
       SELECT b.id, b.type, b.parent_id, b.sort_key, b.content, b.props, b.created_at,
         b.updated_at, 0 AS depth
       FROM blocks b WHERE b.parent_id = ${rootId} AND b.deleted_at IS NULL
+        AND b.type NOT IN (${hiddenTypes})
       UNION ALL
       SELECT c.id, c.type, c.parent_id, c.sort_key, c.content, c.props, c.created_at,
         c.updated_at, t.depth + 1
       FROM blocks c JOIN tree t ON c.parent_id = t.id
       WHERE c.deleted_at IS NULL AND t.type NOT IN (${leafTypes}) AND t.depth < ${MAX_DEPTH}
+        AND c.type NOT IN (${hiddenTypes})
     )
     SELECT id, type, parent_id, sort_key, content, props, created_at, updated_at FROM tree`);
   const ownBody = new Set(registry.separateBodyTypes);
@@ -312,8 +321,11 @@ class BatchWriter {
   /** Blocks known to sit inside the editor's root (the root itself included). */
   private readonly inScope = new Set<string>();
   private readonly retyped = new Set<string>();
-  /** The editor's root is the Journal or inside it: no page or database may come in (§14.3). */
-  private readonly inJournal: boolean;
+  /**
+   * The editor's root is the Journal or a term, or inside one: no page or database may come in
+   * (§14.3, §14.6). The area's type, or undefined.
+   */
+  private readonly pageFreeArea: string | undefined;
   /** The topic tree, read once when a block in the batch carries topics. */
   private topics: readonly Topic[] | undefined;
 
@@ -328,7 +340,7 @@ class BatchWriter {
     if (!root || root.deletedAt !== null)
       throw new StoreError('not-found', 'The page being saved no longer exists.');
     this.inScope.add(rootId);
-    this.inJournal = inJournal(tx, rootId);
+    this.pageFreeArea = pageFreeArea(tx, rootId);
   }
 
   apply(change: BlockChange): void {
@@ -419,7 +431,7 @@ class BatchWriter {
 
   private upsert(change: Extract<BlockChange, { op: 'upsert' }>): void {
     const definition = this.definition(change.type);
-    if (definition.placementOnly || definition.type === 'workspace') {
+    if (definition.placementOnly || definition.type === 'workspace' || isStudyType(change.type)) {
       throw invalid(
         `A ${definition.type} block is saved through its own operations, not as an edit.`,
       );
@@ -446,6 +458,11 @@ class BatchWriter {
       const existingDefinition = this.definition(existing.type);
       if (existingDefinition.placementOnly) {
         throw invalid(`Block ${change.id} is a ${existing.type} and is saved as placement only.`);
+      }
+      if (isStudyType(existing.type)) {
+        throw invalid(
+          `A ${existing.type} block is saved through its own operations, not as an edit.`,
+        );
       }
     }
     const moved = existing !== undefined && existing.parentId !== change.parentId;
@@ -524,11 +541,14 @@ class BatchWriter {
     const existing = this.get(change.id);
     if (!existing) throw invalid(`Block ${change.id} cannot be placed: it does not exist.`);
     const definition = this.definition(existing.type);
+    if (isStudyType(existing.type)) {
+      throw invalid(`A ${existing.type} block is placed by its own operations, not by an edit.`);
+    }
     const moved = existing.parentId !== change.parentId;
     this.checkCurrentPlace(change.id, existing);
     this.checkParent(change.id, definition, change.parentId, moved);
-    if (this.inJournal && JOURNAL_REFUSED_TYPES.includes(existing.type)) {
-      throw invalid('Pages and databases cannot go in the Journal.');
+    if (this.pageFreeArea && JOURNAL_REFUSED_TYPES.includes(existing.type)) {
+      throw pageFreeRefusal(this.pageFreeArea);
     }
     if (moved || existing.deletedAt !== null) {
       checkJournalRow(this.tx, {
@@ -553,6 +573,9 @@ class BatchWriter {
     const existing = this.get(id);
     // Blocks created and deleted between two saves never reached the store; deleting twice is a no-op.
     if (!existing || existing.deletedAt !== null) return;
+    if (isStudyType(existing.type)) {
+      throw invalid(`A ${existing.type} block is deleted by its own operations, not by an edit.`);
+    }
     this.checkCurrentPlace(id, existing);
     this.history.delete(existing);
     this.tx.update(blocks).set({ deletedAt: this.now }).where(eq(blocks.id, id)).run();

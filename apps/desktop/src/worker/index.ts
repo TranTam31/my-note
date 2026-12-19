@@ -80,6 +80,9 @@ import {
   findBareLinks,
   findJournal,
   setUpWeek,
+  setUpStudy,
+  studyOverview,
+  findStudy,
   setWeekTitle,
   listTopics,
   createTopic,
@@ -188,6 +191,7 @@ const handlers: { [K in WorkerOperationName]: Handler<K> } = {
     workspaceId: ws.workspaceId,
     rootId: ws.rootId,
     journalId: journalOf(ws),
+    ...studyIdOf(ws),
     pages: listChildPages(ws.db, ws.rootId),
     missingAssets,
   }),
@@ -249,6 +253,8 @@ const handlers: { [K in WorkerOperationName]: Handler<K> } = {
   },
   'sites.move': (ws, input) => moveSite(ws.db, input),
   'journal.setUpWeek': (ws, input) => setUpWeek(ws.db, input),
+  'study.get': (ws) => studyOverview(ws.db),
+  'study.setUp': (ws) => ({ studyId: setUpStudy(ws.db).study.id }),
   'journal.setWeekTitle': (ws, input) => setWeekTitle(ws.db, input),
   'journal.editedPages': (ws, input) => editedPagesBetween(ws.db, input),
   'history.dayChanges': (ws, input) => dayChanges(ws.db, input),
@@ -268,6 +274,11 @@ const handlers: { [K in WorkerOperationName]: Handler<K> } = {
   'assets.add': (ws, input) => storeAssetBytes(ws, input),
   'assets.describe': (ws, { ids }) => describeAssets(ws.db, ids),
 };
+
+function studyIdOf(ws: Workspace): { studyId?: string } {
+  const studyId = findStudy(ws.db);
+  return studyId ? { studyId } : {};
+}
 
 function journalOf(ws: Workspace): string {
   const journalId = findJournal(ws.db);

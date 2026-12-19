@@ -243,15 +243,20 @@ export function hiddenSearchTerms(content: unknown): string[] {
 
 /**
  * A block's `search_text` (§6.2): its text folded for search, then on a line of their own the
- * hidden terms of its content (`hiddenSearchTerms`).
+ * hidden terms of its content (`hiddenSearchTerms`) and those its type adds (`extra`: a term's
+ * meaning).
  */
-export function blockSearchText(text: string, content: unknown): string {
-  const hidden = hiddenSearchTerms(content);
+export function blockSearchText(
+  text: string,
+  content: unknown,
+  extra: readonly string[] = [],
+): string {
+  const hidden = [...hiddenSearchTerms(content), ...extra.filter((term) => term !== '')];
   return foldForSearch(hidden.length === 0 ? text : `${text}\n${hidden.join('\n')}`);
 }
 
 /**
  * Version of `blockSearchText`; rows written under an older one are refreshed at open. 3: web
- * mentions' addresses.
+ * mentions' addresses. 4: a term's meaning (§14.6).
  */
-export const SEARCH_TEXT_VERSION = 3;
+export const SEARCH_TEXT_VERSION = 4;

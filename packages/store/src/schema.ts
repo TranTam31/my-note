@@ -175,3 +175,20 @@ export const blockTopics = sqliteTable(
     index('block_topics_topic').on(t.topicId),
   ],
 );
+
+/**
+ * The pages and blocks each term was collected from (§14.6): derived from each term's
+ * `props.contexts`, so a page's chips are one indexed read. Written by triggers on `blocks` in the
+ * same statement as the props (migration `0009_term_sources`), so every write path keeps it, and
+ * rebuildable from the props (`rebuildTermSources`). A deleted term keeps its rows until it is
+ * purged; readers join the live terms.
+ */
+export const termSources = sqliteTable(
+  'term_sources',
+  {
+    termId: text('term_id').notNull(),
+    pageId: text('page_id').notNull(),
+    blockId: text('block_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.termId, t.blockId] }), index('term_sources_page').on(t.pageId)],
+);

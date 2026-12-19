@@ -2,6 +2,7 @@ export {
   APPLIED_BATCH_RETENTION_MS,
   applyChanges,
   canonicalJson,
+  derivedText,
   ensureWorkspaceContent,
   loadTree,
   orderChanges,
@@ -40,6 +41,7 @@ export * from './notion-repair';
 export * from './link-mentions';
 export * from './sites';
 export * from './journal';
+export * from './study';
 export * from './journal-read';
 export * from './topic-view';
 export * from './journal-convert';

@@ -786,6 +786,19 @@ export const ICONS = {
       strokeLinecap="round"
     />
   ),
+  // From design/english.html (English study).
+  book: (
+    <>
+      <path
+        d="M2.5 3.2c2-.8 3.8-.8 5.5.5 1.7-1.3 3.5-1.3 5.5-.5v9.6c-2-.8-3.8-.8-5.5.5-1.7-1.3-3.5-1.3-5.5-.5z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path d="M8 3.7v9.6" stroke="currentColor" strokeWidth="1.4" />
+    </>
+  ),
   // From design/journal.html (the Journal and Today).
   journal: (
     <>

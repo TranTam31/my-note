@@ -5,11 +5,12 @@ import { decodeTopicsProp, encodeTopicsProp, topicsPropSchema } from './topics';
 
 /**
  * What may sit under a block: ordinary blocks; pages too; pages only (the workspace root);
- * database records (pages); columns only (a column list); Journal weeks only (the Journal); or
- * nothing. A type with `onlyIn` sits only under the parents it names, whatever they contain.
+ * database records (pages); columns only (a column list); Journal weeks only (the Journal); terms
+ * only (the vocabulary); or nothing. A type with `onlyIn` sits only under the parents it names,
+ * whatever they contain.
  */
 export type Containment =
-  'blocks' | 'pages-and-blocks' | 'pages' | 'records' | 'columns' | 'weeks' | 'none';
+  'blocks' | 'pages-and-blocks' | 'pages' | 'records' | 'columns' | 'weeks' | 'terms' | 'none';
 
 export interface BlockData<P, C> {
   props: P;
@@ -39,6 +40,11 @@ export interface BlockTypeDefinition<P = unknown, C = unknown> {
   /** Props whose change bumps `updated_at` (§6.8). Other props are UI state or settings. */
   contentProps: readonly (keyof P & string)[];
   text(block: BlockData<P, C>): string;
+  /**
+   * Words search finds the block by besides its text (a term's meaning, §14.6): kept in
+   * `search_text` after the text, never shown in snippets.
+   */
+  searchTerms?(block: BlockData<P, C>): string[];
   links(block: BlockData<P, C>): string[];
   markdown(block: BlockData<P, C>, children: string): string;
   canContain: Containment;
@@ -48,6 +54,11 @@ export interface BlockTypeDefinition<P = unknown, C = unknown> {
   onlyIn?: readonly string[];
   /** False for pages and databases: their children load with their own editor, not their parent's. */
   loadChildrenWithParent: boolean;
+  /**
+   * Never loaded into an editor, not even as a leaf: the vocabulary inside the study page (§14.6).
+   * An editor rooted at its parent neither sees nor writes it.
+   */
+  hiddenFromEditors?: true;
   /** Page-like: has its own body, appears in the sidebar and the trash. */
   isPage?: boolean;
   /** Saved from a hosting editor as placement only (§8.3): title, icon and schema have their own operations. */
@@ -88,6 +99,8 @@ export interface Registry {
   forEditorBlock(block: EditorBlock): AnyBlockTypeDefinition | undefined;
   /** Stored types whose children are loaded with their own editor (§8.1). */
   readonly separateBodyTypes: readonly string[];
+  /** Stored types never loaded into an editor (`hiddenFromEditors`). */
+  readonly hiddenTypes: readonly string[];
 }
 
 export function defineRegistry(given: readonly AnyBlockTypeDefinition[]): Registry {
@@ -110,6 +123,7 @@ export function defineRegistry(given: readonly AnyBlockTypeDefinition[]): Regist
     forEditorBlock: (block) =>
       byEditorType.get(block.type)?.find((d) => d.editor?.matches?.(block) ?? true),
     separateBodyTypes: definitions.filter((d) => !d.loadChildrenWithParent).map((d) => d.type),
+    hiddenTypes: definitions.filter((d) => d.hiddenFromEditors).map((d) => d.type),
   };
 }
 
@@ -128,6 +142,8 @@ export function allowsChild(
       return child.type === 'column';
     case 'weeks':
       return child.type === 'journalWeek';
+    case 'terms':
+      return child.type === 'term';
     case 'blocks':
       return !child.isPage && child.type !== 'workspace';
     case 'pages-and-blocks':

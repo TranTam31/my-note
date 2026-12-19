@@ -392,6 +392,8 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'sites.remove': z.object({ id }).strict(),
   'sites.move': z.object({ id, beforeId: id.nullable() }).strict(),
   'journal.setUpWeek': z.object({ weekStart: z.string().refine(isWeekStart) }).strict(),
+  'study.get': z.object({}).strict(),
+  'study.setUp': z.object({}).strict(),
   'journal.setWeekTitle': z.object({ id, title: z.string().max(2_000) }).strict(),
   'journal.editedPages': z
     .object({ from: z.string().refine(isIsoDate), to: z.string().refine(isIsoDate) })

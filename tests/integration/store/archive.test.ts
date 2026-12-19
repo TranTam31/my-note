@@ -27,6 +27,7 @@ import {
   createPage,
   openWorkspace,
   restoreWorkspace,
+  setUpStudy,
   StoreError,
   storeAssetBytes,
   trashBlock,
@@ -34,7 +35,7 @@ import {
   type Workspace,
 } from '@mynote/store';
 import { makeTempDir, STORE_MIGRATIONS } from '../../helpers/temp-dir';
-import { openTestWorkspace, paragraph } from '../../helpers/workspace';
+import { insertTerm, openTestWorkspace, paragraph } from '../../helpers/workspace';
 import { buildZip } from '../../helpers/zip-writer';
 
 const RED_PNG = Buffer.from(
@@ -81,6 +82,21 @@ async function seeded(): Promise<{ ws: Workspace; trashedId: string }> {
   updatePage(ws.db, { id: pageId, topics: [music.id] });
   const trashed = createPage(ws.db, { parentId: ws.rootId, title: 'Trang trong thùng rác' });
   trashBlock(ws.db, { id: trashed.page.id });
+  // English study (P15.4): the study, its vocabulary and a term met on the starter page.
+  setUpStudy(ws.db);
+  insertTerm(ws, 'out of sight, out of mind', {
+    meaning: 'xa mặt cách lòng',
+    contexts: [
+      {
+        sentence: 'Out of sight, out of mind.',
+        start: 0,
+        end: 25,
+        blockId: pageId,
+        pageId,
+        at: 1,
+      },
+    ],
+  });
   // Saved sites of the start page (P12.3), one with an icon.
   const icon = storeAssetBytes(ws, { bytes: RED_PNG, source: 'site' });
   addSite(ws.db, { url: 'https://lessons.example/', title: 'Bài giảng', iconAssetId: icon.id });
@@ -177,6 +193,10 @@ describe('archive round trip', () => {
     expect(tableRows(ws, 'block_topics', 'block_id, topic_id')).toHaveLength(2);
     expect(tableRows(copy, 'block_topics', 'block_id, topic_id')).toEqual(
       tableRows(ws, 'block_topics', 'block_id, topic_id'),
+    );
+    expect(tableRows(ws, 'term_sources', 'term_id, block_id')).toHaveLength(1);
+    expect(tableRows(copy, 'term_sources', 'term_id, block_id')).toEqual(
+      tableRows(ws, 'term_sources', 'term_id, block_id'),
     );
     expect(written.manifest.counts.sites).toBe(2);
     expect(tableRows(copy, 'saved_sites', 'sort_key')).toEqual(

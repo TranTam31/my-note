@@ -5,6 +5,7 @@ import {
   inWeek,
   isIsoDate,
   JOURNAL_REFUSED_TYPES,
+  TERM_REFUSED_TYPES,
   isWebTabUrl,
   keyBetween,
   referencedAssets,
@@ -12,6 +13,7 @@ import {
 } from '@mynote/model';
 import { sql } from 'drizzle-orm';
 import { canonicalJson, derivedText } from './blocks';
+import { expectedTermSources } from './study';
 import { expectedBlockTopics } from './topics';
 import type { SqliteConnection, WorkspaceDb } from './workspace';
 
@@ -32,7 +34,9 @@ export interface WorkspaceProblem {
     | 'saved-site'
     | 'journal'
     | 'history'
-    | 'topics';
+    | 'topics'
+    | 'study'
+    | 'term-sources';
   blockId?: string;
   message: string;
 }
@@ -191,6 +195,8 @@ export function checkWorkspace(
   problems.push(...checkJournal(rows, byId));
   problems.push(...checkHistory(db, byId));
   problems.push(...checkTopics(db, registry));
+  problems.push(...checkStudy(rows, byId));
+  problems.push(...checkTermSources(db));
 
   // 7. Saved sites (PLAN.md P12.3): a web address, a valid position, an icon that exists.
   const sites = db.all<{ id: string; url: string; sort_key: string; icon_asset_id: string | null }>(
@@ -359,6 +365,91 @@ function checkTopics(db: WorkspaceDb, registry: Registry): WorkspaceProblem[] {
       kind: 'topics',
       blockId: blockId!,
       message: `block_topics misses topic ${topicId!}.`,
+    });
+  }
+  return problems;
+}
+
+/**
+ * 10. English study (§14.6), over live blocks: at most one study, with exactly one vocabulary;
+ * terms' keys unique; no page or database anywhere under a term.
+ */
+function checkStudy(rows: readonly Row[], byId: ReadonlyMap<string, Row>): WorkspaceProblem[] {
+  const problems: WorkspaceProblem[] = [];
+  const live = rows.filter((row) => row.deleted_at === null);
+  const studies = live.filter((row) => row.type === 'study');
+  if (studies.length > 1) {
+    problems.push({ kind: 'study', message: `Expected one study, found ${studies.length}.` });
+  }
+  for (const study of studies) {
+    const vocabularies = live.filter((r) => r.type === 'vocabulary' && r.parent_id === study.id);
+    if (vocabularies.length !== 1) {
+      problems.push({
+        kind: 'study',
+        blockId: study.id,
+        message: `Expected one vocabulary in the study, found ${vocabularies.length}.`,
+      });
+    }
+  }
+  const keys = new Map<string, string>();
+  for (const row of live) {
+    if (row.type === 'term') {
+      const { key } = JSON.parse(row.props) as { key?: string };
+      if (typeof key === 'string') {
+        if (keys.has(key)) {
+          problems.push({
+            kind: 'study',
+            blockId: row.id,
+            message: `Two terms have the key "${key}".`,
+          });
+        }
+        keys.set(key, row.id);
+      }
+    }
+    if (TERM_REFUSED_TYPES.includes(row.type)) {
+      let current = row.parent_id === null ? undefined : byId.get(row.parent_id);
+      for (let depth = 0; current && depth < 10_000; depth += 1) {
+        if (current.deleted_at !== null) break;
+        if (current.type === 'term') {
+          problems.push({
+            kind: 'study',
+            blockId: row.id,
+            message: `A ${row.type} sits in a term.`,
+          });
+          break;
+        }
+        current = current.parent_id === null ? undefined : byId.get(current.parent_id);
+      }
+    }
+  }
+  return problems;
+}
+
+/** `term_sources` holds exactly the places the terms' contexts name: derived, never edited. */
+function checkTermSources(db: WorkspaceDb): WorkspaceProblem[] {
+  const problems: WorkspaceProblem[] = [];
+  const key = (row: { termId: string; pageId: string; blockId: string }) =>
+    `${row.termId} ${row.pageId} ${row.blockId}`;
+  const expected = new Set(expectedTermSources(db).map(key));
+  const stored = db
+    .all<{ term_id: string; page_id: string; block_id: string }>(
+      sql`SELECT term_id, page_id, block_id FROM term_sources`,
+    )
+    .map((row) => ({ termId: row.term_id, pageId: row.page_id, blockId: row.block_id }));
+  for (const row of stored) {
+    if (expected.delete(key(row))) continue;
+    problems.push({
+      kind: 'term-sources',
+      blockId: row.termId,
+      message: `term_sources lists block ${row.blockId}, which the term's contexts do not name.`,
+    });
+  }
+  for (const missing of expected) {
+    const [termId, , blockId] = missing.split(' ');
+    problems.push({
+      kind: 'term-sources',
+      blockId: termId!,
+      message: `term_sources misses block ${blockId!}.`,
     });
   }
   return problems;

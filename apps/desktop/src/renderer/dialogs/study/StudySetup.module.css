@@ -1,0 +1,19 @@
+.body {
+  padding: 4px 18px 14px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+.icon {
+  margin: 6px 0 4px;
+  font-size: 32px;
+}
+
+.list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.list li + li {
+  margin-top: 4px;
+}

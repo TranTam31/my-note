@@ -5,6 +5,7 @@ import {
   compareSiblings,
   JOURNAL_REFUSED_TYPES,
   keyBetween,
+  STUDY_STRUCTURE_TYPES,
   type AnyBlockTypeDefinition,
   type BlockRow,
   type Registry,
@@ -162,33 +163,62 @@ export function checkNewParent(
       throw invalid('A page or block cannot be moved inside itself.');
     }
   }
-  if (JOURNAL_STRUCTURE_TYPES.includes(definition.type) && movingId !== undefined) {
-    throw invalid('The Journal, its weeks and its days cannot be moved.');
+  if (FIXED_TYPES.includes(definition.type) && movingId !== undefined) {
+    throw invalid(
+      definition.type === 'study' || definition.type === 'vocabulary'
+        ? 'English study and its vocabulary cannot be moved.'
+        : 'The Journal, its weeks and its days cannot be moved.',
+    );
   }
-  if (parent.type === 'journal' || above.some((a) => a.type === 'journal')) {
-    checkJournalContent(db, definition.type, movingId);
-  }
+  const area = [parent, ...above].find((a) => a.type in PAGE_FREE_AREAS);
+  if (area) checkPageFreeContent(db, definition.type, area.type, movingId);
   return parent;
 }
 
 /** Types that make up the Journal itself: set up by the store, never moved or trashed (§14.3). */
 export const JOURNAL_STRUCTURE_TYPES: readonly string[] = ['journal', 'journalWeek', 'journalDay'];
 
+/** Blocks set up by the store and never moved, duplicated or trashed (§14.3, §14.6). */
+export const FIXED_TYPES: readonly string[] = [
+  ...JOURNAL_STRUCTURE_TYPES,
+  ...STUDY_STRUCTURE_TYPES,
+];
+
+/**
+ * Blocks under which no page or database may sit, at any depth, by type: the Journal (§14.3) and
+ * a term, whose note holds ordinary blocks only (§14.6). The value names the area in messages.
+ */
+const PAGE_FREE_AREAS: Readonly<Record<string, string>> = {
+  journal: 'the Journal',
+  term: 'a term',
+};
+
+/**
+ * The page-free area the block is in (the block itself or one of its ancestors): the type of the
+ * Journal or term above it, or undefined.
+ */
+export function pageFreeArea(db: Db, id: string): string | undefined {
+  const row = getRow(db, id);
+  if (!row) return undefined;
+  return [row, ...ancestors(db, id)].find((a) => a.type in PAGE_FREE_AREAS)?.type;
+}
+
 /** Whether the block, or one of its ancestors, is the Journal. */
 export function inJournal(db: Db, id: string): boolean {
-  const row = getRow(db, id);
-  if (!row) return false;
-  return row.type === 'journal' || ancestors(db, id).some((a) => a.type === 'journal');
+  return pageFreeArea(db, id) === 'journal';
+}
+
+/** The refusal for a page or database going into a page-free area (`journal` or `term`). */
+export function pageFreeRefusal(area: string): StoreError {
+  return invalid(`Pages and databases cannot go in ${PAGE_FREE_AREAS[area] ?? 'this place'}.`);
 }
 
 /**
- * Refuses a page or database anywhere under the Journal (§14.3): the block itself, or, for a
- * block moved in, anything live in its subtree.
+ * Refuses a page or database anywhere under the Journal or a term (§14.3, §14.6): the block
+ * itself, or, for a block moved in, anything live in its subtree.
  */
-export function checkJournalContent(db: Db, type: string, movingId?: string): void {
-  if (JOURNAL_REFUSED_TYPES.includes(type)) {
-    throw invalid('Pages and databases cannot go in the Journal.');
-  }
+export function checkPageFreeContent(db: Db, type: string, area: string, movingId?: string): void {
+  if (JOURNAL_REFUSED_TYPES.includes(type)) throw pageFreeRefusal(area);
   if (movingId === undefined) return;
   const refused = sql.join(
     JOURNAL_REFUSED_TYPES.map((t) => sql`${t}`),
@@ -202,7 +232,7 @@ export function checkJournalContent(db: Db, type: string, movingId?: string): vo
       WHERE c.deleted_at IS NULL AND t.depth < ${MAX_DEPTH}
     )
     SELECT id FROM tree WHERE type IN (${refused}) LIMIT 1`);
-  if (found.length > 0) throw invalid('Pages and databases cannot go in the Journal.');
+  if (found.length > 0) throw pageFreeRefusal(area);
 }
 
 export function writeLinks(

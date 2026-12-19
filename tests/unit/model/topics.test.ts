@@ -107,16 +107,18 @@ describe('the topic tree', () => {
 });
 
 describe('the topics prop', () => {
-  it('is accepted by every block type but the root and the Journal, and checked', () => {
+  it('is accepted by every block type but the root, the Journal, the vocabulary and terms, and checked', () => {
     let checked = 0;
     for (const definition of blockTypes.definitions) {
       const base = sample(definition.type);
-      // Where the type's own props are valid, adding topics changes nothing but the root's and
-      // the Journal's answer.
+      // Where the type's own props are valid, adding topics changes nothing but the answer of the
+      // root, the Journal and English study's vocabulary and terms (a term's topic is computed).
       if (!definition.props.safeParse(base).success) continue;
       checked += 1;
       const accepts = definition.props.safeParse({ ...base, topics: [MUSIC] }).success;
-      expect(accepts, definition.type).toBe(!['workspace', 'journal'].includes(definition.type));
+      expect(accepts, definition.type).toBe(
+        !['workspace', 'journal', 'vocabulary', 'term'].includes(definition.type),
+      );
     }
     expect(checked).toBeGreaterThanOrEqual(15);
     const paragraph = blockTypes.get('paragraph')!;

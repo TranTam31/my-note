@@ -336,19 +336,39 @@ function parseContent(content: string | null): unknown {
  * Rewrites `search_text` written under an older `blockSearchText` (§6.2), once per workspace. The
  * FTS triggers update the index with each row. Returns how many rows changed.
  */
-export function refreshSearchText(db: WorkspaceDb, sqlite: SqliteConnection): number {
+export function refreshSearchText(
+  db: WorkspaceDb,
+  sqlite: SqliteConnection,
+  registry: Registry = blockTypes,
+): number {
   const stored = db.select().from(meta).where(eq(meta.key, SEARCH_VERSION_KEY)).get();
   if (stored && Number(stored.value) >= SEARCH_TEXT_VERSION) return 0;
   let changed = 0;
   sqlite.transaction(() => {
     const update = sqlite.prepare('UPDATE blocks SET search_text = ? WHERE seq = ?');
     const rows = sqlite
-      .prepare<[], { seq: number; text: string; content: string | null; search_text: string }>(
-        'SELECT seq, text, content, search_text FROM blocks',
-      )
+      .prepare<
+        [],
+        {
+          seq: number;
+          type: string;
+          text: string;
+          content: string | null;
+          props: string;
+          search_text: string;
+        }
+      >('SELECT seq, type, text, content, props, search_text FROM blocks')
       .all();
     for (const row of rows) {
-      const folded = blockSearchText(row.text, parseContent(row.content));
+      const content = parseContent(row.content);
+      const definition = registry.get(row.type);
+      let extra: string[] = [];
+      try {
+        extra = definition?.searchTerms?.({ props: parseContent(row.props), content }) ?? [];
+      } catch {
+        // Props this version cannot read: the workspace check reports them.
+      }
+      const folded = blockSearchText(row.text, content, extra);
       if (folded === row.search_text) continue;
       update.run(folded, row.seq);
       changed += 1;

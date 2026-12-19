@@ -6,6 +6,7 @@ import { divider } from './divider';
 import { equation } from './equation';
 import { fallback } from './fallback';
 import { journal, journalDay, journalWeek } from './journal';
+import { study, term, vocabulary } from './study';
 import { bookmark, embed, file, image } from './media';
 import { page, workspace } from './page';
 import { table } from './table';
@@ -33,6 +34,8 @@ export type { PageLayout, PageProps } from './page';
 export { database } from './database';
 export { journal, journalDay, journalWeek, JOURNAL_REFUSED_TYPES } from './journal';
 export type { JournalDayProps, JournalProps, JournalWeekProps } from './journal';
+export { study, term, vocabulary, STUDY_STRUCTURE_TYPES, TERM_REFUSED_TYPES } from './study';
+export type { StudyProps, TermContext, TermProps, TermStatus } from './study';
 export {
   column,
   columnList,
@@ -102,4 +105,7 @@ export const blockTypes = defineRegistry([
   journal,
   journalWeek,
   journalDay,
+  study,
+  vocabulary,
+  term,
 ]);
