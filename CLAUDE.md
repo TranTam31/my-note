@@ -111,3 +111,4 @@ On the maintainer's computer, E2E runs leave out every test that uses a YouTube 
 | Tag | Stream |
 |---|---|
 | [P12] | Links and web tabs (PLAN.md P12): link menu, private web tabs, start page |
+| [P15] | English study and translation (PLAN.md P15, ARCHITECTURE.md §14.6, `design/english.html`): study area, collected terms, translation of selected text |
