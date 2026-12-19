@@ -1,5 +1,5 @@
 // What the right-click menu on text offers (PLAN.md P13.6): spelling suggestions first, then Add
-// to dictionary, then the editing commands. A link keeps its own menu (P12.1) with the spelling
+// to dictionary, then the editing commands, then Translate when text is selected (§14.6). A link keeps its own menu (P12.1) with the spelling
 // items above it; selected text that cannot be edited offers Copy alone.
 import type { EditCommand, TextMenuEvent } from '../../../shared/bridge';
 
@@ -8,6 +8,8 @@ export type TextMenuEntry =
   | { kind: 'no-suggestions' }
   | { kind: 'add-word'; word: string }
   | { kind: 'edit'; command: EditCommand; enabled: boolean }
+  /** Translate the selection (§14.6). */
+  | { kind: 'translate' }
   /** The link menu's own items go here. */
   | { kind: 'link'; url: string };
 
@@ -37,6 +39,7 @@ export function textMenuEntries(context: TextMenuContext): TextMenuEntry[] {
     spelling.push({ kind: 'add-word', word });
   }
   if (context.link) return [...spelling, { kind: 'link', url: context.link }];
+  const translate: TextMenuEntry[] = context.selection ? [{ kind: 'translate' }] : [];
   if (context.editable) {
     return [
       ...spelling,
@@ -45,7 +48,8 @@ export function textMenuEntries(context: TextMenuContext): TextMenuEntry[] {
         command,
         enabled: context.can[command],
       })),
+      ...translate,
     ];
   }
-  return context.selection ? [{ kind: 'edit', command: 'copy', enabled: true }] : [];
+  return context.selection ? [{ kind: 'edit', command: 'copy', enabled: true }, ...translate] : [];
 }

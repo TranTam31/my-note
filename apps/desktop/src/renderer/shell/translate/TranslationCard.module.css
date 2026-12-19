@@ -1,0 +1,44 @@
+/* The translation card (ARCHITECTURE.md §14.6, design/english.html state 9). */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 4px;
+}
+
+.languages {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.text {
+  max-height: 40vh;
+  overflow: auto;
+  font-size: 14.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.loading {
+  color: var(--text-3);
+}
+
+.error {
+  color: var(--c-red-tx);
+  font-size: 13px;
+}
+
+.actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.actions:empty {
+  display: none;
+}

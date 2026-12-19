@@ -27,6 +27,8 @@ import { LinkMentionsDialog } from '../dialogs/link-mentions/LinkMentions';
 import { BackupPassword } from '../dialogs/import-report/BackupPassword';
 import { openSettings } from '../dialogs/settings/settings';
 import { SettingsDialog } from '../dialogs/settings/SettingsDialog';
+import { translateSelection } from '../services/translation';
+import { TranslationCard } from './translate/TranslationCard';
 import { lockNow } from '../services/lock';
 import { LockScreen } from './lock/LockScreen';
 import { setPendingReveal } from '../page/reveal';
@@ -420,7 +422,11 @@ function Workbench({
     webTabIds.current = now;
   }, [session.tabs]);
   useEffect(() => {
-    listenToWebTabs({ open: (url, front) => nav.openWeb(url, front), zoomed: webTabZoomed });
+    listenToWebTabs({
+      open: (url, front) => nav.openWeb(url, front),
+      zoomed: webTabZoomed,
+      translationOff: () => openSettings('translation'),
+    });
     return () => listenToWebTabs(null);
   }, []);
   const onWebUrl = useCallback(
@@ -507,6 +513,12 @@ function Workbench({
         openSettings();
       } else if (ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'j') {
         openToday();
+      } else if (ctrl && event.shiftKey && !event.altKey && event.code === 'KeyX') {
+        // Translate the selection (§14.6); while translation is off, its setting opens. In a web
+        // tab's page the main process takes the key itself.
+        void translateSelection().then((shown) => {
+          if (shown === 'off') openSettings('translation');
+        });
       } else if (event.altKey && !ctrl && event.key === 'ArrowLeft') {
         historyStep('back');
       } else if (event.altKey && !ctrl && event.key === 'ArrowRight') {
@@ -667,6 +679,7 @@ function Workbench({
       <CsvImport />
       <BackupPassword />
       <SettingsDialog />
+      <TranslationCard />
       <Notices />
     </div>
   );

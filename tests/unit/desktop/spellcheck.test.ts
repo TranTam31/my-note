@@ -143,7 +143,7 @@ describe('the text menu items', () => {
     ).toEqual([{ kind: 'no-suggestions' }, { kind: 'add-word', word: 'zzqx' }]);
   });
 
-  it('an input (no spelling): the editing commands alone', () => {
+  it('an input (no spelling): the editing commands, then Translate for selected text', () => {
     expect(
       textMenuEntries({
         editable: true,
@@ -153,7 +153,7 @@ describe('the text menu items', () => {
         can: CAN_ALL,
         link: null,
       }).map((entry) => (entry.kind === 'edit' ? entry.command : entry.kind)),
-    ).toEqual(['cut', 'copy', 'paste', 'pasteAndMatchStyle', 'selectAll']);
+    ).toEqual(['cut', 'copy', 'paste', 'pasteAndMatchStyle', 'selectAll', 'translate']);
   });
 
   it('a link: the spelling items above the link menu, no editing commands', () => {
@@ -183,10 +183,11 @@ describe('the text menu items', () => {
     ).toEqual([{ kind: 'link', url: 'https://lessons.example/a' }]);
   });
 
-  it('selected text that cannot be edited: Copy alone; nothing without a selection', () => {
+  it('selected text that cannot be edited: Copy and Translate; nothing without a selection', () => {
     const base = { editable: false, misspelledWord: '', suggestions: [], can: CAN_ALL, link: null };
     expect(textMenuEntries({ ...base, selection: true })).toEqual([
       { kind: 'edit', command: 'copy', enabled: true },
+      { kind: 'translate' },
     ]);
     expect(textMenuEntries({ ...base, selection: false })).toEqual([]);
   });

@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { app, dialog, Menu, session, type BrowserWindow } from 'electron';
+import { app, clipboard, dialog, Menu, session, type BrowserWindow } from 'electron';
 import {
   DEEP_LINK_CHANNEL,
   TEXT_MENU_CHANNEL,
@@ -27,6 +27,8 @@ import { blockedRequests, installSecurity } from './security';
 import { Spellcheck, textMenuEvent } from './spellcheck';
 import { applyTheme } from './theme';
 import { googleWebProvider, Translator } from './translate';
+import { WebTranslationCard } from './translation-card';
+import { translationLanguageName } from '../shared/translation';
 import { UiStateStore } from './ui-state';
 import { createUrlPolicy } from './url-policy';
 import { WebTabs, type WebTabRecords } from './web-tabs';
@@ -105,6 +107,12 @@ let lock: LockController | null = null;
  * Web tabs (PLAN.md P12.2). Test builds (hidden windows) never reach the web: their requests go to
  * the local stand-in (`MYNOTE_E2E_FAKE_WEB`), or nowhere.
  */
+/** Native menus, drawn above web tabs; test builds record them instead. */
+const nativeMenus = new NativeMenus({
+  window: () => mainWindow,
+  test: hiddenWindowsRequested() ? nativeMenuRecords : null,
+});
+
 const webTabs = new WebTabs({
   window: () => mainWindow,
   send: (event) => {
@@ -116,6 +124,7 @@ const webTabs = new WebTabs({
     ? { testWeb: { origin: fakeWeb ?? null }, windowFullScreen: false }
     : {}),
   records: webTabRecords,
+  menus: nativeMenus,
 });
 (globalThis as { __mynoteWebTabs?: WebTabs }).__mynoteWebTabs = webTabs;
 
@@ -293,6 +302,21 @@ function start(): void {
     stored: () => readSettings().translation,
     save: (value) => updateSettings({ translation: value }),
   });
+  // The card over web pages (§14.6, P15.3).
+  webTabs.setTranslation(
+    new WebTranslationCard({
+      window: () => mainWindow,
+      translator,
+      preload: join(here, '../preload/card.cjs'),
+      writeClipboard: (text) => clipboard.writeText(text),
+      translationOff: () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        mainWindow.webContents.focus();
+        mainWindow.webContents.send(WEB_TAB_CHANNEL, { kind: 'translationOff' });
+      },
+      languageName: translationLanguageName,
+    }),
+  );
   registerBridge({
     host,
     policy,
@@ -318,10 +342,7 @@ function start(): void {
     offlinePlayer: hiddenWindowsRequested(),
     browsers: browserProfiles(),
     webTabs,
-    menus: new NativeMenus({
-      window: () => mainWindow,
-      test: hiddenWindowsRequested() ? nativeMenuRecords : null,
-    }),
+    menus: nativeMenus,
     spellcheck,
     translator,
   });

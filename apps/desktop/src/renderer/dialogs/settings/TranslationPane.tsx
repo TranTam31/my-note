@@ -8,26 +8,9 @@ import {
   type TranslationSettings,
 } from '../../../shared/translation';
 import { call, errorMessage, request } from '../../services/bridge';
+import { translationLanguageName } from '../../services/translation';
 import { Icon } from '../../ui/icon/Icon';
 import styles from './SettingsDialog.module.css';
-
-const names = new Intl.DisplayNames(['en'], { type: 'language' });
-
-/** Chinese is offered twice; its names say which script. */
-const OWN_NAMES: Partial<Record<TranslationLanguage, string>> = {
-  'zh-CN': 'Chinese (Simplified)',
-  'zh-TW': 'Chinese (Traditional)',
-};
-
-export function translationLanguageName(code: TranslationLanguage): string {
-  const own = OWN_NAMES[code];
-  if (own) return own;
-  try {
-    return names.of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
 
 const LANGUAGES = TRANSLATION_LANGUAGES.map((code) => ({
   code,

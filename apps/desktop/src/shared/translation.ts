@@ -50,6 +50,25 @@ export interface TranslationSettings {
   to: TranslationLanguage;
 }
 
+const names = new Intl.DisplayNames(['en'], { type: 'language' });
+
+/** Chinese is offered twice; its names say which script. */
+const OWN_NAMES: Record<string, string> = {
+  'zh-CN': 'Chinese (Simplified)',
+  'zh-TW': 'Chinese (Traditional)',
+};
+
+/** "English", "Vietnamese"; the code itself when the name is unknown, '' for none. */
+export function translationLanguageName(code: string): string {
+  const own = OWN_NAMES[code];
+  if (own) return own;
+  try {
+    return names.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
 export const DEFAULT_TRANSLATION_SETTINGS: TranslationSettings = {
   enabled: false,
   from: 'auto',
@@ -71,3 +90,26 @@ export interface TranslationResult {
 /** Why a translation failed (the bridge error's `code`). */
 export type TranslationErrorCode =
   'translation-off' | 'translation-failed' | 'translation-limited' | 'translation-timeout';
+
+/** Main → the web tab's translation card: what to show (§14.6). */
+export const CARD_SHOW_CHANNEL = 'mynote-card:show';
+/** The card → main: Copy, Close, or its content's height in CSS pixels. */
+export const CARD_ACTION_CHANNEL = 'mynote-card:action';
+
+export interface CardContent {
+  status: 'loading' | 'done' | 'error';
+  /** "English → Vietnamese", or "Translate" before the answer. */
+  languages: string;
+  /** The translation, or the reason it failed. */
+  text: string;
+  /** Whether Copy is offered, and whether it was just used. */
+  copy: 'none' | 'ready' | 'copied';
+}
+
+export type CardAction = { kind: 'copy' } | { kind: 'close' } | { kind: 'height'; height: number };
+
+/** The bridge the card's preload exposes (`window.mynoteCard`). */
+export interface CardBridge {
+  onShow(handler: (content: CardContent) => void): void;
+  act(action: CardAction): void;
+}

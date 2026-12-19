@@ -21,8 +21,11 @@ export function Popover({
   children,
   testId,
   width = 320,
+  above = false,
 }: {
   at: Anchor;
+  /** Opens above the anchor (its bottom edge at `at.y`) instead of below it. */
+  above?: boolean;
   onClose(): void;
   children: ReactNode;
   testId?: string;
@@ -42,10 +45,10 @@ export function Popover({
       ),
       top: Math.max(
         space.y(0) + 8,
-        Math.min(space.y(at.y), space.y(window.innerHeight) - height - 8),
+        Math.min(space.y(at.y) - (above ? height : 0), space.y(window.innerHeight) - height - 8),
       ),
     });
-  }, [at.x, at.y, width]);
+  }, [at.x, at.y, width, above]);
   useEffect(() => {
     const onDown = (event: MouseEvent) => {
       const target = event.target as Element | null;

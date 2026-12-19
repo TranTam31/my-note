@@ -3,12 +3,14 @@
 // spelling items above it. Opened from the main process (services/text-menu.ts).
 import { useEffect } from 'react';
 import { LinkActionsMenu } from '../../blocks/media/LinkActions';
+import { openSettings } from '../../dialogs/settings/settings';
 import {
   closeTextMenu,
   listenToTextMenus,
   runTextMenuEntry,
   useTextMenu,
 } from '../../services/text-menu';
+import { translateSelection } from '../../services/translation';
 import { MenuPopup, type MenuItem } from '../../ui/menu/Menu';
 import {
   EDIT_LABELS,
@@ -33,6 +35,20 @@ function menuItem(entry: TextMenuEntry, first: boolean): MenuItem | null {
         // A line between the spelling items and the editing commands.
         separated: entry.command === 'cut' && !first,
         testId: `text-menu-${entry.command}`,
+      };
+    case 'translate':
+      return {
+        label: 'Translate',
+        icon: 'translate',
+        hint: 'Ctrl+Shift+X',
+        separated: true,
+        testId: 'text-menu-translate',
+        run: () => {
+          closeTextMenu();
+          void translateSelection().then((shown) => {
+            if (shown === 'off') openSettings('translation');
+          });
+        },
       };
     case 'link':
       return null;

@@ -25,6 +25,11 @@ export default defineConfig({
     plugins: [thirdPartyNotices()],
     build: {
       rollupOptions: {
+        // The app's page, and the web tab's translation card (ARCHITECTURE.md §14.6).
+        input: {
+          index: resolve(import.meta.dirname, 'src/preload/index.ts'),
+          card: resolve(import.meta.dirname, 'src/preload/card.ts'),
+        },
         // Sandboxed preloads must be a single CommonJS file.
         output: { format: 'cjs', entryFileNames: '[name].cjs' },
       },

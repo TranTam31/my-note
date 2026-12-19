@@ -1062,7 +1062,9 @@ export type WebTabEvent =
   /** The page's zoom was changed by a key or Ctrl+scroll in the page: show the indicator. */
   | { kind: 'zoomed'; tabId: string }
   /** Where a find in the page stands (PLAN.md P13.5): the current match from 1, of `total`. */
-  | { kind: 'found'; tabId: string; current: number; total: number };
+  | { kind: 'found'; tabId: string; current: number; total: number }
+  /** Translate was asked in a web page while translation is off: open its setting (§14.6). */
+  | { kind: 'translationOff' };
 
 /** A browser that can open links as one of its profiles (PLAN.md P12.1). */
 /** One item of a native menu (`menu.popup`). */

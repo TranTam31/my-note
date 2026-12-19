@@ -12,7 +12,13 @@ import {
   type Session,
   type WebContents,
 } from 'electron';
-import type { WebTabBounds, WebTabCommand, WebTabEvent, WebTabStatus } from '../shared/bridge';
+import type {
+  NativeMenuItem,
+  WebTabBounds,
+  WebTabCommand,
+  WebTabEvent,
+  WebTabStatus,
+} from '../shared/bridge';
 import { changeZoom, nearestZoom, PINCH_MAX, zoomKey, type ZoomChange } from '../shared/zoom';
 import { chromeUserAgent, isAppShortcut, isWebTabRequest, LOOPBACK } from './web-tab-rules';
 
@@ -47,6 +53,19 @@ export interface WebTabsOptions {
    * which must never appear on screen: the page still covers the whole window.
    */
   windowFullScreen?: boolean;
+  /** Native menus (a page's right-click menu). */
+  menus?: { popup(x: number, y: number, items: NativeMenuItem[]): Promise<string | null> };
+}
+
+/** Translation in web pages (§14.6): the card above the page. */
+export interface WebTabTranslation {
+  fromKey(view: WebContentsView): Promise<void>;
+  fromMenu(
+    view: WebContentsView,
+    text: string,
+    rect: { x: number; y: number; width: number; height: number },
+  ): Promise<void>;
+  hide(): void;
 }
 
 interface TabRecord {
@@ -68,8 +87,14 @@ export class WebTabs {
   private clock = 0;
   /** The tab whose page is in full screen (a video's button, `requestFullscreen`), if any. */
   private fullScreen: string | null = null;
+  private translation: WebTabTranslation | null = null;
 
   constructor(private readonly options: WebTabsOptions) {}
+
+  /** Translation is set up once the app is ready (it needs the translator). */
+  setTranslation(translation: WebTabTranslation): void {
+    this.translation = translation;
+  }
 
   /** The shared private session, set up on first use. */
   private session(): Session {
@@ -242,6 +267,7 @@ export class WebTabs {
       report();
     });
     contents.on('before-input-event', (event, input) => this.onKey(tabId, contents, event, input));
+    contents.on('context-menu', (_event, params) => void this.onContextMenu(record, params));
     // Ctrl+scroll in the page (Electron does not zoom by itself).
     contents.on('zoom-changed', (_event, direction) => this.zoom(tabId, direction, true));
     // A touchpad pinch magnifies the page without laying it out again, as in Chrome (PLAN.md
@@ -317,6 +343,14 @@ export class WebTabs {
       this.command(tabId, command);
       return;
     }
+    // Translate the selection (§14.6): taken from the page, whatever it does with the key.
+    // Ctrl+Shift+C stays the page's: collecting does not exist in web tabs.
+    if (ctrl && input.shift && !input.alt && input.code === 'KeyX') {
+      event.preventDefault();
+      const view = this.tabs.get(tabId)?.view;
+      if (view && this.translation) void this.translation.fromKey(view);
+      return;
+    }
     const zoom = zoomKey({ key, ctrl, alt: input.alt });
     if (zoom) {
       event.preventDefault();
@@ -335,6 +369,57 @@ export class WebTabs {
       alt: input.alt,
       meta: input.meta,
     });
+  }
+
+  /**
+   * A page's right-click menu (§14.6): the editing commands Chromium allows on editable text,
+   * Copy on selected text, and Translate when text is selected. A page that draws its own menu
+   * cancels the event, so none arrives. Links, images and the rest are left out for now.
+   */
+  private async onContextMenu(record: TabRecord, params: Electron.ContextMenuParams) {
+    const view = record.view;
+    const menus = this.options.menus;
+    if (!view || !menus) return;
+    const contents = view.webContents;
+    const selection = params.selectionText;
+    const flags = params.editFlags;
+    const items: NativeMenuItem[] = [];
+    if (params.isEditable) {
+      items.push(
+        { id: 'cut', label: 'Cut', disabled: !flags.canCut },
+        { id: 'copy', label: 'Copy', disabled: !flags.canCopy },
+        { id: 'paste', label: 'Paste', disabled: !flags.canPaste },
+        { id: 'selectAll', label: 'Select all', disabled: !flags.canSelectAll },
+      );
+    } else if (selection.trim()) {
+      items.push({ id: 'copy', label: 'Copy' });
+    }
+    if (selection.trim() && this.translation) {
+      items.push({ id: 'translate', label: 'Translate', separated: items.length > 0 });
+    }
+    if (items.length === 0) return;
+    const bounds = view.getBounds();
+    const choice = await menus.popup(bounds.x + params.x, bounds.y + params.y, items);
+    if (contents.isDestroyed() || record.view !== view) return;
+    switch (choice) {
+      case 'cut':
+        contents.cut();
+        return;
+      case 'copy':
+        contents.copy();
+        return;
+      case 'paste':
+        contents.paste();
+        return;
+      case 'selectAll':
+        contents.selectAll();
+        return;
+      case 'translate':
+        void this.translation?.fromMenu(view, selection, params.selectionRect);
+        return;
+      default:
+        return;
+    }
   }
 
   /** A site's icon through the private session, as a data URL. */
@@ -445,6 +530,8 @@ export class WebTabs {
         ? null
         : (this.tabs.get(tabId) ?? (options.url ? this.record(tabId, options.url) : null));
     const previous = this.shown;
+    // The card belongs to the page it was shown over.
+    if (previous !== tabId || tabId === null) this.translation?.hide();
     if (this.fullScreen !== null && this.fullScreen !== tabId) this.exitFullScreen();
     this.shown = record ? tabId : null;
     for (const [id, other] of this.tabs) {
@@ -531,6 +618,7 @@ export class WebTabs {
 
   /** Every web tab closes (the window reloads: locking, switching workspaces, quitting). */
   closeAll(): void {
+    this.translation?.hide();
     for (const tabId of [...this.tabs.keys()]) this.close(tabId);
   }
 
