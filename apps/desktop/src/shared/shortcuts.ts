@@ -237,6 +237,7 @@ export const FIXED_CHORDS: ReadonlyMap<string, string> = new Map([
   ['Ctrl+Shift+KeyS', 'Strikethrough'],
   ['Ctrl+KeyE', 'Inline code'],
   ['Ctrl+Shift+KeyE', 'Inline equation'],
+  ['Ctrl+Shift+KeyH', 'Last text or highlight colour'],
   ['Ctrl+KeyD', 'Duplicate blocks'],
   ['Ctrl+Slash', 'Block menu'],
   ['Ctrl+Enter', 'Open in a new tab, or toggle'],

@@ -79,6 +79,7 @@ import { CodeBlockControls } from './CodeBlockControls';
 import { insertColumns, unwrapColumnsAround } from './columns';
 import { codeBlockInputExtension } from './code-block-input';
 import { codeHighlighter } from './code-highlighting';
+import { highlightShortcutExtension } from './highlight-shortcut';
 import { dividerCaretExtension } from './divider-caret';
 import { islandEventsExtension } from './island-events';
 import { spellcheckClickExtension } from './spellcheck-click';
@@ -310,6 +311,7 @@ export function PageEditor({
         dividerCaretExtension,
         codeBlockInputExtension,
         equationInputExtension(),
+        highlightShortcutExtension(),
         codeHighlighter,
       ],
       tables: { headers: true, cellBackgroundColor: true, cellTextColor: true },
