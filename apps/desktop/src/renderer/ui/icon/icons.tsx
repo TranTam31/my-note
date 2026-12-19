@@ -843,6 +843,26 @@ export const ICONS = {
       />
     </>
   ),
+  translate: (
+    <>
+      <path
+        d="M1.8 3.5h6.4M5 2v1.5M3 3.5c.4 2.3 1.9 4 4 5M7 3.5c-.4 2.3-1.9 4-4.4 5.4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M8.5 14l2.8-7 2.8 7M9.5 11.8h3.6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;

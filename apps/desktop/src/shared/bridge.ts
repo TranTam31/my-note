@@ -14,6 +14,7 @@ import type {
   TopicSource,
   ViewLayout,
 } from '@mynote/model';
+import type { TranslationResult, TranslationSettings } from './translation';
 import type {
   AssetInfo,
   Backlink,
@@ -729,6 +730,11 @@ export interface Operations {
   'spellcheck.removeWord': { payload: { word: string }; result: null };
   /** Replaces the misspelt word at the caret (the one the right-click menu was opened on). */
   'spellcheck.replace': { payload: { word: string }; result: null };
+  /** Translation of selected text on this device (§14.6): the setting, and a translation. */
+  'translation.get': { payload: Record<string, never>; result: TranslationSettings };
+  'translation.set': { payload: Partial<TranslationSettings>; result: TranslationSettings };
+  /** Fails with a `TranslationErrorCode` (`translation-off` while the setting is off). */
+  'translation.translate': { payload: { text: string }; result: TranslationResult };
   /** An editing command on the focused text, as the browser's own menu runs it. */
   'edit.run': { payload: { command: EditCommand }; result: null };
   /** Copy link to block (§9.1): the main process writes the `mynote://` link to the clipboard. */
@@ -868,6 +874,9 @@ export const OPERATION_NAMES = [
   'spellcheck.addWord',
   'spellcheck.removeWord',
   'spellcheck.replace',
+  'translation.get',
+  'translation.set',
+  'translation.translate',
   'edit.run',
   'clipboard.copyBlockLink',
   'clipboard.writeText',
@@ -900,6 +909,9 @@ export const MAIN_OPERATIONS = [
   'spellcheck.addWord',
   'spellcheck.removeWord',
   'spellcheck.replace',
+  'translation.get',
+  'translation.set',
+  'translation.translate',
   'edit.run',
   'clipboard.copyBlockLink',
   'clipboard.writeText',

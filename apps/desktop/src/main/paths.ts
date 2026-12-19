@@ -3,6 +3,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { app } from 'electron';
 import { z } from 'zod';
 import { spellcheckSettingsSchema } from './spellcheck';
+import { translationSettingsSchema } from './translate';
 import { windowStateSchema } from './window-state';
 
 /**
@@ -40,6 +41,8 @@ const settingsSchema = z
     window: windowStateSchema.optional().catch(undefined),
     /** Spellcheck on this device (PLAN.md P13.6); a broken value means the defaults. */
     spellcheck: spellcheckSettingsSchema.optional().catch(undefined),
+    /** Translation on this device (§14.6); off by default, and a broken value means the defaults. */
+    translation: translationSettingsSchema.optional().catch(undefined),
   })
   .loose();
 

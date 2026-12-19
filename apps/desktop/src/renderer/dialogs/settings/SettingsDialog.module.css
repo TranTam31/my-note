@@ -206,6 +206,10 @@
   font-size: 12.5px;
 }
 
+.note + .callout {
+  margin-top: 12px;
+}
+
 .toggle {
   position: relative;
   flex: none;

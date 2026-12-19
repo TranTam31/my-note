@@ -36,6 +36,7 @@ import {
 import { fetchPreview, PreviewError, type PreviewDeps } from './previews';
 import type { RecoveryStore } from './recovery';
 import type { Spellcheck } from './spellcheck';
+import { TranslationError, type Translator } from './translate';
 import { applyTheme } from './theme';
 import type { UiStateStore } from './ui-state';
 import type { NativeMenus } from './native-menu';
@@ -83,6 +84,8 @@ export interface BridgeOptions {
   menus: NativeMenus;
   /** Spellcheck (PLAN.md P13.6). */
   spellcheck: Spellcheck;
+  /** Translation of selected text (§14.6). */
+  translator: Translator;
 }
 
 const isMainOperation = (op: OperationName): op is MainOperationName =>
@@ -171,6 +174,21 @@ async function handleMain(
           .window()
           ?.webContents.replaceMisspelling((payload as Payload<'spellcheck.replace'>).word);
         return { ok: true, value: null };
+      case 'translation.get':
+        return { ok: true, value: options.translator.settings() };
+      case 'translation.set':
+        return { ok: true, value: options.translator.set(payload as Payload<'translation.set'>) };
+      case 'translation.translate':
+        try {
+          const { text } = payload as Payload<'translation.translate'>;
+          return { ok: true, value: await options.translator.translate(text) };
+        } catch (error) {
+          if (error instanceof TranslationError) {
+            if (error.cause) console.error('[main] translation failed', error.cause);
+            return { ok: false, error: { code: error.code, message: error.message } };
+          }
+          throw error;
+        }
       case 'edit.run': {
         const contents = options.window()?.webContents;
         if (contents) {

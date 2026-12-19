@@ -26,6 +26,7 @@ import { RecoveryStore } from './recovery';
 import { blockedRequests, installSecurity } from './security';
 import { Spellcheck, textMenuEvent } from './spellcheck';
 import { applyTheme } from './theme';
+import { googleWebProvider, Translator } from './translate';
 import { UiStateStore } from './ui-state';
 import { createUrlPolicy } from './url-policy';
 import { WebTabs, type WebTabRecords } from './web-tabs';
@@ -279,6 +280,19 @@ function start(): void {
     preferred: app.getPreferredSystemLanguages(),
   });
   spellcheck.start();
+  // Translation (§14.6): test builds send it to the local stand-in for the web, and hidden test
+  // windows without one never reach the web.
+  const translator = new Translator({
+    provider: googleWebProvider(
+      fakeWeb
+        ? { rewrite: (url) => new URL(`/${encodeURIComponent(url.href)}`, fakeWeb) }
+        : hiddenWindowsRequested()
+          ? { rewrite: () => null }
+          : {},
+    ),
+    stored: () => readSettings().translation,
+    save: (value) => updateSettings({ translation: value }),
+  });
   registerBridge({
     host,
     policy,
@@ -309,6 +323,7 @@ function start(): void {
       test: hiddenWindowsRequested() ? nativeMenuRecords : null,
     }),
     spellcheck,
+    translator,
   });
   const window = createMainWindow({
     preload: join(here, '../preload/index.cjs'),

@@ -25,6 +25,7 @@ import {
   type BridgeResult,
   type OperationName,
 } from '../shared/bridge';
+import { MAX_TRANSLATION_CHARS, TRANSLATION_LANGUAGES } from '../shared/translation';
 import { isZoomStep } from '../shared/zoom';
 
 const empty = z.object({}).strict();
@@ -488,6 +489,17 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
     })
     .strict(),
   'spellcheck.addWord': z.object({ word: spellcheckWord }).strict(),
+  'translation.get': empty,
+  'translation.set': z
+    .object({
+      enabled: z.boolean().optional(),
+      from: z.enum(['auto', ...TRANSLATION_LANGUAGES]).optional(),
+      to: z.enum(TRANSLATION_LANGUAGES).optional(),
+    })
+    .strict(),
+  'translation.translate': z
+    .object({ text: z.string().min(1).max(MAX_TRANSLATION_CHARS) })
+    .strict(),
   'spellcheck.removeWord': z.object({ word: spellcheckWord }).strict(),
   // A suggestion may be two words ("hệ ló"): spaces allowed, line breaks not.
   'spellcheck.replace': z
