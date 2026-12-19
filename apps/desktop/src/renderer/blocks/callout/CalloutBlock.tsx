@@ -7,6 +7,7 @@ import { createReactBlockSpec, type ReactCustomBlockFrameProps } from '@blocknot
 import { DEFAULT_CALLOUT_ICON } from '@mynote/model';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { canEdit } from '../../editor/page-lock';
 import { Icon } from '../../ui/icon/Icon';
 import { IconChoices } from '../../ui/icon-picker/IconPicker';
 import { anchorBelow, Popover, type Anchor } from '../../ui/popover/Popover';
@@ -45,7 +46,8 @@ function CalloutFrame({
         aria-label={icon ? 'Change icon' : 'Add icon'}
         data-testid="callout-icon"
         onMouseDown={(event) => event.preventDefault()}
-        onClick={(event) => setAt(anchorBelow(event.currentTarget))}
+        // A locked page keeps its icon (§6.3).
+        onClick={(event) => canEdit(editor) && setAt(anchorBelow(event.currentTarget))}
       >
         {icon || <Icon name="plus" size={14} />}
       </button>

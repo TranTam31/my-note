@@ -10,6 +10,7 @@ import { Menu } from '../../ui/menu/Menu';
 import { usePageLayoutPanel } from '../page-layout/PageLayoutPanel';
 import { DEFAULT_PEEK_WIDTH, MAX_PEEK_WIDTH, MIN_PEEK_WIDTH } from '../tabs/tabs';
 import { pageMenuItems } from '../view/page-menu';
+import { LockedBadge } from '../view/LockedBadge';
 import { SaveStatus } from '../view/SaveStatus';
 import styles from './SidePeek.module.css';
 
@@ -107,6 +108,9 @@ export function SidePeek({ pageId, width, onResize, onClose, onExpand, children 
         />
         <span className={styles.spacer} />
         <SaveStatus statusKey={`peek:${pageId}`} testId="peek-save-status" />
+        {target?.state === 'live' && target.locked && (
+          <LockedBadge pageId={pageId} testId="peek-locked" />
+        )}
         {/* A term is changed from its own view (§14.6): no page menu. */}
         {target?.state === 'live' && target.type !== 'term' && (
           // `display: contents`: the span only lets the Page layout panel find the button.
@@ -118,6 +122,7 @@ export function SidePeek({ pageId, width, onResize, onClose, onExpand, children 
               items={() =>
                 pageMenuItems(pageId, {
                   role: 'peek',
+                  lock: target.type === 'page' ? { locked: target.locked === true } : undefined,
                   onPageLayout: () => layout.open(menuRef.current?.querySelector('button') ?? null),
                 })
               }

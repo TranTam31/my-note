@@ -11,6 +11,7 @@ import { Icon } from '../ui/icon/Icon';
 import { inIsland } from '../ui/islands';
 import { anchorBelow, Popover, type Anchor } from '../ui/popover/Popover';
 import { recentCodeLanguages, rememberCodeLanguage } from './code-language-memory';
+import { isPageLocked } from './page-lock';
 import styles from './PageEditor.module.css';
 import type { MyNoteEditor } from './schema';
 import { drawScale } from '../ui/zoom/css-zoom';
@@ -93,6 +94,8 @@ export function CodeBlockControls({
     block?.type === 'codeBlock' ? (block.props as { language?: string; wrap?: boolean }) : null;
   const language = props ? String(props.language) : null;
   const wrap = props?.wrap !== false;
+  // A locked page's code keeps its language and wrapping; Copy still works (§6.3).
+  const locked = isPageLocked(editor);
   const toggleWrap = (id: string) => {
     const target = editor.getBlock(id);
     if (!target || target.type !== 'codeBlock') return;
@@ -116,6 +119,7 @@ export function CodeBlockControls({
               className={styles.codeLanguage}
               data-testid="code-language"
               data-language={language}
+              disabled={locked}
               onMouseDown={keepSelection}
               onClick={(event) =>
                 setPicker({ id: hovered.id, at: anchorBelow(event.currentTarget) })
@@ -131,18 +135,20 @@ export function CodeBlockControls({
             data-code-controls=""
             data-testid="code-actions"
           >
-            <Button
-              variant="text"
-              size="small"
-              aria-pressed={wrap}
-              title={wrap ? 'Long lines fold; click to scroll them instead' : 'Fold long lines'}
-              className={wrap ? styles.codeWrapOn : undefined}
-              data-testid="code-wrap"
-              onMouseDown={keepSelection}
-              onClick={() => toggleWrap(hovered.id)}
-            >
-              Wrap
-            </Button>
+            {!locked && (
+              <Button
+                variant="text"
+                size="small"
+                aria-pressed={wrap}
+                title={wrap ? 'Long lines fold; click to scroll them instead' : 'Fold long lines'}
+                className={wrap ? styles.codeWrapOn : undefined}
+                data-testid="code-wrap"
+                onMouseDown={keepSelection}
+                onClick={() => toggleWrap(hovered.id)}
+              >
+                Wrap
+              </Button>
+            )}
             <Button
               variant="text"
               size="small"

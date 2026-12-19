@@ -6,7 +6,7 @@ import { request } from '../../services/bridge';
 import { nav } from '../../services/navigation';
 import { notify } from '../../services/notices';
 import { editorFor } from '../../editor/saving/open-editors';
-import { duplicatePage, movePage, trashPage } from '../../services/page-actions';
+import { duplicatePage, movePage, setPageLocked, trashPage } from '../../services/page-actions';
 import { requestPageTopics } from '../../services/topics';
 import { getWorkspace, isStudy } from '../../services/workspace';
 import { shortcutHint } from '../../services/shortcuts';
@@ -16,7 +16,12 @@ import type { MenuItem } from '../../ui/menu/Menu';
 
 export function pageMenuItems(
   pageId: string,
-  options: { onPageLayout?: () => void; role?: 'main' | 'peek' } = {},
+  options: {
+    onPageLayout?: () => void;
+    role?: 'main' | 'peek';
+    /** A page (not a database) offers Lock page or Unlock page (§6.3). */
+    lock?: { locked: boolean } | undefined;
+  } = {},
 ): MenuItem[] {
   const items: MenuItem[] = [
     {
@@ -40,6 +45,17 @@ export function pageMenuItems(
           ),
         ),
     },
+    // Read-only against accidents, as in Notion; the bar's Locked button unlocks it too (§6.3).
+    ...(options.lock
+      ? [
+          {
+            label: options.lock.locked ? 'Unlock page' : 'Lock page',
+            icon: 'lock' as const,
+            testId: 'page-lock',
+            run: () => void setPageLocked(pageId, !options.lock!.locked),
+          },
+        ]
+      : []),
     { label: 'Duplicate', icon: 'copy', run: () => void duplicatePage(pageId) },
     {
       // Links whose text is their address become web mentions (PLAN.md P11.11).
@@ -121,8 +137,12 @@ export function pageMenuItems(
       run: () => void trashPage(pageId),
     },
   ];
+  // A locked page's content is not rewritten from here either (§6.3).
+  const kept = options.lock?.locked ? items.filter((item) => !LOCK_REFUSED.has(item.label)) : items;
   // The English study page is never moved, duplicated, trashed or converted (§14.6).
-  return isStudy(pageId) ? items.filter((item) => !STUDY_REFUSED.has(item.label)) : items;
+  return isStudy(pageId) ? kept.filter((item) => !STUDY_REFUSED.has(item.label)) : kept;
 }
+
+const LOCK_REFUSED = new Set(['Turn links into mentions', 'Convert into Journal…']);
 
 const STUDY_REFUSED = new Set(['Duplicate', 'Convert into Journal…', 'Move to…', 'Move to trash']);

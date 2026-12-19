@@ -127,6 +127,20 @@
   transform: scale(0.94);
 }
 
+/* A locked page's icon is shown, not changed (§6.3). */
+.icon:disabled {
+  color: inherit;
+  cursor: default;
+}
+
+.icon:disabled:hover {
+  background: none;
+}
+
+.icon:disabled:active {
+  transform: none;
+}
+
 .peek .icon {
   width: 56px;
   height: 56px;

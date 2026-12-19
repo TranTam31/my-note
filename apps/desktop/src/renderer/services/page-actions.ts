@@ -53,6 +53,11 @@ export async function updatePage(
   }
 }
 
+/** Locks a page against editing or unlocks it (§6.3); every view of it follows. */
+export function setPageLocked(id: string, locked: boolean): Promise<boolean> {
+  return updatePage(id, { locked });
+}
+
 export async function duplicatePage(id: string): Promise<BlockRow | null> {
   try {
     await flushEditors();

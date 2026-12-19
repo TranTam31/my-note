@@ -54,6 +54,7 @@ type Load =
       title: string;
       icon: string | undefined;
       layout: PageLayout;
+      locked: boolean;
       createdAt: number;
       editedAt: number;
     }
@@ -126,6 +127,7 @@ export function PageView(props: PageViewProps) {
           title: props.title,
           icon: props.icon,
           layout: pageLayoutOf(tree.root.props),
+          locked: (tree.root.props as { locked?: true }).locked === true,
           createdAt: tree.createdAt,
           editedAt: tree.editedAt,
         };
@@ -233,6 +235,9 @@ export function PageView(props: PageViewProps) {
   const stored: PageLayout =
     target?.state === 'live' ? (target.layout ?? {}) : load.state === 'ready' ? load.layout : {};
   const layout = preview ?? stored;
+  // Locked against editing (§6.3): the store's once known, so locking anywhere reaches every view.
+  const locked =
+    target?.state === 'live' ? target.locked === true : load.state === 'ready' && load.locked;
   useEffect(() => {
     if (preview && sameLayout(preview, stored)) clearLayoutPreview(pageId);
   });
@@ -311,6 +316,7 @@ export function PageView(props: PageViewProps) {
                 icon={load.icon}
                 createdAt={load.createdAt}
                 editedAt={load.editedAt}
+                locked={locked}
               />
               <div className={styles.properties}>
                 <RecordProperties pageId={pageId} />
@@ -324,6 +330,7 @@ export function PageView(props: PageViewProps) {
                   recovery={props.recoveries.find((r) => r.pageId === pageId) ?? null}
                   onRecoveryHandled={() => props.onRecoveryHandled(pageId)}
                   onReady={onReady}
+                  locked={locked}
                 />
               </EditorBoundary>
               <Backlinks pageId={pageId} />
@@ -343,6 +350,7 @@ function PageHeader({
   icon: storedIcon,
   createdAt,
   editedAt,
+  locked,
 }: {
   pageId: string;
   role: 'main' | 'peek';
@@ -350,6 +358,8 @@ function PageHeader({
   icon: string | undefined;
   createdAt: number;
   editedAt: number;
+  /** A locked page keeps its title and icon (§6.3). */
+  locked: boolean;
 }) {
   const target = useTarget(pageId);
   // What is typed or picked shows until the store has it; a rename elsewhere (sidebar) shows
@@ -386,12 +396,13 @@ function PageHeader({
             className={styles.icon}
             data-testid="page-icon"
             aria-label="Change icon"
-            title="Change icon"
+            title={locked ? undefined : 'Change icon'}
+            disabled={locked}
             onClick={() => setPicking((p) => !p)}
           >
             {icon}
           </button>
-        ) : (
+        ) : locked ? null : (
           <div className={styles.hints}>
             <Button
               variant="text"
@@ -404,7 +415,7 @@ function PageHeader({
             </Button>
           </div>
         )}
-        {picking && (
+        {picking && !locked && (
           <IconPicker
             onPick={(next) => {
               setPicking(false);
@@ -421,6 +432,7 @@ function PageHeader({
         spellCheck
         placeholder="Untitled"
         value={title}
+        readOnly={locked}
         maxLength={10_000}
         onChange={(event) => {
           setDraft(event.target.value);

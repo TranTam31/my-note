@@ -15,6 +15,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
+import { isPageLocked } from '../../editor/page-lock';
 import { request } from '../../services/bridge';
 import { linkClickHandlers } from '../../services/links';
 import { notify } from '../../services/notices';
@@ -131,7 +132,14 @@ function CaptionLine({
  * The bar on an image's right edge that resizes it (PLAN.md P11.9). The width follows the mouse
  * while dragging (drawn straight on the frame) and is stored once, on release: one undo step.
  */
-function ResizeBar({ onResize }: { onResize(width: number): void }) {
+function ResizeBar({
+  onResize,
+  locked,
+}: {
+  onResize(width: number): void;
+  /** A locked page's images keep their size (§6.3). */
+  locked(): boolean;
+}) {
   return (
     <div
       className={styles.resizeBar}
@@ -143,7 +151,7 @@ function ResizeBar({ onResize }: { onResize(width: number): void }) {
         // The bar sits in the image's frame, which sits in the column it may fill.
         const box = event.currentTarget.parentElement;
         const column = box?.parentElement;
-        if (event.button !== 0 || !box || !column) return;
+        if (event.button !== 0 || !box || !column || locked()) return;
         event.preventDefault();
         event.stopPropagation();
         const startX = event.clientX;
@@ -222,7 +230,7 @@ function ImageView({
                   data-testid="image-add-caption"
                   title="Add a caption"
                   onMouseDown={keepSelection}
-                  onClick={() => setEditing(true)}
+                  onClick={() => !isPageLocked(editor) && setEditing(true)}
                 >
                   <Icon name="text" size={14} />
                   Caption
@@ -251,6 +259,7 @@ function ImageView({
             />
           )}
           <ResizeBar
+            locked={() => isPageLocked(editor)}
             onResize={(next) =>
               editor.updateBlock(block.id, { props: { width: imageWidth(next) ?? 0 } })
             }
@@ -263,7 +272,8 @@ function ImageView({
           key={editing ? 'editing' : 'shown'}
           value={caption}
           editing={editing}
-          onEdit={() => setEditing(true)}
+          // A locked page keeps its captions (§6.3).
+          onEdit={() => !isPageLocked(editor) && setEditing(true)}
           onDone={(text) => {
             setEditing(false);
             if (text !== null && text !== caption) {

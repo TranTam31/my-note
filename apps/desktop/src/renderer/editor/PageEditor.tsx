@@ -4,6 +4,7 @@ import { insertOrUpdateBlockForSlashMenu, isToggleOpen, type PartialBlock } from
 import { filterSuggestionItems } from '@blocknote/core/extensions';
 import { BlockNoteView } from '@blocknote/mantine';
 import {
+  DragHandleButton,
   DragHandleMenu,
   getDefaultReactSlashMenuItems,
   SideMenu,
@@ -92,6 +93,7 @@ import {
 import { arrangeDays, journalDaysExtension } from './journal-days';
 import { pageContainmentExtension } from './page-containment';
 import { collectSelection } from './collect-selection';
+import { guardLockedPage, lockSwitch, pageLockExtension } from './page-lock';
 import { primeStudyPage } from '../services/collect';
 import {
   captureNextPaste,
@@ -264,6 +266,8 @@ export interface PageEditorProps {
    * dropped into it become mentions, as in the Journal.
    */
   noPages?: boolean;
+  /** The page is locked against editing (§6.3, `page-lock.ts`): read-only, follows the store. */
+  locked?: boolean;
 }
 
 /** One page loaded from the store, saved block by block as it is edited (ARCHITECTURE.md §8). */
@@ -277,7 +281,10 @@ export function PageEditor({
   onReady,
   inJournal = false,
   noPages = false,
+  locked = false,
 }: PageEditorProps) {
+  // Read by the editor's lock plugin and listeners; the effect below keeps it current.
+  const [lock] = useState(() => lockSwitch(locked));
   // The store refuses pages and databases in a Journal week and under a term.
   const pageFree = inJournal || noPages;
   const [initialReveal] = useState(reveal);
@@ -312,6 +319,7 @@ export function PageEditor({
         codeBlockInputExtension,
         equationInputExtension(),
         highlightShortcutExtension(),
+        pageLockExtension({ locked: lock.get }),
         codeHighlighter,
       ],
       tables: { headers: true, cellBackgroundColor: true, cellTextColor: true },
@@ -345,10 +353,20 @@ export function PageEditor({
     onReadyRef.current = onReady;
   });
 
+  // Locking or unlocking while open: ProseMirror reads `editable` again on its next state.
+  useEffect(() => {
+    if (lock.get() === locked) return;
+    lock.set(locked);
+    const view = editor.prosemirrorView;
+    if (view) view.dispatch(view.state.tr.setMeta('mynotePageLock', locked));
+  }, [editor, lock, locked]);
+
   // The editor's save pipeline: change capture (§8.2) → dirty set → save queue (§8.3).
   useEffect(() => {
     const statusKey = `${role}:${pageId}`;
     const container = containerRef.current!;
+    // First on the container, so a locked page's guard runs before every listener below.
+    const unguard = guardLockedPage(container, lock.get);
     const getDocument = () => editor.document as unknown as EditorBlock[];
     const tracker = new ChangeTracker({
       rootId: pageId,
@@ -727,6 +745,7 @@ export function PageEditor({
       paste: (event, ids) => void paste(event, { after: ids.at(-1)! }),
       duplicate: (ids) => void duplicate(ids),
       topics: (ids) => openTopics(ids, selection.active ? 'selection' : 'text'),
+      locked: lock.get,
     });
     // Drawn straight into the DOM: a box drag changes the selection every frame, and a React
     // render of the whole editor each time made the box lag behind the mouse.
@@ -1100,6 +1119,7 @@ export function PageEditor({
       window.cancelAnimationFrame(ready);
       window.clearTimeout(revealTimer);
       unsubscribe();
+      unguard();
       unsubscribeSelection();
       box?.dispose();
       blockDrag.dispose();
@@ -1126,7 +1146,7 @@ export function PageEditor({
         removeStatus(statusKey);
       });
     };
-  }, [editor, pageId, rows, role, initialReveal, inJournal, pageFree]);
+  }, [editor, pageId, rows, role, initialReveal, inJournal, pageFree, lock]);
 
   /** Gives a topic to every block the picker is open on, or takes it away: one undo step. */
   const setBlockTopic = (ids: readonly string[], topicId: string, on: boolean) => {
@@ -1304,14 +1324,28 @@ export function PageEditor({
         />
       </DragHandleMenu>
     );
+    // A locked page's handle only selects its block and offers its link (§6.3).
+    const LockedMenu = () => (
+      <DragHandleMenu>
+        <CopyLinkItem run={(id) => commandsRef.current?.copyLink(id)} />
+      </DragHandleMenu>
+    );
     return function MyNoteSideMenu() {
       // A Journal day has no handle: days are set up with the week and never moved (§14.3).
       const block = useMenuBlock();
       if (block?.type === 'journalDay') return null;
+      if (locked) {
+        return (
+          <SideMenu>
+            <DragHandleButton dragHandleMenu={LockedMenu} />
+          </SideMenu>
+        );
+      }
       return <SideMenu dragHandleMenu={DragMenu} />;
     };
-    // Neither changes for this component, so the menu is still made once.
-  }, [editor, pageFree]);
+    // None changes while a menu is open (locking happens from the page menu), so the menu is
+    // still made once per lock state.
+  }, [editor, pageFree, locked]);
   const tableHandle = useMemo(
     () =>
       function MyNoteTableHandle(props: TableHandleProps) {
@@ -1331,6 +1365,7 @@ export function PageEditor({
       className={styles.editor}
       data-role={role}
       data-revealed={revealed ?? undefined}
+      data-locked={locked || undefined}
       tabIndex={-1}
     >
       <div ref={tintLayerRef} className={styles.selectionTint} aria-hidden="true" />
@@ -1367,14 +1402,18 @@ export function PageEditor({
         slashMenu={false}
         sideMenu={false}
         tableHandles={false}
+        // A locked page offers no formatting (§6.3); its text is still selected and copied.
+        formattingToolbar={!locked}
       >
-        <SuggestionMenuController
-          triggerCharacter="/"
-          getItems={getSlashItems}
-          floatingUIOptions={suggestionMenuOptions}
-        />
+        {!locked && (
+          <SuggestionMenuController
+            triggerCharacter="/"
+            getItems={getSlashItems}
+            floatingUIOptions={suggestionMenuOptions}
+          />
+        )}
         <SideMenuController sideMenu={sideMenu} />
-        <TableHandlesController tableHandle={tableHandle} />
+        {!locked && <TableHandlesController tableHandle={tableHandle} />}
       </BlockNoteView>
       <CodeBlockControls editor={editor} containerRef={containerRef} />
       <LinkContextMenu containerRef={containerRef} />

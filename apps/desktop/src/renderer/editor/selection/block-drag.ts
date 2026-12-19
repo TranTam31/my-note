@@ -8,6 +8,7 @@
 import { SideMenuExtension } from '@blocknote/core/extensions';
 import { drawScale } from '../../ui/zoom/css-zoom';
 import { applyDrop, dropAt, type Drop } from '../columns';
+import { canEdit } from '../page-lock';
 import type { MyNoteEditor } from '../schema';
 import type { BlockSelectionController } from './selection-controller';
 
@@ -74,7 +75,8 @@ export class BlockDrag {
       return;
     }
     const target = event.target as HTMLElement | null;
-    if (!target?.closest('.bn-side-menu [draggable="true"]') || !this.editor.isEditable) return;
+    // A locked page's blocks stay where they are (§6.3): the handle only selects and opens its menu.
+    if (!target?.closest('.bn-side-menu [draggable="true"]') || !canEdit(this.editor)) return;
     const block = this.editor.getExtension(SideMenuExtension)?.store.state?.block;
     if (!block) return;
     // No preventDefault: a click without moving still opens the block menu.

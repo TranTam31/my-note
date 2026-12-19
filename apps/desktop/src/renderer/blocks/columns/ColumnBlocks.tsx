@@ -6,6 +6,7 @@
 import { createReactBlockSpec, type ReactCustomBlockFrameProps } from '@blocknote/react';
 import { COLUMN_WIDTH_RANGE } from '@mynote/model';
 import type { PointerEvent as ReactPointerEvent } from 'react';
+import { canEdit } from '../../editor/page-lock';
 import styles from './columns.module.css';
 
 const columnListConfig = {
@@ -37,7 +38,7 @@ const share = (width: unknown) => (typeof width === 'number' && width > 0 ? widt
 
 function ColumnFrame({ block, editor, slotRef }: ReactCustomBlockFrameProps<typeof columnConfig>) {
   const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || !editor.isEditable) return;
+    if (event.button !== 0 || !canEdit(editor)) return;
     // Read now: the frame is not drawn again when a column is added before it.
     const list = editor.getParentBlock(block.id);
     const index = list?.children.findIndex((c) => c.id === block.id) ?? 0;

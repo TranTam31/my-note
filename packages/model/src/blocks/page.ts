@@ -46,6 +46,11 @@ export interface PageProps {
   aiExcluded?: true;
   /** Layout only (width and alignment): not content, so it never moves "edited". */
   layout?: PageLayout;
+  /**
+   * Locked against editing (§6.3): its editor is read-only. A guard against accidents, not a
+   * permission; set by `pages.update`, it never moves "edited" either.
+   */
+  locked?: true;
   /** Read as `layout: { width: 100 }` (`pageLayoutOf`); replaced when a layout is set. */
   fullWidth?: true;
   /** A database record's values, by property ID (§6.7). Checked against the schema on write. */
@@ -61,6 +66,7 @@ export const page: BlockTypeDefinition<PageProps, null> = {
       icon: z.string().min(1).max(64).optional(),
       aiExcluded: z.literal(true).optional(),
       layout: pageLayoutSchema.optional(),
+      locked: z.literal(true).optional(),
       fullWidth: z.literal(true).optional(),
       values: recordValuesSchema.optional(),
     })

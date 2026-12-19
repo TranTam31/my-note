@@ -224,6 +224,7 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
         .nullable()
         .optional(),
       topics: z.array(id).max(MAX_TOPICS_PER_BLOCK).optional(),
+      locked: z.boolean().optional(),
     })
     .strict(),
   'pages.duplicate': z

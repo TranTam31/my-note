@@ -62,8 +62,13 @@ export interface SidebarPage extends PageSummary {
   hasChildren: boolean;
 }
 
-function pageProps(props: unknown): { title: string; icon?: string; fullWidth?: true } {
-  return props as { title: string; icon?: string; fullWidth?: true };
+function pageProps(props: unknown): {
+  title: string;
+  icon?: string;
+  fullWidth?: true;
+  locked?: true;
+} {
+  return props as { title: string; icon?: string; fullWidth?: true; locked?: true };
 }
 
 function summary(id: string, props: unknown): PageSummary {
@@ -139,11 +144,13 @@ export interface UpdatePageInput {
     | undefined;
   /** The page's topics (§14.3), each defined by the Journal; an empty list removes them. */
   topics?: string[] | undefined;
+  /** Locks the page against editing, or unlocks it (§6.3). Only a page (not a database). */
+  locked?: boolean | undefined;
 }
 
 /**
- * Renames a page, changes its icon or its layout: one row. `updated_at` moves for the title and
- * icon (content), not for the layout.
+ * Renames a page, changes its icon, its layout or its lock: one row. `updated_at` moves for the
+ * title and icon (content), not for the layout or the lock.
  */
 export function updatePage(
   db: WorkspaceDb,
@@ -174,6 +181,11 @@ export function updatePage(
       if (layout.width === undefined && layout.align === undefined) delete next.layout;
       else next.layout = layout;
     }
+    if (input.locked !== undefined) {
+      if (row.type !== 'page') throw invalid('Only pages can be locked.');
+      if (input.locked) next.locked = true;
+      else delete next.locked;
+    }
     if (input.topics !== undefined) {
       const topics = checkTopicIds(tx, input.topics);
       if (topics.length > 0) next.topics = topics;
@@ -186,7 +198,14 @@ export function updatePage(
       JSON.stringify(pageLayoutOf(props)) !== JSON.stringify(pageLayoutOf(row.props));
     // Classification, not content: recorded in the history, "edited" stays where it was.
     const topicsChanged = JSON.stringify(topicsOf(props)) !== JSON.stringify(topicsOf(row.props));
-    if (contentChanged || layoutChanged || topicsChanged || p.fullWidth !== current.fullWidth) {
+    const lockChanged = p.locked !== current.locked;
+    if (
+      contentChanged ||
+      layoutChanged ||
+      topicsChanged ||
+      lockChanged ||
+      p.fullWidth !== current.fullWidth
+    ) {
       recorderFor(tx, options, now).change(row);
       tx.update(blocks)
         .set({
@@ -740,6 +759,8 @@ export interface ResolvedTarget {
   icon?: string;
   /** A page's layout when it is not the default (width, alignment). */
   layout?: PageLayout;
+  /** The page is locked against editing (§6.3). */
+  locked?: true;
   /** A page's topics as stored (IDs the tree no longer defines included). */
   topics?: string[];
   /** The page the block belongs to (itself for a page). */
@@ -775,6 +796,7 @@ export function resolveTargets(
       ...(isPage && Object.keys(pageLayoutOf(row.props)).length > 0
         ? { layout: pageLayoutOf(row.props) }
         : {}),
+      ...(isPage && pageProps(row.props).locked ? { locked: true as const } : {}),
       ...(isPage && topicsOf(row.props).length > 0 ? { topics: topicsOf(row.props) } : {}),
       ...(page ? { pageId: page.id } : {}),
       ...(chain.some((a) => a.type === 'study') ? { inStudy: true as const } : {}),

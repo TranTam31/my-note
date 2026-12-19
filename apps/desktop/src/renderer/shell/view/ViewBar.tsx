@@ -29,6 +29,7 @@ import { usePageLayoutPanel } from '../page-layout/PageLayoutPanel';
 import { ManageTopics } from '../../dialogs/topics/ManageTopics';
 import { Breadcrumbs } from './Breadcrumbs';
 import { journalMenuItems } from './journal-menu';
+import { LockedBadge } from './LockedBadge';
 import { pageMenuItems } from './page-menu';
 import { SaveStatus } from './SaveStatus';
 import { ZoomIndicator } from './ZoomIndicator';
@@ -247,6 +248,7 @@ export function ViewBar({
             Vocabulary
           </button>
         )}
+        {live && target.locked && <LockedBadge pageId={pageId} testId="page-locked" />}
         {live && <BacklinkCount pageId={pageId} />}
         {/* A term is changed from its own view (§14.6): no page menu. */}
         {live && target.type !== 'term' && (
@@ -259,6 +261,7 @@ export function ViewBar({
               items={() =>
                 pageMenuItems(pageId, {
                   role: 'main',
+                  lock: target.type === 'page' ? { locked: target.locked === true } : undefined,
                   onPageLayout: () => layout.open(menuRef.current?.querySelector('button') ?? null),
                 })
               }

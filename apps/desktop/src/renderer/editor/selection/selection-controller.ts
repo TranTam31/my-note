@@ -32,6 +32,8 @@ export interface SelectionHandlers {
   duplicate(ids: string[]): void;
   /** Ctrl+Shift+D: the topic picker for these blocks (the selection, or the caret's block). */
   topics(ids: string[]): void;
+  /** The page is locked (§6.3): blocks are selected and copied, never changed. */
+  locked?(): boolean;
 }
 
 /**
@@ -253,8 +255,10 @@ export class BlockSelectionController {
     const menu =
       target?.closest?.<HTMLElement>('.bn-menu-dropdown') ??
       this.container.querySelector<HTMLElement>('.bn-menu-dropdown');
+    const locked = this.handlers.locked?.() ?? false;
     if (menu) {
       if (
+        !locked &&
         (event.key === 'Delete' || event.key === 'Backspace') &&
         !mod &&
         this.active &&
@@ -269,7 +273,7 @@ export class BlockSelectionController {
       return;
     }
     if (!this.active) {
-      if (mod && event.shiftKey && event.code === 'KeyD' && this.editor.isFocused()) {
+      if (mod && event.shiftKey && event.code === 'KeyD' && this.editor.isFocused() && !locked) {
         event.preventDefault();
         event.stopPropagation();
         this.handlers.topics([this.editor.getTextCursorPosition().block.id]);
@@ -304,6 +308,23 @@ export class BlockSelectionController {
       event.stopPropagation();
     };
     const range = this.keyboardRange();
+    // A locked page keeps moving and widening the selection, its menu, Select all and Copy; the
+    // keys below that would change blocks or edit them do nothing (app-wide keys still pass).
+    if (locked) {
+      const key = event.key.toLowerCase();
+      const arrow = event.key.startsWith('Arrow');
+      const edits =
+        (event.key === 'Enter' && !mod) ||
+        (arrow && mod && event.shiftKey) ||
+        (event.key === 'Tab' && !mod) ||
+        ((event.key === 'Delete' || event.key === 'Backspace') && !mod) ||
+        (mod && ['d', 'z', 'y'].includes(key)) ||
+        (event.key.length === 1 && !mod);
+      if (edits) {
+        take();
+        return;
+      }
+    }
     switch (true) {
       case event.key === 'Escape':
         take();

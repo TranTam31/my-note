@@ -459,6 +459,8 @@ export interface Operations {
       layout?: { width?: number; align?: 'left' | 'center' | 'right' } | null;
       /** The page's topics, each defined by the Journal; an empty list removes them (§14.3). */
       topics?: string[];
+      /** Locks the page against editing, or unlocks it (§6.3). */
+      locked?: boolean;
     };
     result: PageSummary;
   };

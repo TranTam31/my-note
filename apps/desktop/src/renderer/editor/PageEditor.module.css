@@ -35,6 +35,15 @@
   outline: none;
 }
 
+/* A locked page (§6.3, page-lock.ts): nothing in it looks like it can be changed. */
+.editor[data-locked] input[type='checkbox'] {
+  cursor: default;
+}
+
+.editor[data-locked] [data-testid='image-resize'] {
+  display: none;
+}
+
 .migration {
   display: flex;
   gap: 12px;

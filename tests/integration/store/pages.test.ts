@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type BlockChange } from '@mynote/model';
 import {
+  createDatabase,
   createPage,
   DELETED_BLOCK_RETENTION_MS,
   duplicatePage,
@@ -180,6 +181,36 @@ describe('creating and renaming pages', () => {
       'invalid-change',
     );
     expect(props()).toEqual({ title: 'Tuần 2', icon: '📅' });
+  });
+
+  it('locks and unlocks a page without moving "edited"; only pages lock', () => {
+    const { ws, pageId } = openTestWorkspace();
+    updatePage(ws.db, { id: pageId, title: 'Khoá' }, { now: 1_000 });
+    const props = () => JSON.parse(getRow(ws, pageId)!.props as string) as Record<string, unknown>;
+
+    updatePage(ws.db, { id: pageId, locked: true }, { now: 9_000 });
+    expect(props()).toEqual({ title: 'Khoá', locked: true });
+    expect(getRow(ws, pageId)!.updated_at).toBe(1_000);
+    expect(resolveTargets(ws.db, [pageId])[0]).toMatchObject({ locked: true });
+    expect(loadTree(ws.db, pageId).root.props).toMatchObject({ locked: true });
+
+    // A locked page is still renamed and laid out from outside its editor (the sidebar).
+    updatePage(ws.db, { id: pageId, title: 'Khoá 2', layout: { width: 80 } });
+    expect(props()).toEqual({ title: 'Khoá 2', locked: true, layout: { width: 80 } });
+
+    updatePage(ws.db, { id: pageId, locked: false }, { now: 12_000 });
+    expect(props()).toEqual({ title: 'Khoá 2', layout: { width: 80 } });
+    expect(resolveTargets(ws.db, [pageId])[0]).not.toHaveProperty('locked');
+
+    const { database } = createDatabase(ws.db, { parentId: pageId, layout: 'table' });
+    expectStoreError(() => updatePage(ws.db, { id: database.id, locked: true }), 'invalid-change');
+  });
+
+  it('keeps the lock on a duplicate', () => {
+    const { ws, pageId } = openTestWorkspace();
+    updatePage(ws.db, { id: pageId, locked: true });
+    const { page: copy } = duplicatePage(ws.db, { id: pageId });
+    expect(copy.props).toMatchObject({ locked: true });
   });
 
   it('reads Full width from a development build as the whole view, and replaces it', () => {
