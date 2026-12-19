@@ -3,9 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   chromeUserAgent,
-  isAppShortcut,
   isWebTabRequest,
+  webPageKey,
 } from '../../../apps/desktop/src/main/web-tab-rules';
+import { resolveBindings } from '../../../apps/desktop/src/shared/shortcuts';
 
 describe('chromeUserAgent', () => {
   it("removes the app's and Electron's tokens and keeps Chrome's", () => {
@@ -41,33 +42,84 @@ describe('isWebTabRequest', () => {
   });
 });
 
-describe('isAppShortcut', () => {
-  const key = (k: string, mods: Partial<{ control: boolean; meta: boolean; alt: boolean }>) => ({
-    key: k,
-    control: false,
-    meta: false,
-    alt: false,
-    ...mods,
-  });
+describe('webPageKey', () => {
+  const key = (
+    k: string,
+    code: string,
+    mods: Partial<{ control: boolean; meta: boolean; alt: boolean; shift: boolean }> = {},
+  ) => ({ key: k, code, control: false, meta: false, alt: false, shift: false, ...mods });
+  const defaults = resolveBindings();
 
   it('passes on the tab, search, sidebar, settings and address keys', () => {
-    for (const k of ['t', 'T', 'w', 'Tab', 'l', 'k', 'p', ',', '\\', '1', '9']) {
-      expect(isAppShortcut(key(k, { control: true }))).toBe(true);
+    for (const [k, code] of [
+      ['t', 'KeyT'],
+      ['w', 'KeyW'],
+      ['Tab', 'Tab'],
+      ['l', 'KeyL'],
+      ['k', 'KeyK'],
+      ['p', 'KeyP'],
+      [',', 'Comma'],
+      ['\\', 'Backslash'],
+      ['1', 'Digit1'],
+      ['9', 'Digit9'],
+    ] as const) {
+      expect(webPageKey(key(k, code, { control: true }), defaults)).toEqual({ kind: 'forward' });
     }
+    expect(webPageKey(key('T', 'KeyT', { control: true, shift: true }), defaults)).toEqual({
+      kind: 'forward',
+    });
   });
 
   it('passes on the find keys (PLAN.md P13.5): Ctrl+F, Ctrl+G and F3', () => {
-    for (const k of ['f', 'F', 'g', 'G'])
-      expect(isAppShortcut(key(k, { control: true }))).toBe(true);
-    expect(isAppShortcut(key('F3', {}))).toBe(true);
-    expect(isAppShortcut(key('F3', { alt: true }))).toBe(false);
+    for (const [k, code] of [
+      ['f', 'KeyF'],
+      ['g', 'KeyG'],
+    ] as const) {
+      expect(webPageKey(key(k, code, { control: true }), defaults)).toEqual({ kind: 'forward' });
+    }
+    expect(webPageKey(key('F3', 'F3'), defaults)).toEqual({ kind: 'forward' });
+    expect(webPageKey(key('F3', 'F3', { shift: true }), defaults)).toEqual({ kind: 'forward' });
+    expect(webPageKey(key('F3', 'F3', { alt: true }), defaults)).toBeNull();
   });
 
-  it('leaves the page its own keys', () => {
-    expect(isAppShortcut(key('c', { control: true }))).toBe(false);
-    expect(isAppShortcut(key('f', {}))).toBe(false);
-    expect(isAppShortcut(key('F4', {}))).toBe(false);
-    expect(isAppShortcut(key('t', {}))).toBe(false);
-    expect(isAppShortcut(key('t', { control: true, alt: true }))).toBe(false);
+  it('carries out zoom, history and translate for the page itself', () => {
+    expect(webPageKey(key('=', 'Equal', { control: true }), defaults)).toEqual({
+      kind: 'main',
+      command: 'zoomIn',
+    });
+    expect(webPageKey(key('+', 'Equal', { control: true, shift: true }), defaults)).toEqual({
+      kind: 'main',
+      command: 'zoomIn',
+    });
+    expect(webPageKey(key('ArrowLeft', 'ArrowLeft', { alt: true }), defaults)).toEqual({
+      kind: 'main',
+      command: 'back',
+    });
+    expect(webPageKey(key('X', 'KeyX', { control: true, shift: true }), defaults)).toEqual({
+      kind: 'main',
+      command: 'translate',
+    });
+  });
+
+  it('leaves the page its own keys, collecting and Ctrl+J included', () => {
+    expect(webPageKey(key('c', 'KeyC', { control: true }), defaults)).toBeNull();
+    expect(webPageKey(key('f', 'KeyF'), defaults)).toBeNull();
+    expect(webPageKey(key('F4', 'F4'), defaults)).toBeNull();
+    expect(webPageKey(key('t', 'KeyT', { control: true, alt: true }), defaults)).toBeNull();
+    expect(webPageKey(key('C', 'KeyC', { control: true, shift: true }), defaults)).toBeNull();
+    expect(webPageKey(key('j', 'KeyJ', { control: true }), defaults)).toBeNull();
+  });
+
+  it('follows changed keys: a moved command takes its new key and gives the old one back', () => {
+    const bindings = resolveBindings({ search: ['Alt+KeyS'], zoomIn: ['F8'] });
+    expect(webPageKey(key('s', 'KeyS', { alt: true }), bindings)).toEqual({ kind: 'forward' });
+    expect(webPageKey(key('k', 'KeyK', { control: true }), bindings)).toBeNull();
+    expect(webPageKey(key('F8', 'F8'), bindings)).toEqual({ kind: 'main', command: 'zoomIn' });
+    expect(webPageKey(key('=', 'Equal', { control: true }), bindings)).toBeNull();
+  });
+
+  it('never takes a key for a command that acts only in note tabs', () => {
+    const bindings = resolveBindings({ focusAddress: [], lockNow: ['Ctrl+KeyL'] });
+    expect(webPageKey(key('l', 'KeyL', { control: true }), bindings)).toBeNull();
   });
 });

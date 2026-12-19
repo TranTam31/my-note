@@ -6,7 +6,6 @@ import {
   nearestZoom,
   wheelZoom,
   ZOOM_STEPS,
-  zoomKey,
   zoomPercent,
 } from '../../../apps/desktop/src/shared/zoom';
 
@@ -42,25 +41,6 @@ describe('zoom steps', () => {
     expect(isZoomStep(2 / 3)).toBe(true);
     expect(isZoomStep(1.2)).toBe(false);
     expect(isZoomStep(0)).toBe(false);
-  });
-});
-
-describe('zoom keys', () => {
-  const key = (k: string, ctrl = true, alt = false) => zoomKey({ key: k, ctrl, alt });
-
-  it('Ctrl with + or = zooms in, − out, 0 resets', () => {
-    expect(key('=')).toBe('in');
-    expect(key('+')).toBe('in');
-    expect(key('-')).toBe('out');
-    expect(key('_')).toBe('out');
-    expect(key('0')).toBe('reset');
-  });
-
-  it('need Ctrl and no Alt, and leave other keys alone', () => {
-    expect(key('=', false)).toBeNull();
-    expect(key('0', true, true)).toBeNull();
-    expect(key('1')).toBeNull();
-    expect(key('w')).toBeNull();
   });
 });
 

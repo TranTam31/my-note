@@ -24,6 +24,7 @@ import {
 } from './paths';
 import { RecoveryStore } from './recovery';
 import { blockedRequests, installSecurity } from './security';
+import { Shortcuts } from './shortcuts';
 import { Spellcheck, textMenuEvent } from './spellcheck';
 import { applyTheme } from './theme';
 import { googleWebProvider, Translator } from './translate';
@@ -113,8 +114,15 @@ const nativeMenus = new NativeMenus({
   test: hiddenWindowsRequested() ? nativeMenuRecords : null,
 });
 
+/** Keyboard shortcuts changed on this device (§9.5), read from `settings.json` when first needed. */
+const shortcuts = new Shortcuts({
+  stored: () => readSettings().shortcuts,
+  save: (value) => updateSettings({ shortcuts: value }),
+});
+
 const webTabs = new WebTabs({
   window: () => mainWindow,
+  shortcuts: () => shortcuts.bindings(),
   send: (event) => {
     if (mainWindow && !mainWindow.isDestroyed())
       mainWindow.webContents.send(WEB_TAB_CHANNEL, event);
@@ -345,6 +353,7 @@ function start(): void {
     menus: nativeMenus,
     spellcheck,
     translator,
+    shortcuts,
   });
   const window = createMainWindow({
     preload: join(here, '../preload/index.cjs'),

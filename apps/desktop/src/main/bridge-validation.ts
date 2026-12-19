@@ -30,6 +30,7 @@ import {
   type OperationName,
 } from '../shared/bridge';
 import { MAX_TRANSLATION_CHARS, TRANSLATION_LANGUAGES } from '../shared/translation';
+import { shortcutOverridesSchema as shortcutOverrides } from './shortcuts';
 import { isZoomStep } from '../shared/zoom';
 
 const empty = z.object({}).strict();
@@ -553,6 +554,8 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
         .regex(/^[^\r\n]+$/u),
     })
     .strict(),
+  'shortcuts.get': empty,
+  'shortcuts.set': z.object({ overrides: shortcutOverrides }).strict(),
   'edit.run': z.object({ command: z.enum(EDIT_COMMANDS) }).strict(),
   'clipboard.copyBlockLink': z.object({ blockId: id }).strict(),
   'clipboard.writeText': z.object({ text: z.string().max(1_000_000) }).strict(),

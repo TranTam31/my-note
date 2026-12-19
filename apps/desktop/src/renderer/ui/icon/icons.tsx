@@ -889,6 +889,28 @@ export const ICONS = {
       <path d="M8 4.8v4M6 6.8h4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
     </>
   ),
+  // Settings › Shortcuts: a keyboard.
+  keyboard: (
+    <>
+      <rect
+        x="1.5"
+        y="3.5"
+        width="13"
+        height="9"
+        rx="1.6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+      />
+      <path
+        d="M4 6.2h.01M6.7 6.2h.01M9.3 6.2h.01M12 6.2h.01M4 8.4h.01M12 8.4h.01M5.6 10.2h4.8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;

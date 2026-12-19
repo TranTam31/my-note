@@ -35,6 +35,7 @@ import {
 } from './media';
 import { fetchPreview, PreviewError, type PreviewDeps } from './previews';
 import type { RecoveryStore } from './recovery';
+import type { Shortcuts } from './shortcuts';
 import type { Spellcheck } from './spellcheck';
 import { TranslationError, type Translator } from './translate';
 import { applyTheme } from './theme';
@@ -86,6 +87,8 @@ export interface BridgeOptions {
   spellcheck: Spellcheck;
   /** Translation of selected text (§14.6). */
   translator: Translator;
+  /** Keyboard shortcuts changed on this device (§9.5). */
+  shortcuts: Shortcuts;
 }
 
 const isMainOperation = (op: OperationName): op is MainOperationName =>
@@ -178,6 +181,13 @@ async function handleMain(
         return { ok: true, value: options.translator.settings() };
       case 'translation.set':
         return { ok: true, value: options.translator.set(payload as Payload<'translation.set'>) };
+      case 'shortcuts.get':
+        return { ok: true, value: options.shortcuts.get() };
+      case 'shortcuts.set':
+        return {
+          ok: true,
+          value: options.shortcuts.set((payload as Payload<'shortcuts.set'>).overrides),
+        };
       case 'translation.translate':
         try {
           const { text } = payload as Payload<'translation.translate'>;

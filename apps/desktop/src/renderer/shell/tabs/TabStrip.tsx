@@ -13,6 +13,7 @@ import { Icon } from '../../ui/icon/Icon';
 import { journalViewTitle } from '../../page/journal/today';
 import { useTopics } from '../../services/topics';
 import { isJournal } from '../../services/workspace';
+import { useShortcutLabel, withShortcut } from '../../services/shortcuts';
 
 export interface TabStripProps {
   tabs: ShellTab[];
@@ -30,6 +31,9 @@ export interface TabStripProps {
 }
 
 export function TabStrip(props: TabStripProps) {
+  const closeKey = useShortcutLabel('closeTab');
+  const reopenKey = useShortcutLabel('reopenTab');
+  const newTabKey = useShortcutLabel('newTab');
   const dragged = useRef<string | null>(null);
   const [menu, setMenu] = useState<{ tabId: string; x: number; y: number } | null>(null);
   // Tabs restored at start appear at once; tabs opened later grow in.
@@ -44,7 +48,7 @@ export function TabStrip(props: TabStripProps) {
       },
       {
         label: 'Close tab',
-        hint: 'Ctrl+W',
+        ...(closeKey !== null ? { hint: closeKey } : {}),
         testId: 'tab-menu-close',
         separated: true,
         run: () => props.onClose(tabId),
@@ -63,7 +67,7 @@ export function TabStrip(props: TabStripProps) {
       },
       {
         label: 'Reopen closed tab',
-        hint: 'Ctrl+Shift+T',
+        ...(reopenKey !== null ? { hint: reopenKey } : {}),
         testId: 'tab-menu-reopen',
         separated: true,
         disabled: !props.canReopen,
@@ -95,7 +99,7 @@ export function TabStrip(props: TabStripProps) {
         type="button"
         className={styles.newTab}
         aria-label="New tab"
-        title="New tab (Ctrl+T)"
+        title={withShortcut('New tab', newTabKey)}
         data-testid="new-tab"
         onClick={props.onNewTab}
       >

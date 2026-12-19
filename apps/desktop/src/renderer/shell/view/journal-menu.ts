@@ -3,6 +3,7 @@
 import { turnLinksIntoMentions } from '../../dialogs/link-mentions/LinkMentions';
 import { editorFor } from '../../editor/saving/open-editors';
 import { notify } from '../../services/notices';
+import { shortcutHint } from '../../services/shortcuts';
 import { getPageZoom, zoomPages } from '../../services/zoom';
 import { zoomPercent } from '../../../shared/zoom';
 import type { MenuItem } from '../../ui/menu/Menu';
@@ -55,20 +56,20 @@ export function journalMenuItems(
     {
       label: 'Zoom in',
       icon: 'plus',
-      hint: 'Ctrl++',
+      hint: shortcutHint('zoomIn'),
       separated: true,
       run: () => zoomPages('in'),
     },
     {
       label: 'Zoom out',
       icon: 'minus',
-      hint: 'Ctrl+−',
+      hint: shortcutHint('zoomOut'),
       run: () => zoomPages('out'),
     },
     {
       label: `Reset zoom (${zoomPercent(getPageZoom())} %)`,
       icon: 'search',
-      hint: 'Ctrl+0',
+      hint: shortcutHint('zoomReset'),
       disabled: getPageZoom() === 1,
       run: () => zoomPages('reset'),
     },

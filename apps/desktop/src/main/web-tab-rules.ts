@@ -1,11 +1,33 @@
 // Rules for web tabs (PLAN.md P12.2) that need no Electron, so they are unit-tested.
+import {
+  chordOf,
+  commandsFor,
+  SHORTCUT_COMMANDS,
+  type KeyPress,
+  type ShortcutBindings,
+  type ShortcutCommand,
+} from '../shared/shortcuts';
 
 /** The parts of Electron's `Input` the shortcut rule reads. */
 export interface KeyInput {
   key: string;
+  code: string;
   control: boolean;
   meta: boolean;
   alt: boolean;
+  shift: boolean;
+}
+
+/** Electron's key input under the names the shortcut rules read. */
+export function pressOf(input: KeyInput): KeyPress {
+  return {
+    key: input.key,
+    code: input.code,
+    ctrl: input.control,
+    meta: input.meta,
+    alt: input.alt,
+    shift: input.shift,
+  };
 }
 
 /** Chrome's user agent: the app's and Electron's own tokens removed, so sites see plain Chrome. */
@@ -29,13 +51,25 @@ export function isWebTabRequest(raw: string): boolean {
 
 export const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
+/** What a key pressed in a web page is for MyNote (§9.5). */
+export type WebPageKey = { kind: 'main'; command: ShortcutCommand } | { kind: 'forward' };
+
 /**
- * A key a web page must pass to MyNote (tabs, search, sidebar, settings, the address bar, find).
+ * What MyNote does with a key pressed in a web page, from the keys in effect: a command the main
+ * process carries out for the page (zoom, history, translate), a key passed to MyNote's window
+ * (tabs, search, sidebar, settings, the address bar, find), or null when the page keeps it.
+ * Commands that act only in note tabs never take a key from a page.
  */
-export function isAppShortcut(input: KeyInput): boolean {
-  const ctrl = input.control || input.meta;
-  // F3 steps through the find bar's matches (PLAN.md P13.5).
-  if (input.key === 'F3' && !ctrl && !input.alt) return true;
-  if (!ctrl || input.alt) return false;
-  return input.key === 'Tab' || /^[twlkpfg,\\1-9]$/i.test(input.key);
+export function webPageKey(input: KeyInput, bindings: ShortcutBindings): WebPageKey | null {
+  const chord = chordOf(pressOf(input));
+  if (chord === null) return null;
+  const commands = commandsFor(bindings, chord).filter(
+    (command) => SHORTCUT_COMMANDS[command].when !== 'noteTab',
+  );
+  const main = commands.find((command) => SHORTCUT_COMMANDS[command].inWebPages === 'main');
+  if (main) return { kind: 'main', command: main };
+  if (commands.some((command) => SHORTCUT_COMMANDS[command].inWebPages === 'forward')) {
+    return { kind: 'forward' };
+  }
+  return null;
 }

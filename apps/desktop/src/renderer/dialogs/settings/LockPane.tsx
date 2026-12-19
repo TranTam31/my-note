@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { LOCK_IDLE_CHOICES, type LockProgress, type LockStatus } from '../../../shared/bridge';
 import { bridge, call, errorMessage, request } from '../../services/bridge';
 import { lockNow, MIN_PASSWORD_LENGTH } from '../../services/lock';
+import { useShortcutLabel } from '../../services/shortcuts';
 import { normalizeRecoveryKey } from '../../services/recovery-key';
 import { notify } from '../../services/notices';
 import { Button } from '../../ui/button/Button';
@@ -678,6 +679,7 @@ function EnabledView({
   onTurnOff(): void;
   onSettings(): void;
 }) {
+  const lockKey = useShortcutLabel('lockNow');
   const save = (change: { idleMinutes?: number | null; lockOnSleep?: boolean }) => {
     void call('lock.settings', change)
       .then(() => {
@@ -750,7 +752,7 @@ function EnabledView({
           <div className={styles.rowText}>
             <div className={styles.rowTitle}>Lock now</div>
             <div className={styles.rowDesc}>
-              Ctrl+L locks at any time. Nothing you typed is lost.
+              {lockKey !== null ? `${lockKey} locks at any time. ` : ''}Nothing you typed is lost.
             </div>
           </div>
           <Button data-testid="settings-lock-now" onClick={lockNow}>

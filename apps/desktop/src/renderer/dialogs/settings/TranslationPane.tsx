@@ -8,6 +8,7 @@ import {
   type TranslationSettings,
 } from '../../../shared/translation';
 import { call, errorMessage, request } from '../../services/bridge';
+import { useShortcutLabel } from '../../services/shortcuts';
 import { translationLanguageName } from '../../services/translation';
 import { Icon } from '../../ui/icon/Icon';
 import styles from './SettingsDialog.module.css';
@@ -18,6 +19,7 @@ const LANGUAGES = TRANSLATION_LANGUAGES.map((code) => ({
 })).sort((a, b) => a.name.localeCompare(b.name));
 
 export function TranslationPane() {
+  const translateKey = useShortcutLabel('translate');
   const [settings, setSettings] = useState<TranslationSettings | null>(null);
   const [locked, setLocked] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +66,9 @@ export function TranslationPane() {
               <div className={styles.rowText}>
                 <div className={styles.rowTitle}>Translate selected text</div>
                 <div className={styles.rowDesc}>
-                  Ctrl+Shift+X, or Translate in the right-click menu.
+                  {translateKey !== null
+                    ? `${translateKey}, or Translate in the right-click menu.`
+                    : 'Translate in the right-click menu.'}
                 </div>
               </div>
               <button

@@ -1,5 +1,5 @@
 // Settings (design/ui-prototype.html): one dialog for every setting, sections on the left.
-// Appearance holds the theme; Spellcheck its setting, languages and personal dictionary (PLAN.md
+// Appearance holds the theme; Shortcuts the app-wide keys (§9.5); Spellcheck its setting, languages and personal dictionary (PLAN.md
 // P13.6); Translation turns translating selected text on and picks its languages (ARCHITECTURE.md
 // §14.6); Password lock turns encryption on and off (ARCHITECTURE.md §4.3).
 // While the workspace is being encrypted or decrypted the dialog cannot be closed.
@@ -11,6 +11,7 @@ import { IconButton } from '../../ui/button/IconButton';
 import { Icon } from '../../ui/icon/Icon';
 import type { IconName } from '../../ui/icon/icons';
 import { LockPane } from './LockPane';
+import { ShortcutsPane } from './ShortcutsPane';
 import { SpellcheckPane } from './SpellcheckPane';
 import { TranslationPane } from './TranslationPane';
 import { closeSettings, showSection, useSettings, type SettingsSection } from './settings';
@@ -18,6 +19,7 @@ import styles from './SettingsDialog.module.css';
 
 const SECTIONS: { id: SettingsSection; label: string; icon: IconName }[] = [
   { id: 'appearance', label: 'Appearance', icon: 'palette' },
+  { id: 'shortcuts', label: 'Shortcuts', icon: 'keyboard' },
   { id: 'spellcheck', label: 'Spellcheck', icon: 'text' },
   { id: 'translation', label: 'Translation', icon: 'translate' },
   { id: 'lock', label: 'Password lock', icon: 'lock' },
@@ -95,6 +97,7 @@ export function SettingsDialog() {
             />
           )}
           {section === 'appearance' && <Appearance />}
+          {section === 'shortcuts' && <ShortcutsPane />}
           {section === 'spellcheck' && <SpellcheckPane />}
           {section === 'translation' && <TranslationPane />}
           {section === 'lock' && <LockPane onBusy={setBusy} />}

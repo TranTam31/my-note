@@ -4,7 +4,7 @@
 // made up; none is a video site. Pages are driven from the main process (`executeJavaScript`),
 // since the page is a native view the test's window cannot reach.
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -619,6 +619,58 @@ test('a web tab zooms its page per site, with the indicator; note pages keep the
       (view) => (view.firstElementChild as HTMLElement & { currentCSSZoom: number }).currentCSSZoom,
     ),
   ).toBe(1);
+});
+
+test('keys pressed in a web page follow the shortcuts changed in Settings (§9.5)', async () => {
+  const profile = linksProfile();
+  const settingsPath = join(profile, 'settings.json');
+  const settings = existsSync(settingsPath)
+    ? (JSON.parse(readFileSync(settingsPath, 'utf8')) as Record<string, unknown>)
+    : {};
+  writeFileSync(
+    settingsPath,
+    JSON.stringify({ ...settings, shortcuts: { newTab: ['Alt+KeyN'], zoomIn: ['F8'] } }),
+  );
+  const page = await start(profile);
+  await mention(page).click();
+  await expectWebTab(page, 'Bài giảng đầu tiên', LESSON);
+  await inWebPage(
+    LESSON,
+    "window.__keys = []; addEventListener('keydown', (e) => __keys.push(e.key.toLowerCase() + (e.ctrlKey ? '+ctrl' : '')));",
+  );
+  const pressInPage = (keyCode: string, modifiers: ('control' | 'alt')[]) =>
+    launched!.app.evaluate(
+      ({ webContents }, { url, keyCode, modifiers }) => {
+        const contents = webContents.getAllWebContents().find((c) => c.getURL() === url)!;
+        contents.focus();
+        contents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+      },
+      { url: LESSON, keyCode, modifiers },
+    );
+  const zoom = () =>
+    launched!.app.evaluate(
+      ({ webContents }, url) =>
+        webContents
+          .getAllWebContents()
+          .find((c) => c.getURL() === url)!
+          .getZoomFactor(),
+      LESSON,
+    );
+
+  // The changed keys are taken from the page: Alt+N opens the new-tab dialog, F8 zooms in.
+  await pressInPage('N', ['alt']);
+  await expect(page.getByTestId('search-dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('search-dialog')).toHaveCount(0);
+  await pressInPage('F8', []);
+  await expect.poll(zoom).toBeCloseTo(1.1);
+
+  // The keys those commands had before are the page's now.
+  await pressInPage('T', ['control']);
+  await pressInPage('=', ['control']);
+  await expect.poll(() => inWebPage(LESSON, 'window.__keys')).toEqual(['t+ctrl', '=+ctrl']);
+  expect(await zoom()).toBeCloseTo(1.1);
+  await expect(page.getByTestId('search-dialog')).toHaveCount(0);
 });
 
 test('a touchpad pinch magnifies a web page without laying it out again, up to 300 %', async () => {

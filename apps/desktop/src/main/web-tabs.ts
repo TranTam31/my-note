@@ -19,8 +19,9 @@ import type {
   WebTabEvent,
   WebTabStatus,
 } from '../shared/bridge';
-import { changeZoom, nearestZoom, PINCH_MAX, zoomKey, type ZoomChange } from '../shared/zoom';
-import { chromeUserAgent, isAppShortcut, isWebTabRequest, LOOPBACK } from './web-tab-rules';
+import { resolveBindings, type ShortcutBindings, type ShortcutCommand } from '../shared/shortcuts';
+import { changeZoom, nearestZoom, PINCH_MAX, type ZoomChange } from '../shared/zoom';
+import { chromeUserAgent, isWebTabRequest, LOOPBACK, webPageKey } from './web-tab-rules';
 
 /** At most this many web tabs keep a live page; older hidden ones are unloaded. */
 export const MAX_LOADED = 4;
@@ -36,11 +37,22 @@ export interface WebTabRecords {
   refusedNavigations: string[];
 }
 
+const DEFAULT_BINDINGS = resolveBindings();
+
+/** The zoom shortcuts, carried out on the page that had the key. */
+const PAGE_ZOOM: Partial<Record<ShortcutCommand, ZoomChange>> = {
+  zoomIn: 'in',
+  zoomOut: 'out',
+  zoomReset: 'reset',
+};
+
 export interface WebTabsOptions {
   window(): BrowserWindow | null;
   send(event: WebTabEvent): void;
   /** Keyboard input in a web page (the idle lock counts it like input in the window). */
   onInput?(): void;
+  /** The keyboard shortcuts in effect (§9.5); the defaults when left out. */
+  shortcuts?(): ShortcutBindings;
   /**
    * Test builds: every http(s) request of web tabs goes to this local stand-in for the web (the
    * original URL arrives URL-encoded in the path), and nothing else is reached. `null` in a test
@@ -327,10 +339,9 @@ export class WebTabs {
     this.options.onInput?.();
     const ctrl = input.control || input.meta;
     const key = input.key;
+    // The browser's own keys stay fixed (§9.5); every other key follows the shortcuts in effect.
     let command: WebTabCommand | null = null;
-    if (input.alt && !ctrl && key === 'ArrowLeft') command = 'back';
-    else if (input.alt && !ctrl && key === 'ArrowRight') command = 'forward';
-    else if (key === 'F5' || (ctrl && !input.alt && key.toLowerCase() === 'r')) command = 'reload';
+    if (key === 'F5' || (ctrl && !input.alt && key.toLowerCase() === 'r')) command = 'reload';
     else if (key === 'Escape' && contents.isLoading()) command = 'stop';
     if (key === 'Escape' && this.fullScreen === tabId) {
       // Escape leaves a page's full screen, as in Chrome (Electron does not for a view).
@@ -343,32 +354,39 @@ export class WebTabs {
       this.command(tabId, command);
       return;
     }
-    // Translate the selection (§14.6): taken from the page, whatever it does with the key.
-    // Ctrl+Shift+C stays the page's: collecting does not exist in web tabs.
-    if (ctrl && input.shift && !input.alt && input.code === 'KeyX') {
-      event.preventDefault();
-      const view = this.tabs.get(tabId)?.view;
-      if (view && this.translation) void this.translation.fromKey(view);
-      return;
-    }
-    const zoom = zoomKey({ key, ctrl, alt: input.alt });
-    if (zoom) {
-      event.preventDefault();
-      this.zoom(tabId, zoom, true);
-      return;
-    }
-    if (!isAppShortcut(input)) return;
+    const action = webPageKey(input, this.options.shortcuts?.() ?? DEFAULT_BINDINGS);
+    if (action === null) return;
     event.preventDefault();
+    if (action.kind === 'main') {
+      this.pageCommand(tabId, action.command);
+      return;
+    }
     const window = this.options.window();
     if (window && !window.isDestroyed()) window.webContents.focus();
     this.options.send({
       kind: 'key',
       key,
+      code: input.code,
       ctrl: input.control,
       shift: input.shift,
       alt: input.alt,
       meta: input.meta,
     });
+  }
+
+  /** A shortcut the main process carries out for the page that had the key (§9.5). */
+  private pageCommand(tabId: string, command: ShortcutCommand): void {
+    const zoom = PAGE_ZOOM[command];
+    if (zoom) {
+      this.zoom(tabId, zoom, true);
+    } else if (command === 'back' || command === 'forward') {
+      this.command(tabId, command);
+    } else if (command === 'translate') {
+      // Taken from the page, whatever it does with the key (§14.6). Collecting does not exist
+      // in web tabs, so its key stays the page's.
+      const view = this.tabs.get(tabId)?.view;
+      if (view && this.translation) void this.translation.fromKey(view);
+    }
   }
 
   /**

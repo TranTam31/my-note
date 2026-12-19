@@ -9,6 +9,7 @@ import { editorFor } from '../../editor/saving/open-editors';
 import { duplicatePage, movePage, trashPage } from '../../services/page-actions';
 import { requestPageTopics } from '../../services/topics';
 import { getWorkspace, isStudy } from '../../services/workspace';
+import { shortcutHint } from '../../services/shortcuts';
 import { getPageZoom, zoomPages } from '../../services/zoom';
 import { zoomPercent } from '../../../shared/zoom';
 import type { MenuItem } from '../../ui/menu/Menu';
@@ -92,7 +93,7 @@ export function pageMenuItems(
     {
       label: 'Zoom in',
       icon: 'plus',
-      hint: 'Ctrl++',
+      hint: shortcutHint('zoomIn'),
       separated: !options.onPageLayout,
       testId: 'page-zoom-in',
       run: () => zoomPages('in'),
@@ -100,14 +101,14 @@ export function pageMenuItems(
     {
       label: 'Zoom out',
       icon: 'minus',
-      hint: 'Ctrl+−',
+      hint: shortcutHint('zoomOut'),
       testId: 'page-zoom-out',
       run: () => zoomPages('out'),
     },
     {
       label: `Reset zoom (${zoomPercent(getPageZoom())} %)`,
       icon: 'search',
-      hint: 'Ctrl+0',
+      hint: shortcutHint('zoomReset'),
       disabled: getPageZoom() === 1,
       testId: 'page-zoom-reset',
       run: () => zoomPages('reset'),

@@ -38,6 +38,7 @@ import { getWorkspace, setStudyId, useRevision } from '../../services/workspace'
 import { openStudySetup } from '../../dialogs/study/StudySetup';
 import { Icon } from '../../ui/icon/Icon';
 import { IconButton } from '../../ui/button/IconButton';
+import { useShortcutKbd, useShortcutLabel, withShortcut } from '../../services/shortcuts';
 import { Kbd } from '../../ui/button/Kbd';
 import type { SidebarState } from './useSidebar';
 
@@ -73,6 +74,10 @@ export function Sidebar({
   state,
 }: SidebarProps) {
   const revision = useRevision();
+  const sidebarKey = useShortcutLabel('toggleSidebar');
+  const searchKey = useShortcutLabel('search');
+  const searchKbd = useShortcutKbd('search');
+  const settingsKey = useShortcutLabel('settings');
   const [expanded, setExpanded] = useState(loadExpanded);
   const [loaded, setLoaded] = useState<Map<string, SidebarPage[]>>(new Map());
   const [study, setStudy] = useState<StudyOverview | null>(null);
@@ -375,7 +380,7 @@ export function Sidebar({
           <IconButton
             icon="dchev-left"
             label={closed ? 'Keep sidebar open' : 'Close sidebar'}
-            title={closed ? 'Keep sidebar open (Ctrl+\\)' : 'Close sidebar (Ctrl+\\)'}
+            title={withShortcut(closed ? 'Keep sidebar open' : 'Close sidebar', sidebarKey)}
             className={closed ? styles.pin : undefined}
             data-testid="sidebar-toggle"
             onClick={state.toggle}
@@ -386,12 +391,12 @@ export function Sidebar({
             type="button"
             className={styles.item}
             data-testid="open-search"
-            title="Search (Ctrl+K)"
+            title={withShortcut('Search', searchKey)}
             onClick={() => openSearch()}
           >
             <Icon name="search" />
             Search
-            <Kbd>Ctrl K</Kbd>
+            {searchKbd !== null && <Kbd>{searchKbd}</Kbd>}
           </button>
           {/* A fixed entry, not a page in the tree (§14.3). */}
           <button
@@ -584,7 +589,7 @@ export function Sidebar({
             type="button"
             className={styles.item}
             data-testid="open-settings"
-            title="Settings (Ctrl+,)"
+            title={withShortcut('Settings', settingsKey)}
             onClick={() => openSettings()}
           >
             <Icon name="gear" />

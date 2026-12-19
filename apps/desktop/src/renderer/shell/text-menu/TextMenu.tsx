@@ -11,6 +11,7 @@ import {
   useTextMenu,
 } from '../../services/text-menu';
 import { canOfferCollect, collectSelection } from '../../services/collect';
+import { shortcutHint } from '../../services/shortcuts';
 import { translateSelection } from '../../services/translation';
 import { MenuPopup, type MenuItem } from '../../ui/menu/Menu';
 import {
@@ -41,7 +42,7 @@ function menuItem(entry: TextMenuEntry, first: boolean): MenuItem | null {
       return {
         label: 'Translate',
         icon: 'translate',
-        hint: 'Ctrl+Shift+X',
+        hint: shortcutHint('translate'),
         separated: true,
         testId: 'text-menu-translate',
         run: () => {
@@ -55,7 +56,7 @@ function menuItem(entry: TextMenuEntry, first: boolean): MenuItem | null {
       return {
         label: 'Collect',
         icon: 'collect',
-        hint: 'Ctrl+Shift+C',
+        hint: shortcutHint('collect'),
         testId: 'text-menu-collect',
         run: () => {
           closeTextMenu();

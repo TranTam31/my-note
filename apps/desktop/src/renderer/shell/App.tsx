@@ -65,7 +65,16 @@ import {
 import { TrashDialog } from '../dialogs/trash/TrashDialog';
 import { loadTheme } from '../services/theme';
 import { loadPageZoom, webTabZoomed, zoomPages, zoomWebTab } from '../services/zoom';
-import { wheelZoom, zoomKey } from '../../shared/zoom';
+import { wheelZoom, type ZoomChange } from '../../shared/zoom';
+import type { ShortcutCommand } from '../../shared/shortcuts';
+import {
+  commandForPress,
+  isRecordingShortcut,
+  loadShortcuts,
+  pressOf,
+  useShortcutLabel,
+  withShortcut,
+} from '../services/shortcuts';
 import { ctrlHeld, watchCtrlKey } from '../ui/zoom/ctrl-key';
 import { loadEditedPagesSwitch } from '../services/edited-pages';
 import {
@@ -96,6 +105,25 @@ const SESSION_SAVE_MS = 500;
  */
 const KEEP_MAX_BLOCKS = 2_000;
 
+/** The zoom shortcuts (PLAN.md P13.3). */
+const PAGE_ZOOM: Partial<Record<ShortcutCommand, ZoomChange>> = {
+  zoomIn: 'in',
+  zoomOut: 'out',
+  zoomReset: 'reset',
+};
+
+/** The tab-by-position shortcuts, from 0. */
+const TAB_POSITIONS: Partial<Record<ShortcutCommand, number>> = {
+  tab1: 0,
+  tab2: 1,
+  tab3: 2,
+  tab4: 3,
+  tab5: 4,
+  tab6: 5,
+  tab7: 6,
+  tab8: 7,
+};
+
 // The window's close waits for every editor to save (ARCHITECTURE.md §8.3).
 bridge?.onFlushRequest(flushAll);
 
@@ -113,6 +141,7 @@ async function boot(): Promise<Boot> {
   void loadPageZoom();
   void loadFindOptions();
   void loadEditedPagesSwitch();
+  void loadShortcuts();
   // An encrypted workspace starts on the password screen; nothing else is loaded (§4.3).
   const lock = await request('lock.status', {});
   if (lock.ok && lock.value.locked) return { state: 'locked', status: lock.value };
@@ -239,6 +268,7 @@ function Workbench({
   const [recoveries, setRecoveries] = useState(initialRecoveries);
   const [trashOpen, setTrashOpen] = useState(false);
   const sidebar = useSidebar();
+  const sidebarKey = useShortcutLabel('toggleSidebar');
   const toggleSidebar = sidebar.toggle;
   const session = tabs.session;
   const tab = activeTab(session);
@@ -485,82 +515,99 @@ function Workbench({
       else if (tab) void go({ type: 'activate', tabId: tab.id }).then(toWeeks);
       else void go({ type: 'newTab', pageId: journalId, front: true }).then(requestToday);
     };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.isComposing) return;
-      const ctrl = event.ctrlKey || event.metaKey;
+    // The app-wide shortcuts (§9.5): the keys in effect name a command, run here.
+    const runCommand = (command: ShortcutCommand, event: KeyboardEvent): boolean => {
       const current = latest.current.session;
-      let handled = true;
-      const zoom = zoomKey({ key: event.key, ctrl, alt: event.altKey });
+      const active = activeTab(current);
+      const zoom = PAGE_ZOOM[command];
       if (zoom) {
         // The page area only (PLAN.md P13.3): note pages, or the web tab's page.
-        const active = activeTab(current);
         if (!isWebTab(active)) zoomPages(zoom);
         else if (active.url !== null) zoomWebTab(active.id, zoom);
-      } else if (ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
-        // Find in page (PLAN.md P13.5): the selected text, if any, is what to find.
-        const active = activeTab(current);
-        if (!isWebTab(active)) openFind(active.id, selectedText());
-        else if (active.url !== null) openFind(active.id);
-      } else if (
-        (event.key === 'F3' && !ctrl && !event.altKey) ||
-        (ctrl && !event.altKey && event.key.toLowerCase() === 'g')
-      ) {
-        // The next match (Shift: the previous one); the bar opens first when it is closed.
-        const active = activeTab(current);
-        if (getFind().tabId === active.id) stepFind(event.shiftKey ? -1 : 1);
-        else if (!isWebTab(active) || active.url !== null) openFind(active.id);
-      } else if (ctrl && !event.altKey && event.key.toLowerCase() === 't') {
-        if (event.shiftKey) void go({ type: 'reopenClosed' });
-        else openSearch({ newTab: true });
-      } else if (ctrl && !event.altKey && !event.shiftKey && /^[pk]$/i.test(event.key)) {
-        openSearch();
-      } else if (ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'w') {
-        void closeTab(current.activeTabId);
-      } else if (ctrl && event.key === 'Tab') {
-        void go({ type: 'cycle', step: event.shiftKey ? -1 : 1 });
-      } else if (ctrl && !event.altKey && !event.shiftKey && /^[1-8]$/.test(event.key)) {
-        void go({ type: 'activateIndex', index: Number(event.key) - 1 });
-      } else if (ctrl && !event.altKey && !event.shiftKey && event.key === '9') {
-        void go({ type: 'activateLast' });
-      } else if (ctrl && !event.altKey && !event.shiftKey && event.key === '\\') {
-        toggleSidebar();
-      } else if (ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'l') {
-        // In a web tab, the address bar (as in browsers); elsewhere the lock, which the main
-        // process ignores when it is off.
-        if (isWebTab(activeTab(current))) window.dispatchEvent(new Event(FOCUS_ADDRESS_EVENT));
-        else lockNow();
-      } else if (ctrl && !event.altKey && !event.shiftKey && event.key === ',') {
-        openSettings();
-      } else if (ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'j') {
-        openToday();
-      } else if (
-        ctrl &&
-        event.shiftKey &&
-        !event.altKey &&
-        event.code === 'KeyX' &&
-        // A box that translates for itself (the vocabulary's meaning cell) takes the key.
-        !(event.target instanceof Element && event.target.closest('[data-translates-itself]'))
-      ) {
-        // Translate the selection (§14.6); while translation is off, its setting opens. In a web
-        // tab's page the main process takes the key itself.
-        void translateSelection().then((shown) => {
-          if (shown === 'off') openSettings('translation');
-        });
-      } else if (ctrl && event.shiftKey && !event.altKey && event.code === 'KeyC') {
-        // Collect the selected phrase (§14.6) on a page in the English study area; elsewhere
-        // nothing happens.
-        void collectSelection();
-      } else if (event.altKey && !ctrl && event.key === 'ArrowLeft') {
-        historyStep('back');
-      } else if (event.altKey && !ctrl && event.key === 'ArrowRight') {
-        historyStep('forward');
-      } else {
-        handled = false;
+        return true;
       }
-      if (handled) {
-        event.preventDefault();
-        event.stopPropagation();
+      const position = TAB_POSITIONS[command];
+      if (position !== undefined) {
+        void go({ type: 'activateIndex', index: position });
+        return true;
       }
+      switch (command) {
+        case 'find':
+          // Find in page (PLAN.md P13.5): the selected text, if any, is what to find.
+          if (!isWebTab(active)) openFind(active.id, selectedText());
+          else if (active.url !== null) openFind(active.id);
+          return true;
+        case 'findNext':
+        case 'findPrevious':
+          // The bar opens first when it is closed.
+          if (getFind().tabId === active.id) stepFind(command === 'findPrevious' ? -1 : 1);
+          else if (!isWebTab(active) || active.url !== null) openFind(active.id);
+          return true;
+        case 'newTab':
+          openSearch({ newTab: true });
+          return true;
+        case 'reopenTab':
+          void go({ type: 'reopenClosed' });
+          return true;
+        case 'search':
+          openSearch();
+          return true;
+        case 'closeTab':
+          void closeTab(current.activeTabId);
+          return true;
+        case 'nextTab':
+        case 'previousTab':
+          void go({ type: 'cycle', step: command === 'previousTab' ? -1 : 1 });
+          return true;
+        case 'lastTab':
+          void go({ type: 'activateLast' });
+          return true;
+        case 'toggleSidebar':
+          toggleSidebar();
+          return true;
+        case 'focusAddress':
+          window.dispatchEvent(new Event(FOCUS_ADDRESS_EVENT));
+          return true;
+        case 'lockNow':
+          // The main process ignores it while the lock is off.
+          lockNow();
+          return true;
+        case 'settings':
+          openSettings();
+          return true;
+        case 'today':
+          openToday();
+          return true;
+        case 'translate':
+          // A box that translates for itself (the vocabulary's meaning cell) takes the key.
+          if (event.target instanceof Element && event.target.closest('[data-translates-itself]')) {
+            return false;
+          }
+          // Translate the selection (§14.6); while translation is off, its setting opens. In a web
+          // tab's page the main process takes the key itself.
+          void translateSelection().then((shown) => {
+            if (shown === 'off') openSettings('translation');
+          });
+          return true;
+        case 'collect':
+          // Collect the selected phrase (§14.6) on a page in the English study area; elsewhere
+          // nothing happens.
+          void collectSelection();
+          return true;
+        case 'back':
+        case 'forward':
+          historyStep(command);
+          return true;
+        default:
+          return false;
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.isComposing || isRecordingShortcut()) return;
+      const command = commandForPress(pressOf(event), isWebTab(activeTab(latest.current.session)));
+      if (command === null || !runCommand(command, event)) return;
+      event.preventDefault();
+      event.stopPropagation();
     };
     const onMouse = (event: MouseEvent) => {
       if (event.button === 3) historyStep('back');
@@ -647,7 +694,7 @@ function Workbench({
             <IconButton
               icon="sidebar"
               label="Open sidebar"
-              title="Open sidebar (Ctrl+\)"
+              title={withShortcut('Open sidebar', sidebarKey)}
               className={styles.openSidebar}
               data-testid="sidebar-open"
               onClick={sidebar.toggle}

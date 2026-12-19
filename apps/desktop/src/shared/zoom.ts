@@ -1,4 +1,4 @@
-// Zoom of the page area (PLAN.md P13.3): Chrome's steps and keys, shared by the renderer (note
+// Zoom of the page area (PLAN.md P13.3): Chrome's steps, shared by the renderer (note
 // pages) and the main process (web tabs). Pure, so it is unit-tested.
 
 /** Chrome's zoom steps, as factors. */
@@ -57,22 +57,6 @@ export function changeZoom(factor: number, change: ZoomChange): number {
 /** "110 %" as Chrome shows it: 33 % and 67 % for a third and two thirds. */
 export function zoomPercent(factor: number): number {
   return Math.round(factor * 100);
-}
-
-/** The parts of a key press the zoom keys read (a DOM `KeyboardEvent` or Electron's `Input`). */
-export interface ZoomKeyInput {
-  key: string;
-  ctrl: boolean;
-  alt: boolean;
-}
-
-/** Ctrl and + or = zooms in, Ctrl and − out, Ctrl+0 resets (the number row and the keypad). */
-export function zoomKey(input: ZoomKeyInput): ZoomChange | null {
-  if (!input.ctrl || input.alt) return null;
-  if (input.key === '=' || input.key === '+') return 'in';
-  if (input.key === '-' || input.key === '_') return 'out';
-  if (input.key === '0') return 'reset';
-  return null;
 }
 
 /** A mouse notch is 100 or 120 pixels of `deltaY`; Ctrl+scroll steps once per notch. */

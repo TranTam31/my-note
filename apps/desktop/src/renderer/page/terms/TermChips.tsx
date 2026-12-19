@@ -16,6 +16,7 @@ import {
   usePageTerms,
 } from '../../services/terms';
 import { Kbd } from '../../ui/button/Kbd';
+import { useShortcutKbd } from '../../services/shortcuts';
 import { Icon } from '../../ui/icon/Icon';
 import { MenuPopup, type MenuItem } from '../../ui/menu/Menu';
 import { Popover } from '../../ui/popover/Popover';
@@ -33,6 +34,7 @@ export function statusLabel(status: PageTerm['status']): string {
 }
 
 export function TermChips({ pageId, role }: { pageId: string; role: 'main' | 'peek' }) {
+  const collectKbd = useShortcutKbd('collect');
   const target = useTarget(pageId);
   const inStudy = target?.state === 'live' && target.inStudy === true && target.type !== 'term';
   const terms = usePageTerms(pageId, inStudy);
@@ -167,9 +169,9 @@ export function TermChips({ pageId, role }: { pageId: string; role: 'main' | 'pe
       <div className={styles.head}>
         <Icon name="collect" size={13} />
         Collected · <span data-testid="term-count">{terms.length}</span>
-        {role === 'main' && (
+        {role === 'main' && collectKbd !== null && (
           <span className={styles.hint}>
-            Select a phrase, then <Kbd>Ctrl Shift C</Kbd>
+            Select a phrase, then <Kbd>{collectKbd}</Kbd>
           </span>
         )}
       </div>

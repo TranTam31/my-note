@@ -10,6 +10,7 @@ import { Button } from '../../ui/button/Button';
 import { Dialog } from '../../ui/dialog/Dialog';
 import dialogStyles from '../../ui/dialog/Dialog.module.css';
 import { Kbd } from '../../ui/button/Kbd';
+import { useShortcutKbd } from '../../services/shortcuts';
 import styles from './StudySetup.module.css';
 
 let open = false;
@@ -42,6 +43,7 @@ export async function setUpStudy(): Promise<string | null> {
 }
 
 export function StudySetupDialog() {
+  const collectKbd = useShortcutKbd('collect');
   const shown = useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
@@ -69,7 +71,13 @@ export function StudySetupDialog() {
             A <b>Topics</b> database: one page per topic, your clusters inside it.
           </li>
           <li>
-            Select a phrase and press <Kbd>Ctrl Shift C</Kbd> to collect it with its sentence.
+            {collectKbd !== null ? (
+              <>
+                Select a phrase and press <Kbd>{collectKbd}</Kbd> to collect it with its sentence.
+              </>
+            ) : (
+              <>Select a phrase and choose Collect in the right-click menu to keep it.</>
+            )}
           </li>
           <li>
             Every phrase in <b>Vocabulary</b>, with its meaning, notes and where you met it.

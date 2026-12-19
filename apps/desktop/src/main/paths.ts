@@ -2,6 +2,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { app } from 'electron';
 import { z } from 'zod';
+import { shortcutOverridesSchema } from './shortcuts';
 import { spellcheckSettingsSchema } from './spellcheck';
 import { translationSettingsSchema } from './translate';
 import { windowStateSchema } from './window-state';
@@ -43,6 +44,8 @@ const settingsSchema = z
     spellcheck: spellcheckSettingsSchema.optional().catch(undefined),
     /** Translation on this device (§14.6); off by default, and a broken value means the defaults. */
     translation: translationSettingsSchema.optional().catch(undefined),
+    /** Keyboard shortcuts changed on this device (§9.5); a broken value means the defaults. */
+    shortcuts: shortcutOverridesSchema.optional().catch(undefined),
   })
   .loose();
 

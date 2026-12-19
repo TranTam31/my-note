@@ -15,6 +15,7 @@ import { openSettings } from '../../dialogs/settings/settings';
 import { BridgeFailure, call } from '../../services/bridge';
 import { howFromEvent, nav, type OpenHow } from '../../services/navigation';
 import { openTerm, TERM_STATUSES, updateTerm } from '../../services/terms';
+import { isShortcut, useShortcutLabel } from '../../services/shortcuts';
 import { useRevision } from '../../services/workspace';
 import { Icon } from '../../ui/icon/Icon';
 import { Menu } from '../../ui/menu/Menu';
@@ -45,6 +46,7 @@ function change(mode: StudyMode, patch: Partial<StudyMode>): void {
 }
 
 export function VocabularyView({ mode, peekId }: { mode: StudyMode; peekId?: string | undefined }) {
+  const collectKey = useShortcutLabel('collect');
   const revision = useRevision();
   const [terms, setTerms] = useState<VocabularyTerm[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -220,8 +222,11 @@ export function VocabularyView({ mode, peekId }: { mode: StudyMode; peekId?: str
             <p className={styles.empty}>The vocabulary could not be read.</p>
           ) : terms === null ? null : terms.length === 0 ? (
             <p className={styles.empty} data-testid="vocab-empty">
-              No terms yet. Select a phrase on a page under English and press Ctrl+Shift+C to
-              collect it with its sentence.
+              No terms yet. Select a phrase on a page under English and{' '}
+              {collectKey !== null
+                ? `press ${collectKey}`
+                : 'choose Collect in the right-click menu'}{' '}
+              to collect it with its sentence.
             </p>
           ) : rows.length === 0 ? (
             <p className={styles.empty} data-testid="vocab-empty">
@@ -342,8 +347,8 @@ function Row({
 
 /**
  * The meaning cell while it is typed in: Enter saves and moves to the next row, a click elsewhere
- * saves, Escape takes the draft back. With translation on, Ctrl+Shift+X in an empty box fills it
- * with the phrase's translation, selected, as the collect card does.
+ * saves, Escape takes the draft back. With translation on, the translate shortcut in an empty box
+ * fills it with the phrase's translation, selected, as the collect card does.
  */
 function MeaningInput({
   term,
@@ -386,7 +391,7 @@ function MeaningInput({
     } else if (event.key === 'Escape') {
       event.preventDefault();
       settle(onCancel);
-    } else if (event.ctrlKey && event.shiftKey && !event.altKey && event.code === 'KeyX') {
+    } else if (isShortcut(event.nativeEvent, 'translate')) {
       event.preventDefault();
       if (!draft.trim()) void translate();
     }

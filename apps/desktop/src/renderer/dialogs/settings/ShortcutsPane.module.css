@@ -1,0 +1,103 @@
+/* Settings › Shortcuts (ARCHITECTURE.md §9.5): a key button per command, in the settings rows. */
+.section + .section {
+  margin-top: 18px;
+}
+
+.heading {
+  margin: 0 0 6px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.row {
+  padding: 8px 0;
+}
+
+.keys {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 132px;
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.keys:hover {
+  border-color: var(--border);
+  background: var(--bg-hover);
+}
+
+.keys[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  background: none;
+}
+
+.chord {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.chord kbd {
+  min-width: 20px;
+  padding: 2px 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font: 500 11.5px/1.2 var(--font);
+  text-align: center;
+}
+
+.or,
+.none {
+  color: var(--text-3);
+}
+
+.waiting {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.actions {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  justify-content: flex-end;
+  width: 60px;
+}
+
+.message {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--c-amber-bg);
+  color: var(--c-amber-tx);
+  font-size: 12.5px;
+}
+
+.messageActions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
+}

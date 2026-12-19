@@ -2,7 +2,7 @@
 // setting; the sidebar, the workspace menu and Ctrl+, open it.
 import { useSyncExternalStore } from 'react';
 
-export type SettingsSection = 'appearance' | 'spellcheck' | 'translation' | 'lock';
+export type SettingsSection = 'appearance' | 'shortcuts' | 'spellcheck' | 'translation' | 'lock';
 
 let open: SettingsSection | null = null;
 let last: SettingsSection = 'appearance';

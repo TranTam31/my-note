@@ -60,6 +60,7 @@ export function listenToWebTabs(next: WebTabHandlers | null): void {
         window.dispatchEvent(
           new KeyboardEvent('keydown', {
             key: event.key,
+            code: event.code,
             ctrlKey: event.ctrl,
             shiftKey: event.shift,
             altKey: event.alt,

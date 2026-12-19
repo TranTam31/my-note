@@ -15,6 +15,7 @@ import type {
   TopicSource,
   ViewLayout,
 } from '@mynote/model';
+import type { ShortcutOverrides } from './shortcuts';
 import type { TranslationResult, TranslationSettings } from './translation';
 import type {
   AssetInfo,
@@ -816,6 +817,10 @@ export interface Operations {
   'translation.set': { payload: Partial<TranslationSettings>; result: TranslationSettings };
   /** Fails with a `TranslationErrorCode` (`translation-off` while the setting is off). */
   'translation.translate': { payload: { text: string }; result: TranslationResult };
+  /** Keyboard shortcuts changed on this device (§9.5): only the keys that differ from the
+   * defaults. `set` replaces them all; it fails when two commands would share a key. */
+  'shortcuts.get': { payload: Record<string, never>; result: ShortcutOverrides };
+  'shortcuts.set': { payload: { overrides: ShortcutOverrides }; result: ShortcutOverrides };
   /** An editing command on the focused text, as the browser's own menu runs it. */
   'edit.run': { payload: { command: EditCommand }; result: null };
   /** Copy link to block (§9.1): the main process writes the `mynote://` link to the clipboard. */
@@ -968,6 +973,8 @@ export const OPERATION_NAMES = [
   'translation.get',
   'translation.set',
   'translation.translate',
+  'shortcuts.get',
+  'shortcuts.set',
   'edit.run',
   'clipboard.copyBlockLink',
   'clipboard.writeText',
@@ -1003,6 +1010,8 @@ export const MAIN_OPERATIONS = [
   'translation.get',
   'translation.set',
   'translation.translate',
+  'shortcuts.get',
+  'shortcuts.set',
   'edit.run',
   'clipboard.copyBlockLink',
   'clipboard.writeText',
@@ -1149,7 +1158,15 @@ export type WebTabEvent =
   /** A page asked for a new window (`window.open`, a target-blank link): a web tab instead. */
   | { kind: 'open'; url: string; front: boolean }
   /** A key for MyNote pressed while a web page had the keyboard (Ctrl+T, Ctrl+W, …). */
-  | { kind: 'key'; key: string; ctrl: boolean; shift: boolean; alt: boolean; meta: boolean }
+  | {
+      kind: 'key';
+      key: string;
+      code: string;
+      ctrl: boolean;
+      shift: boolean;
+      alt: boolean;
+      meta: boolean;
+    }
   /** The page's zoom was changed by a key or Ctrl+scroll in the page: show the indicator. */
   | { kind: 'zoomed'; tabId: string }
   /** Where a find in the page stands (PLAN.md P13.5): the current match from 1, of `total`. */
