@@ -16,6 +16,13 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Selected text keeps its own colour under a light tint, so a highlight or text colour is still
+   seen while selected (Chromium's default is solid blue with white text). */
+::selection {
+  background: var(--selection);
+  color: inherit;
+}
+
 /* The top row is the window's title bar (PLAN.md P13.1). Chromium keeps a drag region under
    anything drawn over it unless that marks itself no-drag, so every layer that can cover the row
    does: portals at the end of the body, BlockNote's and Mantine's floating parts, and anything
