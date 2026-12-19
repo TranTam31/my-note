@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyNote: English study and translation (design)</title>
+<!--
+  Design for PLAN P15 (English study and translation), ARCHITECTURE.md §14.6. Like journal.html, it reuses
+  the prototype's tokens and shapes and draws only what P15 adds.
+  Pick a state in the panel at the bottom right; each state lists what it means to build.
+-->
+<style>
+:root {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --bg: #ffffff;
+  --bg-sidebar: #f7f7f5;
+  --bg-hover: rgba(55, 53, 47, 0.06);
+  --bg-active: rgba(55, 53, 47, 0.10);
+  --bg-elevated: #ffffff;
+  --bg-subtle: #fbfbfa;
+  --text: #37352f;
+  --text-2: #6b6a66;
+  --text-3: #9b9a97;
+  --border: rgba(55, 53, 47, 0.10);
+  --border-strong: rgba(55, 53, 47, 0.18);
+  --accent: #2383e2;
+  --accent-soft: rgba(35, 131, 226, 0.12);
+  --danger: #d44c47;
+  --success: #448361;
+  --shadow-pop: 0 0 0 1px rgba(15, 15, 15, 0.05), 0 3px 6px rgba(15, 15, 15, 0.08), 0 9px 24px rgba(15, 15, 15, 0.16);
+  --shadow-peek: -1px 0 0 rgba(15, 15, 15, 0.06), -12px 0 32px rgba(15, 15, 15, 0.08);
+  --scrim: rgba(15, 15, 15, 0.38);
+  --c-gray-bg: rgba(120, 119, 116, 0.16); --c-gray-tx: #6b6a66;
+  --c-blue-bg: rgba(35, 131, 226, 0.14); --c-blue-tx: #1f6fbf;
+  --c-green-bg: rgba(68, 131, 97, 0.16); --c-green-tx: #33714f;
+  --c-amber-bg: rgba(203, 145, 47, 0.18); --c-amber-tx: #8a5f12;
+  --c-red-bg: rgba(212, 76, 71, 0.14); --c-red-tx: #b13a35;
+  --c-purple-bg: rgba(144, 101, 176, 0.16); --c-purple-tx: #7a4f99;
+  --c-pink-bg: rgba(193, 76, 138, 0.15); --c-pink-tx: #a8336f;
+  --c-orange-bg: rgba(217, 115, 13, 0.16); --c-orange-tx: #a8560c;
+  /* Edited pages: what changed on a day. */
+  --added: rgba(68, 131, 97, 0.13);
+  --added-bar: #4e9a6f;
+  --changed: rgba(203, 145, 47, 0.15);
+  --changed-bar: #cb912f;
+  --heat-0: rgba(55, 53, 47, 0.06);
+  --heat: 35, 131, 226;
+  --sidebar-w: 240px;
+  --peek-w: min(560px, 46vw);
+  --radius: 6px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #191919;
+  --bg-sidebar: #202020;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --bg-active: rgba(255, 255, 255, 0.09);
+  --bg-elevated: #252525;
+  --bg-subtle: #1e1e1e;
+  --text: #e6e6e4;
+  --text-2: #a3a29e;
+  --text-3: #6f6e6a;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --accent: #3b93ea;
+  --accent-soft: rgba(59, 147, 234, 0.18);
+  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 4px 10px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow-peek: -1px 0 0 rgba(255, 255, 255, 0.06), -14px 0 36px rgba(0, 0, 0, 0.35);
+  --scrim: rgba(0, 0, 0, 0.55);
+  --c-gray-bg: rgba(255, 255, 255, 0.10); --c-gray-tx: #b5b4b0;
+  --c-blue-bg: rgba(59, 147, 234, 0.22); --c-blue-tx: #79b8f2;
+  --c-green-bg: rgba(78, 160, 115, 0.22); --c-green-tx: #7fcca0;
+  --c-amber-bg: rgba(214, 158, 58, 0.22); --c-amber-tx: #e5b766;
+  --c-red-bg: rgba(226, 92, 86, 0.22); --c-red-tx: #f08a84;
+  --c-purple-bg: rgba(165, 120, 200, 0.24); --c-purple-tx: #c7a2e3;
+  --c-pink-bg: rgba(210, 100, 160, 0.24); --c-pink-tx: #eb93c4;
+  --c-orange-bg: rgba(230, 130, 40, 0.24); --c-orange-tx: #f0a65e;
+  --added: rgba(78, 160, 115, 0.18);
+  --added-bar: #63b386;
+  --changed: rgba(214, 158, 58, 0.18);
+  --changed-bar: #d69e3a;
+  --heat-0: rgba(255, 255, 255, 0.06);
+  --heat: 59, 147, 234;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font: 14px/1.5 var(--font); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+input { font: inherit; color: inherit; }
+svg { display: block; flex: none; }
+
+/* ---------- Frame (as in the prototype) ---------- */
+.app { display: grid; grid-template-columns: var(--sidebar-w) 1fr; height: 100vh; }
+.sidebar { background: var(--bg-sidebar); border-right: 1px solid var(--border); padding: 8px 6px; display: flex; flex-direction: column; gap: 1px; }
+.ws { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px; font-weight: 600; }
+.ws-avatar { width: 22px; height: 22px; border-radius: 5px; background: linear-gradient(135deg, #2f80d1, #7b5cc9); color: #fff; display: grid; place-items: center; font-size: 12px; }
+.sb-item { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: var(--radius); color: var(--text-2); font-weight: 500; text-align: left; }
+.sb-item:hover { background: var(--bg-hover); color: var(--text); }
+.sb-item.active { background: var(--bg-active); color: var(--text); }
+.sb-item .em { width: 16px; text-align: center; }
+.sb-item.child { padding-left: 28px; font-weight: 400; }
+.sb-label { font-size: 12px; font-weight: 600; color: var(--text-3); padding: 12px 10px 4px; }
+.kbd { font: 11px/1 var(--font); color: var(--text-3); border: 1px solid var(--border); border-radius: 4px; padding: 2px 5px; margin-left: auto; white-space: nowrap; }
+
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.icon-btn { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--radius); color: var(--text-2); }
+.icon-btn:hover { background: var(--bg-hover); color: var(--text); }
+.icon-btn[disabled] { opacity: 0.4; pointer-events: none; }
+
+/* Tab strip */
+.tabstrip { height: 40px; flex: none; display: flex; align-items: flex-end; padding: 0 8px; background: var(--bg-sidebar); user-select: none; }
+.tablist { display: flex; align-items: flex-end; flex: 1; min-width: 0; padding: 0 8px; }
+.wtab { position: relative; flex: 0 1 210px; min-width: 46px; height: 34px; padding: 0 6px 0 10px; display: flex; align-items: center; gap: 7px; border-radius: 9px 9px 0 0; color: var(--text-2); }
+.wtab:hover { background: var(--bg-hover); color: var(--text); }
+.wtab.active { background: var(--bg); color: var(--text); }
+.wtab.active::before, .wtab.active::after { content: ""; position: absolute; bottom: 0; width: 9px; height: 9px; }
+.wtab.active::before { left: -9px; background: radial-gradient(circle at 0 0, transparent 8.5px, var(--bg) 9px); }
+.wtab.active::after { right: -9px; background: radial-gradient(circle at 100% 0, transparent 8.5px, var(--bg) 9px); }
+.wtab-icon { width: 18px; display: grid; place-items: center; font-size: 14px; flex: none; color: var(--text-2); }
+.wtab-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; font-size: 13px; mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
+.wtab.active .wtab-title { font-weight: 500; }
+.wtab-close { width: 20px; height: 20px; border-radius: 4px; display: grid; place-items: center; color: var(--text-3); }
+
+/* View bar */
+.view-bar { height: 44px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 10px; }
+.crumb { padding: 3px 6px; border-radius: 4px; color: var(--text-2); display: inline-flex; align-items: center; gap: 5px; }
+.crumb:last-of-type { color: var(--text); }
+.crumb-sep { color: var(--text-3); }
+.spacer { flex: 1; }
+.seg { display: flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--bg-hover); }
+.seg button { height: 24px; padding: 0 10px; border-radius: 5px; color: var(--text-2); font-weight: 500; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.seg button[aria-pressed="true"] { background: var(--bg-elevated); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+.bar-btn { height: 28px; padding: 0 9px; border-radius: var(--radius); display: flex; align-items: center; gap: 6px; color: var(--text-2); font-weight: 500; font-size: 13px; }
+.bar-btn:hover { background: var(--bg-hover); color: var(--text); }
+.bar-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.bar-btn .kbd { margin-left: 2px; }
+.bar-btn.today { border: 1px solid var(--border-strong); }
+
+.scroller { flex: 1; overflow: auto; min-height: 0; }
+.main.peek-open .scroller { padding-right: var(--peek-w); }
+.main.peek-open .journal { padding-left: 40px; padding-right: 24px; }
+
+/* ---------- Blocks (shared by every view) ---------- */
+.blk { position: relative; padding: 2px 0; line-height: 1.65; }
+.blk.bul { padding-left: 22px; }
+.blk.bul::before { content: ""; position: absolute; left: 8px; top: 12px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.blk.tgl { padding-left: 22px; }
+.blk.tgl > .tri { position: absolute; left: 2px; top: 3px; width: 18px; height: 22px; display: grid; place-items: center; color: var(--text-2); font-size: 11px; }
+.kids { padding-left: 0; }
+.blk.ph { color: var(--text-3); }
+.blk .caret { display: inline-block; width: 1.5px; height: 1.1em; background: var(--text); vertical-align: -2px; margin-left: 1px; animation: blink 1.1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.pmention { display: inline-flex; align-items: baseline; gap: 4px; padding: 0 2px; border-radius: 3px; }
+.pmention span { border-bottom: 1px solid var(--border-strong); font-weight: 500; }
+.blk.sel { background: var(--accent-soft); border-radius: 4px; }
+.blk-handle { position: absolute; left: -48px; top: 3px; display: flex; opacity: 0; }
+.blk-handle .icon-btn { width: 22px; height: 24px; color: var(--text-3); }
+.blk.hover .blk-handle, .blk:hover > .blk-handle { opacity: 1; }
+.blk.bul > .blk-handle, .blk.tgl > .blk-handle { left: -70px; }
+
+/* Topic chip at the end of a tagged block's line (a style rule keyed by data-id in the app). */
+.tchip { display: inline-flex; align-items: center; gap: 3px; height: 19px; padding: 0 6px; margin-left: 6px; border-radius: 4px; font-size: 12px; font-weight: 500; vertical-align: 1px; white-space: nowrap; cursor: pointer; }
+.tchip::before { content: "#"; opacity: 0.6; }
+.c-gray { background: var(--c-gray-bg); color: var(--c-gray-tx); }
+.c-blue { background: var(--c-blue-bg); color: var(--c-blue-tx); }
+.c-green { background: var(--c-green-bg); color: var(--c-green-tx); }
+.c-amber { background: var(--c-amber-bg); color: var(--c-amber-tx); }
+.c-red { background: var(--c-red-bg); color: var(--c-red-tx); }
+.c-purple { background: var(--c-purple-bg); color: var(--c-purple-tx); }
+.c-pink { background: var(--c-pink-bg); color: var(--c-pink-tx); }
+.c-orange { background: var(--c-orange-bg); color: var(--c-orange-tx); }
+.dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.dot.c-gray { background: var(--c-gray-tx); } .dot.c-blue { background: var(--c-blue-tx); } .dot.c-green { background: var(--c-green-tx); }
+.dot.c-amber { background: var(--c-amber-tx); } .dot.c-red { background: var(--c-red-tx); } .dot.c-purple { background: var(--c-purple-tx); }
+.dot.c-pink { background: var(--c-pink-tx); } .dot.c-orange { background: var(--c-orange-tx); }
+/* ---------- Ordinary page ---------- */
+.page { max-width: 720px; margin: 0 auto; padding: 40px 72px 120px; }
+.page-icon { font-size: 52px; line-height: 1; margin-bottom: 8px; }
+.page h1 { font: 700 36px/1.2 var(--font-display); margin: 0 0 10px; }
+.page-meta { display: flex; gap: 14px; flex-wrap: wrap; color: var(--text-3); font-size: 12.5px; margin-bottom: 18px; align-items: center; }
+.topic-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.topic-row .tchip { margin: 0; height: 24px; padding: 0 8px; font-size: 12.5px; }
+.topic-row .tchip .path { opacity: 0.65; font-weight: 400; }
+.topic-row .tchip .x { opacity: 0; display: grid; place-items: center; margin-left: 2px; }
+.topic-row .tchip:hover .x { opacity: 0.8; }
+.add-topic { height: 24px; padding: 0 8px; border-radius: 4px; color: var(--text-3); font-size: 12.5px; display: inline-flex; align-items: center; gap: 4px; }
+.add-topic:hover { background: var(--bg-hover); color: var(--text-2); }
+.page h2 { font: 600 20px/1.3 var(--font-display); margin: 22px 0 6px; }
+
+/* ---------- Side peek with the day's changes ---------- */
+.peek { position: absolute; top: 40px; right: 0; bottom: 0; width: var(--peek-w); background: var(--bg); box-shadow: var(--shadow-peek); display: flex; flex-direction: column; z-index: 20; animation: peekIn 340ms var(--ease-out); }
+@keyframes peekIn { from { transform: translateX(40px); opacity: 0; } }
+.peek-bar { height: 44px; display: flex; align-items: center; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--border); flex: none; }
+.changes-bar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--bg-subtle); border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--text-2); flex: none; flex-wrap: wrap; }
+.changes-bar b { color: var(--text); font-weight: 600; }
+.legend { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.stepper { margin-left: auto; display: flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
+.stepper .icon-btn { width: 24px; height: 24px; }
+.peek-scroll { flex: 1; overflow: auto; }
+.peek .page { padding: 28px 40px 100px; max-width: none; }
+.peek .page h1 { font-size: 30px; }
+.peek .page-icon { font-size: 40px; }
+.chg { margin: 0 -8px; padding-left: 8px; padding-right: 8px; border-radius: 4px; }
+.chg.added { background: var(--added); box-shadow: inset 3px 0 0 var(--added-bar); }
+.chg.changed { background: var(--changed); box-shadow: inset 3px 0 0 var(--changed-bar); }
+.chg.bul::before { left: 16px; }
+.chg.bul { padding-left: 30px; }
+.chg.current { outline: 2px solid var(--accent); outline-offset: 1px; }
+.removed { margin: 4px -8px; padding: 6px 10px; border: 1px dashed var(--border-strong); border-radius: 6px; color: var(--text-3); font-size: 13px; }
+.removed s { color: var(--text-2); }
+.removed .lbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--c-red-tx); margin-right: 6px; }
+.before-tip { position: absolute; z-index: 25; width: 300px; padding: 10px 12px; border-radius: 8px; background: var(--bg-elevated); box-shadow: var(--shadow-pop); font-size: 13px; animation: menuIn 160ms var(--ease-out); }
+.before-tip .h { font-size: 11.5px; font-weight: 600; color: var(--text-3); margin-bottom: 4px; }
+
+/* ---------- Popovers, menus, dialogs ---------- */
+.menu { position: absolute; z-index: 30; min-width: 240px; padding: 5px; background: var(--bg-elevated); border-radius: 8px; box-shadow: var(--shadow-pop); animation: menuIn 160ms var(--ease-out); }
+@keyframes menuIn { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
+.menu-item { display: flex; align-items: center; gap: 10px; width: 100%; height: 30px; padding: 0 8px; border-radius: 5px; text-align: left; white-space: nowrap; }
+.menu-item:hover, .menu-item.hl { background: var(--bg-hover); }
+.menu-item svg { color: var(--text-2); }
+.menu-item .kbd { margin-left: auto; }
+.menu-item .chev { margin-left: auto; color: var(--text-3); }
+.menu-item.danger, .menu-item.danger svg { color: var(--danger); }
+.menu-sep { height: 1px; background: var(--border); margin: 5px 4px; }
+
+.picker { width: 340px; padding: 0; overflow: hidden; }
+.picker-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px 0; }
+.picker-chips .tchip { margin: 0; }
+.picker-chips .tchip .x { opacity: 0.7; margin-left: 2px; display: grid; place-items: center; }
+.picker-search { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-bottom: 1px solid var(--border); }
+.picker-search input { flex: 1; border: 0; outline: 0; background: none; }
+.picker-search svg { color: var(--text-3); }
+.picker-list { padding: 5px; max-height: 300px; overflow: auto; }
+.prow { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border-radius: 5px; text-align: left; }
+.prow:hover, .prow.hl { background: var(--bg-hover); }
+.prow .box { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--border-strong); display: grid; place-items: center; flex: none; }
+.prow .box.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.prow .path { color: var(--text-3); }
+.prow mark { background: none; color: inherit; font-weight: 700; }
+.prow .create { color: var(--accent); font-weight: 500; }
+.picker-foot { display: flex; gap: 12px; padding: 7px 12px; border-top: 1px solid var(--border); color: var(--text-3); font-size: 11.5px; }
+.picker-foot span { display: inline-flex; align-items: center; gap: 4px; }
+.picker-foot .kbd { margin: 0; }
+
+.scrim { position: absolute; inset: 0; z-index: 40; background: var(--scrim); display: grid; place-items: start center; padding-top: 8vh; }
+.dialog { width: min(620px, calc(100% - 32px)); max-height: 84vh; display: flex; flex-direction: column; background: var(--bg-elevated); border-radius: 12px; box-shadow: var(--shadow-pop); overflow: hidden; animation: dialogIn 240ms var(--ease-out); }
+@keyframes dialogIn { from { opacity: 0; transform: translateY(-10px) scale(0.98); } }
+.dialog-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
+.dialog-head h2 { font: 600 17px/1.3 var(--font-display); margin: 0; }
+.dialog-head .sub { color: var(--text-3); font-size: 12.5px; }
+.dialog-body { overflow: auto; padding: 0 10px 10px; }
+.dialog-foot { display: flex; gap: 10px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--border); color: var(--text-3); font-size: 12.5px; }
+.dialog-foot .grow { flex: 1; }
+.btn { height: 30px; padding: 0 12px; border-radius: var(--radius); border: 1px solid var(--border-strong); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.btn:hover { background: var(--bg-hover); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.danger { color: var(--danger); border-color: var(--c-red-bg); }
+.btn.sm { height: 26px; padding: 0 9px; font-size: 13px; }
+
+
+/* ---------- Sidebar tree under English ---------- */
+.sb-item .tw { width: 12px; color: var(--text-3); font-size: 9px; margin-left: -4px; }
+.sb-item.child2 { padding-left: 44px; font-weight: 400; }
+.sb-item.sub { padding-left: 28px; font-weight: 400; }
+.sb-item .count { margin-left: auto; font-size: 11.5px; color: var(--text-3); font-weight: 400; }
+
+/* ---------- Page bits ---------- */
+.page .lead { color: var(--text-2); margin: 0 0 18px; }
+.blk.num { padding-left: 24px; }
+.blk.num::before { content: attr(data-n) "."; position: absolute; left: 4px; color: var(--text-2); }
+.sel-text { background: rgba(35, 131, 226, 0.28); border-radius: 2px; }
+:root[data-theme="dark"] .sel-text { background: rgba(59, 147, 234, 0.4); }
+.callout { display: flex; gap: 10px; padding: 12px 14px; border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border); margin: 8px 0; }
+.callout .ic { font-size: 18px; line-height: 1.4; }
+table.simple { border-collapse: collapse; width: 100%; margin: 8px 0 4px; font-size: 13.5px; }
+table.simple th, table.simple td { border: 1px solid var(--border-strong); padding: 6px 9px; text-align: left; vertical-align: top; }
+table.simple th { background: var(--bg-subtle); font-weight: 600; color: var(--text-2); }
+table.simple td i { color: var(--text-2); }
+
+/* ---------- The term chip row (outside BlockNote, under the title) ---------- */
+.terms { margin: 0 0 18px; padding: 8px 10px 10px; border-radius: 10px; background: var(--bg-subtle); border: 1px solid var(--border); user-select: none; }
+.terms-head { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--text-3); padding: 0 2px 6px; }
+.terms-head .hint { margin-left: auto; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+.terms-head .kbd { margin-left: 0; }
+.terms-head .hint { white-space: nowrap; }
+.main.peek-open .page { padding-left: 40px; padding-right: 32px; }
+.main.peek-open .page h1 { font-size: 30px; }
+.main.peek-open .terms-head .hint { display: none; }
+.terms-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.term { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--bg-elevated); border: 1px solid var(--border-strong); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.term:hover, .term.hl { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.term .st { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.st.new { background: var(--c-gray-tx); opacity: 0.5; }
+.st.learning { background: var(--c-amber-tx); }
+.st.known { background: var(--c-green-tx); }
+.term.bare { color: var(--text-3); border-style: dashed; background: transparent; font-weight: 400; }
+.term.just { animation: chipIn 600ms var(--ease-out); }
+@keyframes chipIn { 0% { transform: scale(0.85); opacity: 0; } 50% { box-shadow: 0 0 0 4px var(--accent-soft); } }
+.term.more { color: var(--text-2); font-weight: 400; background: transparent; border-color: transparent; }
+
+/* ---------- Cards anchored to text ---------- */
+.card { position: absolute; z-index: 30; background: var(--bg-elevated); border-radius: 10px; box-shadow: var(--shadow-pop); animation: menuIn 160ms var(--ease-out); }
+.collect { width: 360px; padding: 12px 12px 10px; }
+.card-kicker { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--text-3); margin-bottom: 6px; }
+.card-kicker .ok { color: var(--c-green-tx); display: inline-flex; align-items: center; gap: 4px; }
+.card-phrase { font: 600 17px/1.3 var(--font-display); margin-bottom: 10px; }
+.field { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); background: var(--bg); }
+.field label { font-size: 12px; color: var(--text-3); font-weight: 600; }
+.field .val { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
+.field .val.suggest { color: var(--text-2); }
+.field .val.suggest span { background: var(--accent-soft); border-radius: 2px; }
+.field .src-tag { font-size: 11px; color: var(--text-3); white-space: nowrap; }
+.card-ctx { margin-top: 10px; font-size: 12.5px; color: var(--text-2); line-height: 1.5; }
+.card-ctx b { color: var(--text); font-weight: 600; }
+.card-foot { display: flex; gap: 12px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); color: var(--text-3); font-size: 11.5px; }
+.card-foot span { display: inline-flex; align-items: center; gap: 4px; }
+.card-foot .kbd { margin: 0; }
+.card-meaning { font-size: 14px; margin-bottom: 8px; }
+.card-meaning .lbl { font-size: 11.5px; font-weight: 600; color: var(--text-3); margin-right: 6px; }
+
+.hover { width: 340px; padding: 12px 14px; }
+.hover .row1 { display: flex; align-items: baseline; gap: 8px; }
+.hover .row1 .card-phrase { margin: 0; }
+.status-tag { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--text-2); white-space: nowrap; }
+.hover .meaning { margin: 4px 0 10px; color: var(--text); }
+.quote { border-left: 3px solid var(--border-strong); padding: 2px 0 2px 10px; color: var(--text-2); font-size: 13px; line-height: 1.55; }
+.quote b { color: var(--text); font-weight: 600; background: var(--c-amber-bg); border-radius: 2px; padding: 0 1px; }
+.hover .others { margin-top: 8px; font-size: 12px; color: var(--text-3); }
+
+.tcard { width: 380px; padding: 0; overflow: hidden; }
+.tcard-head { display: flex; align-items: center; gap: 6px; padding: 9px 12px 0; font-size: 11.5px; font-weight: 600; color: var(--text-3); }
+.tcard-head .lang { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; background: var(--bg-hover); color: var(--text-2); }
+.tcard-head .icon-btn { margin-left: auto; width: 22px; height: 22px; }
+.tcard-src { padding: 6px 12px 0; color: var(--text-3); font-size: 12.5px; line-height: 1.5; }
+.tcard-out { padding: 6px 12px 10px; font-size: 15px; line-height: 1.55; }
+.tcard-act { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-top: 1px solid var(--border); background: var(--bg-subtle); }
+.tcard-act .via { margin-left: auto; font-size: 11.5px; color: var(--text-3); }
+.tcard.err .tcard-out { color: var(--c-red-tx); font-size: 13.5px; display: flex; gap: 8px; align-items: flex-start; }
+
+/* ---------- Term in the side peek ---------- */
+.term-view { padding: 26px 36px 100px; }
+.term-view .kind { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); font-weight: 500; margin-bottom: 8px; }
+.term-view h1 { font: 700 28px/1.25 var(--font-display); margin: 0 0 14px; }
+.props { display: grid; grid-template-columns: 96px 1fr; gap: 4px 10px; align-items: center; margin-bottom: 18px; }
+.props .k { color: var(--text-3); font-size: 13px; display: flex; align-items: center; gap: 6px; height: 32px; }
+.props .v { min-height: 32px; display: flex; align-items: center; }
+.meaning-box { width: 100%; height: 32px; padding: 0 8px; margin-left: -8px; border-radius: 6px; display: flex; align-items: center; }
+.meaning-box:hover { background: var(--bg-hover); }
+.seg.status button { font-size: 12.5px; }
+.ctx-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 22px; }
+.ctx { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); }
+.ctx .from { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--text-3); }
+.ctx .from .go { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-weight: 500; padding: 2px 6px; border-radius: 4px; }
+.ctx .from .go:hover { background: var(--accent-soft); }
+.ctx.gone .from { color: var(--c-amber-tx); }
+.sect { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--text-3); margin: 0 0 6px; }
+.sect::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+/* ---------- Study page: the Topics database ---------- */
+.db { margin: 10px 0 8px; }
+.db-head { display: flex; align-items: center; gap: 8px; padding: 0 0 8px; }
+.db-head h2 { margin: 0; font: 600 18px var(--font-display); }
+.db-head .viewtab { font-size: 13px; color: var(--text-2); display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 5px; background: var(--bg-hover); }
+.db-head .spacer { flex: 1; }
+.grid { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.grid th { text-align: left; font-weight: 500; color: var(--text-3); font-size: 12.5px; padding: 6px 8px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.grid td { padding: 7px 8px; border-bottom: 1px solid var(--border); }
+.grid tr:hover td { background: var(--bg-hover); }
+.grid td.t { font-weight: 500; }
+.grid td.n { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.pill { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 4px; font-size: 12px; font-weight: 500; }
+.grid .add-row td { color: var(--text-3); }
+.vocab-link { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; margin: 18px 0 6px; }
+.vocab-link b { font-weight: 600; }
+.vocab-link .sub { color: var(--text-3); font-size: 12.5px; }
+.vocab-link .btn { margin-left: auto; }
+
+/* ---------- Set up ---------- */
+.setup { max-width: 560px; margin: 12vh auto 0; text-align: center; padding: 0 24px; }
+.setup .big { font-size: 46px; }
+.setup h1 { font: 700 28px/1.25 var(--font-display); margin: 10px 0 8px; }
+.setup p { color: var(--text-2); margin: 0 0 18px; }
+.setup ul { text-align: left; color: var(--text-2); margin: 0 auto 22px; max-width: 420px; padding-left: 18px; }
+.setup li { margin: 4px 0; }
+
+/* ---------- Vocabulary view ---------- */
+.vocab { max-width: 1040px; margin: 0 auto; padding: 22px 48px 120px; }
+.vocab-title { display: flex; align-items: baseline; gap: 10px; }
+.vocab-title h1 { font: 700 30px/1.2 var(--font-display); margin: 0; }
+.vocab-title span { color: var(--text-3); font-size: 13px; }
+.vtools { display: flex; align-items: center; gap: 8px; margin: 14px 0 10px; flex-wrap: wrap; }
+.vsearch { display: flex; align-items: center; gap: 8px; height: 30px; width: 260px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border-strong); color: var(--text-3); }
+.fbtn { height: 28px; padding: 0 10px; border-radius: 14px; border: 1px solid var(--border-strong); color: var(--text-2); font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; }
+.fbtn[aria-pressed="true"] { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 500; }
+.fbtn .n { opacity: 0.7; }
+.vtools .spacer { flex: 1; }
+.vgrid td.p { font-weight: 600; }
+.vgrid td:nth-child(n+3) { white-space: nowrap; }
+.vgrid td.m.empty { color: var(--text-3); font-style: italic; }
+.vgrid td.m.editing { padding: 3px 5px; }
+.vgrid td.m.editing div { height: 28px; display: flex; align-items: center; padding: 0 7px; border-radius: 5px; border: 1px solid var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); background: var(--bg); }
+.vgrid td.c { color: var(--text-3); font-size: 12.5px; white-space: nowrap; }
+.vgrid td.s span { display: inline-flex; align-items: center; gap: 6px; }
+.vgrid tr.peeked td { background: var(--bg-active); }
+
+/* ---------- Web tab ---------- */
+.web-bar { height: 44px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--border); }
+.addr { flex: 1; height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 15px; background: var(--bg-hover); color: var(--text-3); margin: 0 6px; font-size: 13px; }
+.addr b { color: var(--text); font-weight: 500; }
+.web-view { flex: 1; overflow: auto; background: #fff; color: #222; position: relative; }
+.site-head { height: 56px; display: flex; align-items: center; gap: 28px; padding: 0 48px; border-bottom: 1px solid #e6e6e6; font-size: 14px; color: #555; }
+.site-head b { color: #111; font-size: 17px; margin-right: auto; }
+.site-body { max-width: 720px; margin: 0 auto; padding: 40px 32px; }
+.site-body .kicker { color: #2f80d1; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.site-body h1 { font: 700 34px/1.2 Georgia, serif; margin: 8px 0 12px; color: #111; }
+.site-body .by { color: #777; font-size: 13px; margin-bottom: 24px; }
+.site-body p { font: 17px/1.7 Georgia, serif; color: #333; margin: 0 0 16px; }
+.site-body .sel-text { background: #b4d5fe; }
+.native-note { position: absolute; z-index: 31; font-size: 11px; color: var(--text-3); display: flex; align-items: center; gap: 6px; }
+.native-note i { width: 18px; height: 1px; background: var(--text-3); display: inline-block; }
+
+/* ---------- Settings ---------- */
+.settings { width: min(760px, calc(100% - 32px)); flex-direction: row; min-height: 440px; }
+.set-nav { width: 190px; flex: none; background: var(--bg-subtle); border-right: 1px solid var(--border); padding: 12px 8px; }
+.set-nav .h { font-size: 12px; font-weight: 600; color: var(--text-3); padding: 0 8px 6px; }
+.set-nav button { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border-radius: 5px; color: var(--text-2); text-align: left; }
+.set-nav button.on { background: var(--bg-active); color: var(--text); font-weight: 500; }
+.set-main { flex: 1; padding: 18px 22px; overflow: auto; }
+.set-main h2 { font: 600 18px var(--font-display); margin: 0 0 4px; }
+.set-main .sub { color: var(--text-3); font-size: 12.5px; margin-bottom: 16px; }
+.set-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--border); }
+.set-row .txt { flex: 1; }
+.set-row .txt b { display: block; font-weight: 500; }
+.set-row .txt span { color: var(--text-3); font-size: 12.5px; }
+.switch { width: 34px; height: 20px; border-radius: 10px; background: var(--border-strong); position: relative; flex: none; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); transition: left 160ms var(--ease-out); }
+.switch.on { background: var(--accent); }
+.switch.on::after { left: 16px; }
+.select { height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border-strong); display: inline-flex; align-items: center; gap: 8px; min-width: 170px; }
+.select svg { margin-left: auto; color: var(--text-3); }
+.note { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border); font-size: 12.5px; color: var(--text-2); line-height: 1.55; }
+.note.warn { background: var(--c-amber-bg); border-color: transparent; color: var(--c-amber-tx); display: flex; gap: 8px; }
+
+/* ---------- Notice ---------- */
+.toast { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 35; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 10px; background: #2f2f2f; color: #f2f2f2; font-size: 13px; box-shadow: var(--shadow-pop); animation: menuIn 160ms var(--ease-out); }
+.toast button { color: #8cc4ff; font-weight: 600; }
+
+/* ---------- Design controls (not part of the app) ---------- */
+.design { position: fixed; right: 14px; bottom: 14px; z-index: 100; width: 340px; max-height: calc(100vh - 28px); overflow: auto; background: #111; color: #eee; border-radius: 12px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35); font-size: 12.5px; }
+.design header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #2a2a2a; font-weight: 600; }
+.design header button { margin-left: auto; padding: 3px 8px; border-radius: 6px; background: #2a2a2a; color: #eee; }
+.design header button + button { margin-left: 0; }
+.states { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 10px 12px; }
+.states button { text-align: left; padding: 6px 8px; border-radius: 6px; background: #1d1d1d; color: #ccc; }
+.states button[aria-pressed="true"] { background: #2383e2; color: #fff; }
+.notes { padding: 0 14px 12px; color: #bbb; line-height: 1.55; }
+.notes h3 { font-size: 13px; color: #fff; margin: 4px 0 6px; }
+.notes ul { margin: 0; padding-left: 16px; }
+.notes li { margin: 3px 0; }
+.notes b { color: #fff; font-weight: 600; }
+.notes code { color: #9fd0ff; }
+.design.min .states, .design.min .notes { display: none; }
+
+[data-show] { display: none !important; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-back" viewBox="0 0 16 16"><path d="M13 8H3.5M7.5 4L3.5 8l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-fwd" viewBox="0 0 16 16"><path d="M3 8h9.5M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-left" viewBox="0 0 16 16"><path d="M10 4L6 8l4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-down" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-up" viewBox="0 0 16 16"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="12.5" cy="8" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 16 16"><g fill="currentColor"><circle cx="6" cy="3.5" r="1.2"/><circle cx="10" cy="3.5" r="1.2"/><circle cx="6" cy="8" r="1.2"/><circle cx="10" cy="8" r="1.2"/><circle cx="6" cy="12.5" r="1.2"/><circle cx="10" cy="12.5" r="1.2"/></g></symbol>
+  <symbol id="i-page" viewBox="0 0 16 16"><path d="M4 1.8h5.2L12.5 5v9.2H4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M9 2v3.3h3.3" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-journal" viewBox="0 0 16 16"><path d="M4 1.8h8a.8.8 0 0 1 .8.8v10.8a.8.8 0 0 1-.8.8H4A1.5 1.5 0 0 1 2.5 12.7V3.3A1.5 1.5 0 0 1 4 1.8z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 1.8v12.4M8 5h2.8M8 7.5h2.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-hash" viewBox="0 0 16 16"><path d="M6.2 2.5L5 13.5M11 2.5L9.8 13.5M2.8 6h11M2.2 10h11" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-today" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 6.5h12M5.5 1.8v2.4M10.5 1.8v2.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="10.2" r="1.6" fill="currentColor"/></symbol>
+  <symbol id="i-history" viewBox="0 0 16 16"><path d="M2.6 8a5.4 5.4 0 1 0 1.6-3.8M2.5 2.5v3h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 5v3.2l2.2 1.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-tick" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 16 16"><path d="M10.5 2.8l2.7 2.7L6 12.7 3 13l.3-3 7.2-7.2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 16 16"><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.2l6.2 11H1.8L8 2.2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 6.5v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.4" r="0.85" fill="currentColor"/></symbol>
+  <symbol id="i-turn" viewBox="0 0 16 16"><path d="M3 5.5h8.5L9 3M13 10.5H4.5L7 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-color" viewBox="0 0 16 16"><path d="M4 13L8 3l4 10M5.4 9.5h5.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-link" viewBox="0 0 16 16"><path d="M7 9a3 3 0 0 0 4.2.3l2-2a3 3 0 0 0-4.2-4.2l-1 1M9 7a3 3 0 0 0-4.2-.3l-2 2a3 3 0 0 0 4.2 4.2l1-1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-dup" viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 10.5V4a1.5 1.5 0 0 1 1.5-1.5H11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 6.5h12M5.5 1.8v2.4M10.5 1.8v2.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-import" viewBox="0 0 16 16"><path d="M8 2.5v7.5M5 7l3 3 3-3M3 12.5h10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-collect" viewBox="0 0 16 16"><path d="M4 2h8v12l-4-3-4 3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 4.8v4M6 6.8h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-translate" viewBox="0 0 16 16"><path d="M1.8 3.5h6.4M5 2v1.5M3 3.5c.4 2.3 1.9 4 4 5M7 3.5c-.4 2.3-1.9 4-4.4 5.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.5 14l2.8-7 2.8 7M9.5 11.8h3.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-book" viewBox="0 0 16 16"><path d="M2.5 3.2c2-.8 3.8-.8 5.5.5 1.7-1.3 3.5-1.3 5.5-.5v9.6c-2-.8-3.8-.8-5.5.5-1.7-1.3-3.5-1.3-5.5-.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 3.7v9.6" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.8v1.8M8 12.4v1.8M1.8 8h1.8M12.4 8h1.8M3.6 3.6l1.3 1.3M11.1 11.1l1.3 1.3M3.6 12.4l1.3-1.3M11.1 4.9l1.3-1.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-reload" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 16 16"><path d="M5 3v10M2.8 10.8L5 13l2.2-2.2M11 13V3M8.8 5.2L11 3l2.2 2.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2 8h12M8 2c1.8 1.8 1.8 10.2 0 12M8 2c-1.8 1.8-1.8 10.2 0 12" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+</svg>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="ws"><span class="ws-avatar">L</span> Life</div>
+    <button class="sb-item"><svg width="16" height="16"><use href="#i-search"/></svg>Search<span class="kbd">Ctrl K</span></button>
+    <button class="sb-item"><svg width="16" height="16"><use href="#i-journal"/></svg>Journal<span class="kbd">Ctrl J</span></button>
+    <button class="sb-item" id="sb-english"><svg width="16" height="16"><use href="#i-book"/></svg>English</button>
+    <div data-in="sb-tree">
+      <button class="sb-item sub" id="sb-topic1"><span class="tw">▶</span><span class="em">🏸</span>Sports and exercise</button>
+      <button class="sb-item sub" id="sb-topic2"><span class="tw">▼</span><span class="em">🏠</span>Daily life</button>
+      <button class="sb-item child2"><span class="em">☀️</span>Mornings and evenings</button>
+      <button class="sb-item child2"><span class="em">🧹</span>Home life and chores</button>
+      <button class="sb-item child2" id="sb-cluster"><span class="em">⏰</span>Habits and sleep</button>
+      <button class="sb-item sub" id="sb-topic3"><span class="tw">▶</span><span class="em">👨‍👩‍👧</span>Family</button>
+      <button class="sb-item sub" id="sb-vocab"><svg width="16" height="16" style="margin-left:-2px"><use href="#i-collect"/></svg>Vocabulary<span class="count">128</span></button>
+    </div>
+    <button class="sb-item"><svg width="16" height="16"><use href="#i-plus"/></svg>New page</button>
+    <div class="sb-label">Pages</div>
+    <button class="sb-item"><span class="em">🎵</span>Music</button>
+    <button class="sb-item"><span class="em">💼</span>Work log</button>
+    <button class="sb-item"><span class="em">📚</span>Reading list</button>
+  </aside>
+
+  <section class="main" id="main">
+    <div class="tabstrip">
+      <div class="tablist">
+        <div class="wtab" data-tab="english"><span class="wtab-icon"><svg width="15" height="15"><use href="#i-book"/></svg></span><span class="wtab-title">English</span><button class="wtab-close" aria-label="Close tab"><svg width="12" height="12"><use href="#i-x"/></svg></button></div>
+        <div class="wtab" data-tab="cluster"><span class="wtab-icon">⏰</span><span class="wtab-title">Habits and sleep</span><button class="wtab-close" aria-label="Close tab"><svg width="12" height="12"><use href="#i-x"/></svg></button></div>
+        <div class="wtab" data-tab="vocab"><span class="wtab-icon"><svg width="15" height="15"><use href="#i-collect"/></svg></span><span class="wtab-title">Vocabulary</span><button class="wtab-close" aria-label="Close tab"><svg width="12" height="12"><use href="#i-x"/></svg></button></div>
+        <div class="wtab" data-tab="web"><span class="wtab-icon"><svg width="15" height="15"><use href="#i-globe"/></svg></span><span class="wtab-title">Why we forget what we don't see</span><button class="wtab-close" aria-label="Close tab"><svg width="12" height="12"><use href="#i-x"/></svg></button></div>
+      </div>
+    </div>
+
+    <!-- ===== Bars ===== -->
+    <div class="view-bar" data-in="bar-english">
+      <button class="icon-btn" aria-label="Back"><svg width="16" height="16"><use href="#i-back"/></svg></button>
+      <button class="icon-btn" aria-label="Forward" disabled><svg width="16" height="16"><use href="#i-fwd"/></svg></button>
+      <span class="crumb"><svg width="14" height="14"><use href="#i-book"/></svg>English</span>
+      <span class="spacer"></span>
+      <button class="bar-btn"><svg width="15" height="15"><use href="#i-collect"/></svg>Vocabulary</button>
+      <button class="icon-btn" aria-label="More"><svg width="16" height="16"><use href="#i-dots"/></svg></button>
+    </div>
+    <div class="view-bar" data-in="bar-cluster">
+      <button class="icon-btn" aria-label="Back"><svg width="16" height="16"><use href="#i-back"/></svg></button>
+      <button class="icon-btn" aria-label="Forward" disabled><svg width="16" height="16"><use href="#i-fwd"/></svg></button>
+      <span class="crumb"><svg width="14" height="14"><use href="#i-book"/></svg>English</span><span class="crumb-sep">/</span><span class="crumb">Topics</span><span class="crumb-sep">/</span><span class="crumb">🏠 Daily life</span><span class="crumb-sep">/</span><span class="crumb">⏰ Habits and sleep</span>
+      <span class="spacer"></span>
+      <button class="icon-btn" aria-label="Page menu"><svg width="16" height="16"><use href="#i-dots"/></svg></button>
+    </div>
+    <div class="view-bar" data-in="bar-vocab">
+      <button class="icon-btn" aria-label="Back"><svg width="16" height="16"><use href="#i-back"/></svg></button>
+      <button class="icon-btn" aria-label="Forward" disabled><svg width="16" height="16"><use href="#i-fwd"/></svg></button>
+      <span class="crumb"><svg width="14" height="14"><use href="#i-book"/></svg>English</span><span class="crumb-sep">/</span><span class="crumb"><svg width="14" height="14"><use href="#i-collect"/></svg>Vocabulary</span>
+      <span class="spacer"></span>
+      <button class="icon-btn" aria-label="More"><svg width="16" height="16"><use href="#i-dots"/></svg></button>
+    </div>
+    <div class="web-bar" data-in="bar-web">
+      <button class="icon-btn" aria-label="Back"><svg width="16" height="16"><use href="#i-back"/></svg></button>
+      <button class="icon-btn" aria-label="Forward" disabled><svg width="16" height="16"><use href="#i-fwd"/></svg></button>
+      <button class="icon-btn" aria-label="Reload"><svg width="16" height="16"><use href="#i-reload"/></svg></button>
+      <div class="addr"><svg width="13" height="13"><use href="#i-lock"/></svg><span><b>lessons.example</b>/reading/why-we-forget</span></div>
+      <button class="icon-btn" aria-label="More"><svg width="16" height="16"><use href="#i-dots"/></svg></button>
+    </div>
+
+    <!-- ================= Set up ================= -->
+    <div class="scroller" data-in="v-setup">
+      <div class="setup">
+        <div class="big">📘</div>
+        <h1>English study</h1>
+        <p>A place for topic pages, the phrases you collect from them, and one list to review.</p>
+        <ul>
+          <li>A <b>Topics</b> database: one page per topic, your clusters inside it.</li>
+          <li>Select a phrase and press <span class="kbd" style="margin:0">Ctrl Shift C</span> to collect it with its sentence.</li>
+          <li>Every phrase in <b>Vocabulary</b>, with its meaning, notes and where you met it.</li>
+        </ul>
+        <button class="btn primary">Set up English study</button>
+      </div>
+    </div>
+
+    <!-- ================= Study page ================= -->
+    <div class="scroller" data-in="v-study">
+      <div class="page" style="max-width:1000px">
+        <div class="page-icon">📘</div>
+        <h1>English</h1>
+        <p class="lead">Aptis speaking, one topic at a time. Clusters first, then the mock test.</p>
+        <div class="db">
+          <div class="db-head"><h2>Topics</h2><span class="viewtab"><svg width="13" height="13"><use href="#i-page"/></svg>Table</span><span class="spacer"></span><button class="icon-btn" aria-label="Sort"><svg width="15" height="15"><use href="#i-sort"/></svg></button><button class="btn sm primary"><svg width="12" height="12"><use href="#i-plus"/></svg>New</button></div>
+          <table class="grid">
+            <thead><tr><th style="width:40%">Name</th><th>Status</th><th>Clusters</th><th>Terms</th><th>Mock test</th></tr></thead>
+            <tbody>
+              <tr><td class="t">🏸 Sports and exercise</td><td><span class="pill c-green">Done</span></td><td class="n">5</td><td class="n">46</td><td class="n">12 Dec</td></tr>
+              <tr><td class="t">🏠 Daily life</td><td><span class="pill c-amber">In progress</span></td><td class="n">5</td><td class="n">53</td><td class="n"></td></tr>
+              <tr><td class="t">👨‍👩‍👧 Family and relationships</td><td><span class="pill c-gray">Not started</span></td><td class="n">5</td><td class="n">29</td><td class="n"></td></tr>
+              <tr class="add-row"><td colspan="5">+ New</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="vocab-link"><svg width="22" height="22" style="color:var(--text-2)"><use href="#i-collect"/></svg><div><b>Vocabulary</b><div class="sub">128 terms · 9 without a meaning · 31 learning</div></div><button class="btn sm">Open</button></div>
+        <div class="blk ph" style="margin-top:14px">Notes around the database are ordinary blocks…</div>
+      </div>
+    </div>
+
+    <!-- ================= Cluster page ================= -->
+    <div class="scroller" data-in="v-cluster" id="cluster-scroller">
+      <div class="page">
+        <div class="page-icon">⏰</div>
+        <h1>Habits and sleep</h1>
+        <div class="terms" id="terms">
+          <div class="terms-head"><svg width="13" height="13"><use href="#i-collect"/></svg>Collected · <span id="term-count">7</span><span class="hint">Select a phrase, then <span class="kbd">Ctrl Shift C</span></span></div>
+          <div class="terms-list">
+            <span class="term" id="t-wind"><span class="st learning"></span>wind down</span>
+            <span class="term"><span class="st known"></span>night owl</span>
+            <span class="term"><span class="st learning"></span>stick to a routine</span>
+            <span class="term bare"><span class="st new"></span>sleep in</span>
+            <span class="term"><span class="st new"></span>a vicious circle</span>
+            <span class="term"><span class="st known"></span>doom-scrolling</span>
+            <span class="term" id="t-new" data-in="t-new"><span class="st new"></span>out of sight, out of mind</span>
+          </div>
+        </div>
+        <h2>Part 1 – sample answer</h2>
+        <div class="blk">I used to be a real <b>night owl</b>. I'd lie in bed scrolling until two in the morning, then <b>sleep in</b> and feel awful all day.</div>
+        <div class="blk" id="b-sentence">The thing that made all the difference was keeping the phone out of the bedroom – <span class="sel-text" id="sel-phrase">out of sight, out of mind</span>.</div>
+        <div class="blk" id="b-sentence-2" data-in="sel2"><span class="sel-text" id="sel-long">Now I read for twenty minutes to wind down, and I usually fall asleep before eleven.</span></div>
+        <div class="blk" data-in="nosel2">Now I read for twenty minutes to wind down, and I usually fall asleep before eleven.</div>
+        <h2>Core language</h2>
+        <table class="simple">
+          <tr><th>Expression</th><th>Vietnamese</th><th>Example</th></tr>
+          <tr><td>stick to a routine</td><td>duy trì thói quen</td><td><i>The hardest part is sticking to a routine.</i></td></tr>
+          <tr><td>a vicious circle</td><td>vòng luẩn quẩn</td><td><i>Bad sleep and stress become a vicious circle.</i></td></tr>
+        </table>
+        <div class="callout"><span class="ic">💡</span><div>Part 4: talk for two minutes about a habit you changed. Use three collected phrases.</div></div>
+      </div>
+    </div>
+
+    <!-- ================= Vocabulary ================= -->
+    <div class="scroller" data-in="v-vocab">
+      <div class="vocab">
+        <div class="vocab-title"><h1>Vocabulary</h1><span>128 terms</span></div>
+        <div class="vtools">
+          <div class="vsearch"><svg width="14" height="14"><use href="#i-search"/></svg>Search phrases and meanings</div>
+          <button class="fbtn">Topic: all<svg width="12" height="12"><use href="#i-chev-down"/></svg></button>
+          <button class="fbtn">Status: all<svg width="12" height="12"><use href="#i-chev-down"/></svg></button>
+          <button class="fbtn" id="f-nomeaning">No meaning <span class="n">9</span></button>
+          <span class="spacer"></span>
+          <button class="fbtn"><svg width="13" height="13"><use href="#i-sort"/></svg>Newest first</button>
+        </div>
+        <table class="grid vgrid">
+          <thead><tr><th style="width:24%">Phrase</th><th style="width:26%">Meaning</th><th>Status</th><th>Topic</th><th>Places</th><th>Collected</th></tr></thead>
+          <tbody id="vrows">
+            <tr id="v-oos"><td class="p">out of sight, out of mind</td><td class="m">xa mặt cách lòng</td><td class="s"><span><i class="st new dot"></i>New</span></td><td>🏠 Daily life</td><td class="c">1</td><td class="c">19 Dec</td></tr>
+            <tr><td class="p">wind down</td><td class="m">thư giãn dần (trước khi ngủ)</td><td class="s"><span><i class="st learning dot"></i>Learning</span></td><td>🏠 Daily life</td><td class="c">3</td><td class="c">18 Dec</td></tr>
+            <tr data-nm><td class="p">sleep in</td><td class="m empty" id="v-edit">Add a meaning</td><td class="s"><span><i class="st new dot"></i>New</span></td><td>🏠 Daily life</td><td class="c">1</td><td class="c">18 Dec</td></tr>
+            <tr><td class="p">a vicious circle</td><td class="m">vòng luẩn quẩn</td><td class="s"><span><i class="st new dot"></i>New</span></td><td>🏠 Daily life</td><td class="c">2</td><td class="c">17 Dec</td></tr>
+            <tr><td class="p">stick to a routine</td><td class="m">duy trì thói quen</td><td class="s"><span><i class="st learning dot"></i>Learning</span></td><td>🏸 Sports and exercise</td><td class="c">4</td><td class="c">11 Dec</td></tr>
+            <tr data-nm><td class="p">squeeze in a workout</td><td class="m empty">Add a meaning</td><td class="s"><span><i class="st new dot"></i>New</span></td><td>🏸 Sports and exercise</td><td class="c">1</td><td class="c">10 Dec</td></tr>
+            <tr><td class="p">work up a sweat</td><td class="m">vận động đến đổ mồ hôi</td><td class="s"><span><i class="st known dot"></i>Known</span></td><td>🏸 Sports and exercise</td><td class="c">2</td><td class="c">9 Dec</td></tr>
+            <tr><td class="p">keep track of</td><td class="m">theo dõi</td><td class="s"><span><i class="st known dot"></i>Known</span></td><td>🏸 Sports and exercise</td><td class="c">5</td><td class="c">9 Dec</td></tr>
+            <tr data-nm><td class="p">push yourself harder</td><td class="m empty">Add a meaning</td><td class="s"><span><i class="st new dot"></i>New</span></td><td>🏸 Sports and exercise</td><td class="c">1</td><td class="c">8 Dec</td></tr>
+            <tr><td class="p">clear my head</td><td class="m">làm đầu óc thoải mái</td><td class="s"><span><i class="st learning dot"></i>Learning</span></td><td>🏸 Sports and exercise</td><td class="c">2</td><td class="c">8 Dec</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ================= Web tab ================= -->
+    <div class="web-view" data-in="v-web" id="web-view">
+      <div class="site-head"><b>Lessons</b><span>Reading</span><span>Listening</span><span>Grammar</span></div>
+      <div class="site-body">
+        <div class="kicker">Reading · B2</div>
+        <h1>Why we forget what we don't see</h1>
+        <div class="by">6 minute read</div>
+        <p>Psychologists have a name for it: the mere-exposure effect. The more often we notice something, the more we tend to like it, and the less often we notice it, the faster it fades.</p>
+        <p><span class="sel-text" id="web-sel">Out of sight, out of mind is more than a proverb; it is how attention works.</span> A habit you never see is a habit you rarely start.</p>
+        <p>That is why the advice to put your running shoes by the door works so well. It is not about willpower at all.</p>
+      </div>
+    </div>
+
+    <!-- ================= Cards and menus (anchored by place()) ================= -->
+    <div class="card collect" id="collect" data-in="collect">
+      <div class="card-kicker"><span class="ok"><svg width="12" height="12"><use href="#i-tick"/></svg>Collected</span><span>· Habits and sleep</span></div>
+      <div class="card-phrase">out of sight, out of mind</div>
+      <div class="field"><label>Meaning</label><span class="val suggest"><span>xa mặt cách lòng</span></span><span class="src-tag">Google Translate</span></div>
+      <div class="card-ctx">“…keeping the phone out of the bedroom – <b>out of sight, out of mind</b>.”</div>
+      <div class="card-foot"><span><span class="kbd">Enter</span> Save meaning</span><span><span class="kbd">Esc</span> Skip</span><span style="margin-left:auto">Type to replace</span></div>
+    </div>
+
+    <div class="card collect" id="collect-again" data-in="collect-again">
+      <div class="card-kicker"><span class="ok"><svg width="12" height="12"><use href="#i-tick"/></svg>Already collected</span><span>· +1 place (2 in all)</span></div>
+      <div class="card-phrase">wind down</div>
+      <div class="card-meaning"><span class="lbl">Meaning</span>thư giãn dần (trước khi ngủ)</div>
+      <div class="card-ctx">This sentence is added to its places. The term keeps its meaning and notes.</div>
+      <div class="card-foot"><span><span class="kbd">Enter</span> Open term</span><span><span class="kbd">Esc</span> Close</span></div>
+    </div>
+
+    <div class="card hover" id="hover" data-in="hover">
+      <div class="row1"><div class="card-phrase">wind down</div><span class="status-tag"><i class="st learning dot" style="width:7px;height:7px"></i>Learning</span></div>
+      <div class="meaning">thư giãn dần (trước khi ngủ)</div>
+      <div class="quote">Now I read for twenty minutes to <b>wind down</b>, and I usually fall asleep before eleven.</div>
+      <div class="others">and 2 more places · Mornings and evenings, Sports and exercise</div>
+    </div>
+
+    <div class="menu" id="chip-menu" data-in="chip-menu">
+      <button class="menu-item"><svg width="16" height="16"><use href="#i-ext"/></svg>Open</button>
+      <button class="menu-item"><svg width="16" height="16"><use href="#i-dup"/></svg>Open in new tab</button>
+      <button class="menu-item hl"><svg width="16" height="16"><use href="#i-tick"/></svg>Status<span class="chev">Learning ›</span></button>
+      <div class="menu-sep"></div>
+      <button class="menu-item"><svg width="16" height="16"><use href="#i-x"/></svg>Remove from this page</button>
+      <button class="menu-item danger"><svg width="16" height="16"><use href="#i-trash"/></svg>Delete term</button>
+    </div>
+
+    <div class="card tcard" id="tcard" data-in="tcard">
+      <div class="tcard-head"><span class="lang">English</span><svg width="12" height="12"><use href="#i-fwd"/></svg><span class="lang">Vietnamese</span><button class="icon-btn" aria-label="Close"><svg width="12" height="12"><use href="#i-x"/></svg></button></div>
+      <div class="tcard-src">Now I read for twenty minutes to wind down, and I usually fall asleep before eleven.</div>
+      <div class="tcard-out">Bây giờ tôi đọc sách hai mươi phút để thư giãn, và tôi thường ngủ trước mười một giờ.</div>
+      <div class="tcard-act"><button class="btn sm"><svg width="13" height="13"><use href="#i-copy"/></svg>Copy</button><span class="via">Google Translate · Ctrl Shift X</span></div>
+    </div>
+
+    <div class="card tcard err" id="tcard-err" data-in="tcard-err">
+      <div class="tcard-head"><span class="lang">Detect</span><svg width="12" height="12"><use href="#i-fwd"/></svg><span class="lang">Vietnamese</span><button class="icon-btn" aria-label="Close"><svg width="12" height="12"><use href="#i-x"/></svg></button></div>
+      <div class="tcard-src">Now I read for twenty minutes to wind down, and I usually fall asleep before eleven.</div>
+      <div class="tcard-out"><svg width="16" height="16" style="margin-top:2px"><use href="#i-warn"/></svg><span>Translation is unavailable: Google Translate did not answer (429, too many requests). Try again in a minute.</span></div>
+      <div class="tcard-act"><button class="btn sm"><svg width="13" height="13"><use href="#i-reload"/></svg>Try again</button><span class="via">Nothing else was sent</span></div>
+    </div>
+
+    <div class="card tcard" id="tcard-web" data-in="tcard-web">
+      <div class="tcard-head"><span class="lang">English</span><svg width="12" height="12"><use href="#i-fwd"/></svg><span class="lang">Vietnamese</span><button class="icon-btn" aria-label="Close"><svg width="12" height="12"><use href="#i-x"/></svg></button></div>
+      <div class="tcard-src">Out of sight, out of mind is more than a proverb; it is how attention works.</div>
+      <div class="tcard-out">Xa mặt cách lòng không chỉ là một câu tục ngữ; đó là cách sự chú ý vận hành.</div>
+      <div class="tcard-act"><button class="btn sm"><svg width="13" height="13"><use href="#i-copy"/></svg>Copy</button><span class="via">Google Translate · Ctrl Shift X</span></div>
+    </div>
+    <div class="native-note" id="native-note" data-in="tcard-web"><i></i>MyNote's own view, drawn over the web page</div>
+
+    <div class="toast" data-in="toast">Select text inside one line to collect it (at most 200 characters).<button>OK</button></div>
+
+    <!-- ================= Term in the side peek ================= -->
+    <aside class="peek" data-in="peek">
+      <div class="peek-bar">
+        <button class="icon-btn" aria-label="Close"><svg width="16" height="16"><use href="#i-x"/></svg></button>
+        <button class="icon-btn" aria-label="Open as full page"><svg width="16" height="16"><use href="#i-ext"/></svg></button>
+        <span class="crumb" style="color:var(--text-3)">English / Vocabulary</span>
+        <span class="spacer"></span>
+        <span style="font-size:12px;color:var(--text-3)">Saved</span>
+        <button class="icon-btn" aria-label="More"><svg width="16" height="16"><use href="#i-dots"/></svg></button>
+      </div>
+      <div class="peek-scroll">
+        <div class="term-view">
+          <div class="kind"><svg width="13" height="13"><use href="#i-collect"/></svg>Term · collected 19 Dec</div>
+          <h1>out of sight, out of mind</h1>
+          <div class="props">
+            <div class="k">Meaning</div><div class="v"><div class="meaning-box">xa mặt cách lòng</div></div>
+            <div class="k">Status</div><div class="v"><div class="seg status"><button aria-pressed="true">New</button><button>Learning</button><button>Known</button></div></div>
+            <div class="k">Topic</div><div class="v" style="color:var(--text-2)">🏠 Daily life</div>
+          </div>
+          <div class="sect">Where you met it · 2</div>
+          <div class="ctx-list">
+            <div class="ctx">
+              <div class="quote">The thing that made all the difference was keeping the phone out of the bedroom – <b>out of sight, out of mind</b>.</div>
+              <div class="from">⏰ Habits and sleep · 19 Dec<button class="go"><svg width="12" height="12"><use href="#i-ext"/></svg>Go to</button></div>
+            </div>
+            <div class="ctx gone">
+              <div class="quote">Leave your trainers by the door: <b>out of sight, out of mind</b> works both ways.</div>
+              <div class="from"><svg width="12" height="12"><use href="#i-warn"/></svg>🏸 My exercise habits · the line was deleted; its sentence is kept</div>
+            </div>
+          </div>
+          <div class="sect">Notes</div>
+          <div class="blk bul">Means: if you don't see something, you soon stop thinking about it.</div>
+          <div class="blk bul">Paraphrase: <i>“what you don't see, you soon forget”</i>, <i>“far from the eyes, far from the heart”</i>.</div>
+          <div class="blk bul">Use it in Part 3/4 when talking about phones, habits, long-distance friends.</div>
+          <div class="blk ph">Write anything here…</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ================= Settings › Translation ================= -->
+    <div class="scrim" data-in="settings">
+      <div class="dialog settings">
+        <nav class="set-nav">
+          <div class="h">Settings</div>
+          <button><svg width="15" height="15"><use href="#i-color"/></svg>Appearance</button>
+          <button><svg width="15" height="15"><use href="#i-edit"/></svg>Spellcheck</button>
+          <button class="on"><svg width="15" height="15"><use href="#i-translate"/></svg>Translation</button>
+          <button><svg width="15" height="15"><use href="#i-lock"/></svg>Password lock</button>
+        </nav>
+        <div class="set-main">
+          <h2>Translation</h2>
+          <div class="sub">This device only. Off until you turn it on.</div>
+          <div class="set-row"><div class="txt"><b>Translate selected text</b><span>Ctrl Shift X, or Translate in the right-click menu. Also fills a collected phrase's meaning.</span></div><span class="switch on"></span></div>
+          <div class="set-row"><div class="txt"><b>From</b></div><span class="select">Detect language<svg width="12" height="12"><use href="#i-chev-down"/></svg></span></div>
+          <div class="set-row"><div class="txt"><b>To</b></div><span class="select">Vietnamese<svg width="12" height="12"><use href="#i-chev-down"/></svg></span></div>
+          <div class="set-row"><div class="txt"><b>Service</b><span>Google Translate's public web address, with no key or account. Unofficial: Google may limit or change it.</span></div><span class="select">Google Translate<svg width="12" height="12"><use href="#i-chev-down"/></svg></span></div>
+          <div class="note"><b>What is sent:</b> only the text you selected (for a collected phrase, the phrase alone), only when you ask, over https to translate.googleapis.com, without cookies. Never the page, never while you type.</div>
+          <div class="note warn"><svg width="16" height="16" style="flex:none;margin-top:1px"><use href="#i-lock"/></svg><span>This workspace has the password lock on. Text you translate leaves this computer, unencrypted at Google's end.</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ===== Design controls ===== -->
+<div class="design" id="design">
+  <header>P15 design <button id="theme">Dark</button><button id="min">–</button></header>
+  <div class="states" id="states"></div>
+  <div class="notes" id="notes"></div>
+</div>
+
+<script>
+const STATES = {
+  setup: {
+    label: '1 · Set up', tab: 'english', sb: 'sb-english',
+    show: ['bar-english', 'v-setup'],
+    notes: `<h3>English in the sidebar (§14.6)</h3><ul>
+      <li>A fixed <b>English</b> entry beside the Journal. Until it is set up, it opens this page.</li>
+      <li><b>Set up English study</b> creates, in one transaction, the English page, a <b>Topics</b> database in it and the (hidden) vocabulary.</li>
+      <li>Only one per workspace. It can be renamed, never moved, duplicated or trashed.</li></ul>`,
+  },
+  study: {
+    label: '2 · English page', tab: 'english', sb: 'sb-english',
+    show: ['bar-english', 'v-study', 'sb-tree'],
+    notes: `<h3>The study page</h3><ul>
+      <li>Shown and edited like a page: notes can sit around the database.</li>
+      <li><b>Topics</b> is an ordinary database: each row is a topic page; clusters are sub-pages you lay out yourself. Its properties are yours to change (Status, Mock test…); <b>Terms</b> is a count MyNote adds to the view.</li>
+      <li>The sidebar shows the topics and their pages under English, then <b>Vocabulary</b> with its count.</li>
+      <li>The bar's <b>Vocabulary</b> button and the card below open the list.</li></ul>`,
+  },
+  cluster: {
+    label: '3 · Cluster + chips', tab: 'cluster', sb: 'sb-cluster',
+    show: ['bar-cluster', 'v-cluster', 'sb-tree', 'nosel2', 'term-pre'],
+    notes: `<h3>A cluster page</h3><ul>
+      <li>Under the title, the <b>Collected</b> row: one chip per term met on <b>this page only</b> (a topic page shows its own, not its clusters'), in the order collected.</li>
+      <li>A dot gives the status: grey new, amber learning, green known. A <b>dashed</b> chip has no meaning yet (“sleep in”).</li>
+      <li>The row is drawn outside the editor: it cannot be typed into, selected as text or deleted by Backspace.</li>
+      <li>Shown only on pages under English. Past about two lines it folds behind “+N more”.</li>
+      <li>The text itself is never marked: the page reads as you wrote it.</li></ul>`,
+  },
+  collect: {
+    label: '4 · Ctrl+Shift+C', tab: 'cluster', sb: 'sb-cluster', just: true,
+    show: ['bar-cluster', 'v-cluster', 'sb-tree', 'nosel2', 'collect', 't-new', 'sel'],
+    notes: `<h3>Collecting a phrase</h3><ul>
+      <li>Select <b>out of sight, out of mind</b>, press <b>Ctrl+Shift+C</b> (or Collect in the right-click menu). The term exists at once and its chip appears in the row.</li>
+      <li>A card under the selection: the <b>Meaning</b> box holds the caret. With translation on, it is filled with the translation, selected and faded: <b>Enter</b> keeps it, typing replaces it, <b>Esc</b> or a click elsewhere leaves it empty.</li>
+      <li>The card shows the sentence cut around the phrase; that sentence is stored as it is now.</li>
+      <li>The caret goes back where it was, so reading goes on.</li>
+      <li>Only the phrase is sent to Google Translate, never the sentence.</li></ul>`,
+  },
+  again: {
+    label: '4b · Collect again', tab: 'cluster', sb: 'sb-cluster',
+    show: ['bar-cluster', 'v-cluster', 'sb-tree', 'sel2', 'collect-again', 't-new'],
+    notes: `<h3>A phrase you already have</h3><ul>
+      <li>Matched by its key (case, spaces and outer punctuation ignored), so “Wind down,” is the same term.</li>
+      <li>The sentence is added to the term's places; no second term. The card shows the meaning it already has, and Enter opens the term.</li>
+      <li>The same phrase in the same line again adds nothing.</li></ul>`,
+  },
+  refused: {
+    label: '4c · Refused', tab: 'cluster', sb: 'sb-cluster',
+    show: ['bar-cluster', 'v-cluster', 'sb-tree', 'nosel2', 't-new', 'toast'],
+    notes: `<h3>What cannot be collected</h3><ul>
+      <li>A selection across lines, over 200 characters, block selection, code and equations: a notice says why, nothing is written.</li>
+      <li>Outside English, Ctrl+Shift+C does nothing and Collect is not in the menu.</li></ul>`,
+  },
+  hover: {
+    label: '5 · Hover a chip', tab: 'cluster', sb: 'sb-cluster', hl: 't-wind',
+    show: ['bar-cluster', 'v-cluster', 'sb-tree', 'nosel2', 't-new', 'hover'],
+    notes: `<h3>Hover: the context without opening</h3><ul>
+      <li>After 300 ms, as a mention's card: the phrase, its status, the meaning, and the sentence from <b>this page</b> with the phrase marked.</li>
+      <li>“and 2 more places” names the other pages it was met on.</li>
+      <li>Moving into the card keeps it open. Nothing is loaded from the network.</li></ul>`,
+  },
+  menu: {
+    label: '6 · Chip menu', tab: 'cluster', sb: 'sb-cluster', hl: 't-wind',
+    show: ['bar-cluster', 'v-cluster', 'sb-tree', 'nosel2', 't-new', 'chip-menu'],
+    notes: `<h3>Right-click on a chip</h3><ul>
+      <li><b>Open</b> (the side peek), <b>Open in new tab</b>, <b>Status ›</b>.</li>
+      <li><b>Remove from this page</b> takes this page's places off the term. A term left with no place, no meaning and no note is deleted.</li>
+      <li><b>Delete term</b> deletes it everywhere, with an Undo notice.</li>
+      <li>Collecting is not part of the editor's undo: these are the way back.</li></ul>`,
+  },
+  peek: {
+    label: '7 · Term in the peek', tab: 'cluster', sb: 'sb-cluster', peek: true, hl: 't-new',
+    show: ['bar-cluster', 'v-cluster', 'sb-tree', 'nosel2', 't-new', 'peek'],
+    notes: `<h3>A click on a chip</h3><ul>
+      <li>Opens the term in the <b>side peek</b> (Ctrl+click: a new tab; middle button: a tab behind), like a database record.</li>
+      <li>On top: the phrase (renaming it is allowed unless another term has the same key), <b>Meaning</b>, <b>Status</b>, and the topic it came from.</li>
+      <li><b>Where you met it</b>: each sentence with the phrase marked, its page and day, <b>Go to</b> opens the page and flashes the line. A deleted line keeps its sentence and says so.</li>
+      <li><b>Notes</b>: a full editor (lists, toggles, tables…) for meanings, paraphrases, collocations, your own examples. Nothing is written until you type, so a term without notes is one row.</li></ul>`,
+  },
+  vocab: {
+    label: '8 · Vocabulary', tab: 'vocab', sb: 'sb-vocab',
+    show: ['bar-vocab', 'v-vocab', 'sb-tree'],
+    notes: `<h3>Every term in one list</h3><ul>
+      <li>A tab of its own, from the sidebar, the English page or its bar.</li>
+      <li>Phrase, <b>Meaning</b> (click to edit in place), Status, Topic (where it was first met), Places, Collected.</li>
+      <li>Search phrases and meanings (accents optional, as in search); filters by topic and status; <b>No meaning</b> lists what is left to fill.</li>
+      <li>A row opens the term in the side peek.</li>
+      <li>Not a database: terms carry their sentences, which no property holds. Flashcards come later on the same data.</li></ul>`,
+  },
+  vocabedit: {
+    label: '8b · No meaning', tab: 'vocab', sb: 'sb-vocab', nomeaning: true,
+    show: ['bar-vocab', 'v-vocab', 'sb-tree'],
+    notes: `<h3>Filling meanings in one pass</h3><ul>
+      <li><b>No meaning</b> on: only the dashed terms.</li>
+      <li>Click a meaning cell to type; Enter saves and moves to the next row, Esc takes the draft back.</li>
+      <li>With translation on, Ctrl+Shift+X in an empty cell fills it with the phrase's translation, selected, as in the collect card.</li></ul>`,
+  },
+  translate: {
+    label: '9 · Ctrl+Shift+X', tab: 'cluster', sb: 'sb-cluster',
+    show: ['bar-cluster', 'v-cluster', 'sb-tree', 'sel2', 't-new', 'tcard'],
+    notes: `<h3>Translate anywhere</h3><ul>
+      <li>Select text, press <b>Ctrl+Shift+X</b> (or Translate in the right-click menu): any page, the side peek, the Journal and its read-only views, a term, a web tab.</li>
+      <li>A card under the selection: the languages, the text, the translation, Copy. Esc or a click elsewhere closes it.</li>
+      <li>At most 5,000 characters. Only the selection is sent, only now.</li>
+      <li>On a page under English the card adds nothing: collect with Ctrl+Shift+C, which translates the phrase for you.</li></ul>`,
+  },
+  error: {
+    label: '9b · Translation fails', tab: 'cluster', sb: 'sb-cluster',
+    show: ['bar-cluster', 'v-cluster', 'sb-tree', 'sel2', 't-new', 'tcard-err'],
+    notes: `<h3>When Google does not answer</h3><ul>
+      <li>The address is unofficial, so it may refuse (429), change or time out (10 s). The card says so, with <b>Try again</b>.</li>
+      <li>Collecting never waits for it: the term is made and its meaning stays empty (a dashed chip).</li>
+      <li>Another service (Google Cloud with a key, or an AI model) can replace it without changing these cards.</li></ul>`,
+  },
+  web: {
+    label: '10 · In a web tab', tab: 'web', sb: '',
+    show: ['bar-web', 'v-web', 'tcard-web'],
+    notes: `<h3>Translating in a web tab</h3><ul>
+      <li>The same keys and the same card. MyNote takes Ctrl+Shift+X before the site does.</li>
+      <li>A web page is a native view drawn over MyNote, so the card is a small view of MyNote's own placed over the page at the selection (how exactly is settled by the P15.1 spike).</li>
+      <li>The selection is read in an isolated world: the site's scripts never see MyNote.</li>
+      <li>No Collect here: a web page is not under English. Copy, then paste into a cluster.</li></ul>`,
+  },
+  settings: {
+    label: '11 · Settings', tab: 'cluster', sb: 'sb-cluster',
+    show: ['bar-cluster', 'v-cluster', 'sb-tree', 'nosel2', 't-new', 'settings'],
+    notes: `<h3>Settings › Translation</h3><ul>
+      <li>Per device, <b>off by default</b>. While off, Ctrl+Shift+X opens this section.</li>
+      <li>From (detect), To (Vietnamese), and the service, Google Translate's public address for now.</li>
+      <li>Says plainly what is sent and where. With the password lock on, a warning that translated text leaves the computer.</li></ul>`,
+  },
+};
+
+const statesEl = document.getElementById('states');
+const notesEl = document.getElementById('notes');
+const main = document.getElementById('main');
+
+function show(key) {
+  const s = STATES[key];
+  for (const el of document.querySelectorAll('[data-in]')) {
+    if (s.show.includes(el.dataset.in)) el.removeAttribute('data-show');
+    else el.setAttribute('data-show', '');
+  }
+  for (const tab of document.querySelectorAll('.wtab')) tab.classList.toggle('active', tab.dataset.tab === s.tab);
+  for (const item of document.querySelectorAll('.sb-item')) item.classList.toggle('active', !!s.sb && item.id === s.sb);
+  main.classList.toggle('peek-open', !!s.peek);
+  document.getElementById('sel-phrase').classList.toggle('sel-text', s.show.includes('sel'));
+  for (const t of document.querySelectorAll('.term')) t.classList.toggle('hl', t.id === s.hl);
+  const fresh = document.getElementById('t-new');
+  fresh.classList.remove('just');
+  if (s.just) { void fresh.offsetWidth; fresh.classList.add('just'); }
+  document.getElementById('term-count').textContent = s.show.includes('t-new') ? '7' : '6';
+  document.getElementById('f-nomeaning').setAttribute('aria-pressed', String(!!s.nomeaning));
+  for (const row of document.querySelectorAll('#vrows tr')) row.hidden = !!s.nomeaning && !row.hasAttribute('data-nm');
+  const edit = document.getElementById('v-edit');
+  edit.classList.toggle('editing', !!s.nomeaning);
+  edit.innerHTML = s.nomeaning ? '<div>ngủ nướng<span class="caret" style="display:inline-block;width:1.5px;height:1.1em;background:var(--text);margin-left:1px"></span></div>' : 'Add a meaning';
+  for (const b of statesEl.children) b.setAttribute('aria-pressed', String(b.dataset.key === key));
+  notesEl.innerHTML = s.notes;
+  requestAnimationFrame(place);
+  location.hash = key;
+}
+
+function at(el, anchor, dx = 0, dy = 6) {
+  const m = main.getBoundingClientRect();
+  const r = anchor.getBoundingClientRect();
+  const w = el.offsetWidth;
+  el.style.left = Math.max(8, Math.min(r.left - m.left + dx, m.width - w - 12)) + 'px';
+  el.style.top = r.bottom - m.top + dy + 'px';
+}
+
+function place() {
+  at(document.getElementById('collect'), document.getElementById('sel-phrase'), -40);
+  at(document.getElementById('collect-again'), document.getElementById('sel-long'), 120);
+  at(document.getElementById('hover'), document.getElementById('t-wind'), 0, 8);
+  at(document.getElementById('chip-menu'), document.getElementById('t-wind'), 30, 4);
+  at(document.getElementById('tcard'), document.getElementById('sel-long'), 40);
+  at(document.getElementById('tcard-err'), document.getElementById('sel-long'), 40);
+  const web = document.getElementById('tcard-web');
+  at(web, document.getElementById('web-sel'), 60);
+  const note = document.getElementById('native-note');
+  note.style.left = parseFloat(web.style.left) + 'px';
+  note.style.top = parseFloat(web.style.top) + web.offsetHeight + 6 + 'px';
+}
+addEventListener('resize', place);
+for (const el of document.querySelectorAll('.scroller, .web-view')) el.addEventListener('scroll', place);
+
+for (const [key, s] of Object.entries(STATES)) {
+  const b = document.createElement('button');
+  b.textContent = s.label;
+  b.dataset.key = key;
+  b.addEventListener('click', () => show(key));
+  statesEl.append(b);
+}
+document.getElementById('theme').addEventListener('click', (e) => {
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : '';
+  e.target.textContent = dark ? 'Light' : 'Dark';
+});
+document.getElementById('min').addEventListener('click', () => document.getElementById('design').classList.toggle('min'));
+show(location.hash.slice(1) in STATES ? location.hash.slice(1) : 'cluster');
+</script>
+</body>
+</html>
