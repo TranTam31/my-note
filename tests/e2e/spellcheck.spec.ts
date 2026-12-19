@@ -155,7 +155,8 @@ test('the right-click menu in an input: Copy, Cut, Paste and Select all', async 
   await title.fill('Alpha');
   await title.press('Control+a');
 
-  // No spelling items in an input with nothing misspelt; the editing commands, with their keys.
+  // No spelling items in an input with nothing misspelt; the editing commands, with their keys,
+  // then Translate, offered for selected text (§14.6).
   await title.click({ button: 'right' });
   const menu = page.getByTestId('text-menu');
   await expect(menu).toBeVisible();
@@ -165,6 +166,7 @@ test('the right-click menu in an input: Copy, Cut, Paste and Select all', async 
     /^Paste\s*Ctrl\+V$/,
     /^Paste as plain text\s*Ctrl\+Shift\+V$/,
     /^Select all\s*Ctrl\+A$/,
+    /^Translate\s*Ctrl\+Shift\+X$/,
   ]);
   await expect(menu.getByTestId('text-menu-suggestion')).toHaveCount(0);
   await menu.getByTestId('text-menu-copy').click();

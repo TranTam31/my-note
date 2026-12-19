@@ -378,6 +378,10 @@ test('an image opens over the window, zooms at the pointer, moves and closes', a
   const viewer = page.getByTestId('image-viewer');
   const shown = viewer.getByTestId('image-viewer-picture');
   await expect(shown).toHaveAttribute('data-scale', /./);
+  // The dialog opens with a short scale-in: measured during it, every box is a little off.
+  await viewer.evaluate((el) =>
+    Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+  );
   const scale = async () => Number(await shown.getAttribute('data-scale'));
   const fitted = await scale();
   expect(fitted).toBeLessThan(1);

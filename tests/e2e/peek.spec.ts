@@ -81,7 +81,8 @@ test('a page has the same width in a tab and in the side peek; Page layout sets 
     await launched.app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0]!.setContentSize(1800, 900),
     );
-    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1800);
+    // Windows may give a scaled window a pixel or two more than asked (125 %, 175 %).
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeGreaterThanOrEqual(1800);
     await expectMainPage(page, 'Getting started');
     const link = page.getByTestId('sidebar-link').filter({ hasText: 'Tuần 2' });
 
@@ -89,7 +90,8 @@ test('a page has the same width in a tab and in the side peek; Page layout sets 
     await link.click();
     await expectMainPage(page, 'Tuần 2');
     const inTab = await column(mainView(page));
-    expect(inTab).toBeLessThanOrEqual(760);
+    // Boxes are read in fractions of a pixel at a scaled display (760.00006).
+    expect(inTab).toBeLessThanOrEqual(760.5);
     expect(inTab).toBeLessThan(await inner(mainView(page)));
 
     // In a side peek wider than that column: the same column, not the whole panel.
