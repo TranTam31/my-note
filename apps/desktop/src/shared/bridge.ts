@@ -51,6 +51,7 @@ import type {
   CollectedTerm,
   PageTerm,
   TermDetails,
+  VocabularyTerm,
   StudyOverview,
   TrashEntry,
   TreeChange,
@@ -93,6 +94,7 @@ export type {
   CollectedTerm,
   PageTerm,
   TermDetails,
+  VocabularyTerm,
   TermStatus,
   StudyOverview,
   TrashEntry,
@@ -354,6 +356,27 @@ export type JournalMode =
       hide?: TopicSource[];
     };
 
+/** How the vocabulary view lists terms (§14.6). */
+export const VOCABULARY_SORTS = ['newest', 'oldest', 'phrase', 'topic'] as const;
+export type VocabularySort = (typeof VOCABULARY_SORTS)[number];
+
+/**
+ * What a tab on the study block shows besides its page (§14.6): the vocabulary view with its
+ * search, filters and sort. Kept with the tab like a Journal mode.
+ */
+export interface StudyMode {
+  kind: 'vocabulary';
+  /** The search box's text. */
+  search?: string;
+  /** A Topics record's ID, or 'none' for terms without a topic. */
+  topic?: string;
+  status?: TermStatus;
+  /** Only terms without a meaning. */
+  noMeaning?: true;
+  /** Newest first when left out. */
+  sort?: VocabularySort;
+}
+
 export interface View {
   main: string;
   peek?: string;
@@ -361,6 +384,8 @@ export interface View {
   journalWeek?: string;
   /** A Journal view's month, year or topic; the weeks when left out (§14.3). */
   journal?: JournalMode;
+  /** A study tab's vocabulary view; the study page when left out (§14.6). */
+  study?: StudyMode;
   scroll?: {
     main: number;
     peek?: number;
@@ -692,6 +717,8 @@ export interface Operations {
   'terms.forPage': { payload: { pageId: string }; result: PageTerm[] };
   /** A live term with its places, for the term view (§14.6). */
   'terms.get': { payload: { id: string }; result: TermDetails };
+  /** Every live term, newest first, for the vocabulary view (§14.6). */
+  'terms.list': { payload: Record<string, never>; result: VocabularyTerm[] };
   /** Takes a page's places off a term; deletes it when nothing else is left (§14.6). */
   'terms.removeFromPage': { payload: { id: string; pageId: string }; result: { deleted: boolean } };
   /** Deletes a term with its note; `terms.restore` undoes it. */
@@ -901,6 +928,7 @@ export const OPERATION_NAMES = [
   'terms.update',
   'terms.forPage',
   'terms.get',
+  'terms.list',
   'terms.removeFromPage',
   'terms.delete',
   'terms.restore',

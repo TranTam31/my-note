@@ -90,7 +90,13 @@ export function newTab(pageId: string, view?: View): Tab {
 function sameView(a: View, b: View): boolean {
   // The weeks view shows one week: another week is another view (§14.3).
   const shown = (view: View) =>
-    JSON.stringify([view.main, view.peek ?? null, view.journal ?? null, view.journalWeek ?? null]);
+    JSON.stringify([
+      view.main,
+      view.peek ?? null,
+      view.journal ?? null,
+      view.journalWeek ?? null,
+      view.study ?? null,
+    ]);
   return shown(a) === shown(b);
 }
 
@@ -157,6 +163,7 @@ function withoutPeek(view: View): View {
   const out: View = { main: view.main };
   if (view.journalWeek !== undefined) out.journalWeek = view.journalWeek;
   if (view.journal) out.journal = view.journal;
+  if (view.study) out.study = view.study;
   if (view.scroll) {
     out.scroll = { main: view.scroll.main };
     if (view.scroll.mainAnchor) out.scroll.mainAnchor = view.scroll.mainAnchor;
@@ -191,7 +198,7 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
   switch (action.type) {
     case 'navigate':
       return withActive(state, (tab) =>
-        tab.current.main === action.pageId && !tab.current.peek
+        tab.current.main === action.pageId && !tab.current.peek && !tab.current.study
           ? tab
           : {
               ...tab,

@@ -201,6 +201,8 @@ export interface StudyOverview {
    * place of each database on it (Topics), that database's records.
    */
   children: SidebarPage[];
+  /** How many live terms the vocabulary holds (the sidebar's Vocabulary row). */
+  terms: number;
 }
 
 /** The study block and its sidebar entries, or null while English study is not set up. */
@@ -216,7 +218,19 @@ export function studyOverview(db: Db): StudyOverview | null {
     const page = pages.get(child.id);
     if (page) children.push(page);
   }
-  return { id, title: props.title, ...(props.icon ? { icon: props.icon } : {}), children };
+  const vocabularyId = findVocabulary(db);
+  const terms = vocabularyId
+    ? db.all<{ n: number }>(sql`
+        SELECT COUNT(*) AS n FROM blocks
+        WHERE parent_id = ${vocabularyId} AND type = 'term' AND deleted_at IS NULL`)[0]!.n
+    : 0;
+  return {
+    id,
+    title: props.title,
+    ...(props.icon ? { icon: props.icon } : {}),
+    children,
+    terms,
+  };
 }
 
 export interface CollectInput {
@@ -673,4 +687,51 @@ export function loadTerm(db: Db, id: string): TermDetails {
     ...(topic ? { topic } : {}),
     places,
   };
+}
+
+/** A term as the vocabulary view lists it (§14.6). */
+export interface VocabularyTerm {
+  id: string;
+  phrase: string;
+  meaning?: string;
+  status: TermStatus;
+  /** The Topics record above the first place's page. */
+  topic?: { id: string; title: string; icon?: string };
+  /** How many places (contexts) it has. */
+  places: number;
+  /** When it was collected, ms since the epoch. */
+  createdAt: number;
+}
+
+/**
+ * Every live term in the vocabulary, newest first (§14.6, the vocabulary view); searching,
+ * filtering and sorting are the renderer's. Empty while English study is not set up.
+ */
+export function listTerms(db: Db): VocabularyTerm[] {
+  const vocabularyId = findVocabulary(db);
+  if (!vocabularyId) return [];
+  const rows = db.all<{ id: string; props: string; createdAt: number }>(sql`
+    SELECT id, props, created_at AS createdAt FROM blocks
+    WHERE parent_id = ${vocabularyId} AND type = 'term' AND deleted_at IS NULL
+    ORDER BY created_at DESC, sort_key DESC`);
+  // Terms met on the same page share its topic: look each page up once.
+  const topics = new Map<string, TermDetails['topic']>();
+  return rows.map((row) => {
+    const props = JSON.parse(row.props) as TermProps;
+    const first = props.contexts[0];
+    let topic: TermDetails['topic'];
+    if (first) {
+      if (!topics.has(first.pageId)) topics.set(first.pageId, topicOf(db, first.pageId));
+      topic = topics.get(first.pageId);
+    }
+    return {
+      id: row.id,
+      phrase: props.phrase,
+      ...(props.meaning ? { meaning: props.meaning } : {}),
+      status: props.status ?? 'new',
+      ...(topic ? { topic } : {}),
+      places: props.contexts.length,
+      createdAt: row.createdAt,
+    };
+  });
 }

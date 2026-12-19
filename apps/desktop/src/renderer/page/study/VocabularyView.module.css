@@ -1,0 +1,211 @@
+/* The vocabulary view (ARCHITECTURE.md §14.6, design/english.html `.vocab`). */
+.vocab {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 22px 48px 120px;
+  zoom: var(--page-zoom, 1);
+}
+
+.title {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.title h1 {
+  margin: 0;
+  font: 700 30px/1.2 var(--font-display);
+}
+
+.title span {
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 14px 0 10px;
+}
+
+.search {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 260px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  color: var(--text-3);
+}
+
+.search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.filter {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.filter:hover {
+  background: var(--bg-hover);
+}
+
+.filter[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.n {
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.empty {
+  margin: 28px 0;
+  color: var(--text-2);
+}
+
+.grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.grid th {
+  padding: 6px 8px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.grid td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.grid td:nth-child(n + 3) {
+  white-space: nowrap;
+}
+
+.grid tbody tr {
+  cursor: pointer;
+}
+
+.grid tbody tr:hover td {
+  background: var(--bg-hover);
+}
+
+.grid tbody tr:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.grid tbody tr[data-peeked] td {
+  background: var(--bg-active);
+}
+
+.phrase {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.meaning {
+  cursor: text;
+  overflow-wrap: anywhere;
+}
+
+.meaning[data-empty] {
+  color: var(--text-3);
+  font-style: italic;
+}
+
+.meaning[data-editing] {
+  padding: 3px 5px;
+  font-style: normal;
+}
+
+.meaningInput {
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-soft);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.status {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c-gray-tx);
+  opacity: 0.5;
+}
+
+[data-status='learning'] > .dot {
+  background: var(--c-amber-tx);
+  opacity: 1;
+}
+
+[data-status='known'] > .dot {
+  background: var(--c-green-tx);
+  opacity: 1;
+}
+
+.small {
+  color: var(--text-3);
+  font-size: 12.5px;
+}

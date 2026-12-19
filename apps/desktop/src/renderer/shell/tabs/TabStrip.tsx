@@ -137,17 +137,22 @@ function PageTabButton({ tab, ...rest }: TabButtonProps & { tab: Tab }) {
   // The Journal is named by what the tab shows (§14.3).
   const journal = isJournal(tab.current.main);
   const topics = useTopics();
+  const vocabulary = tab.current.study?.kind === 'vocabulary';
   const title = journal
     ? journalViewTitle(tab.current, topics)
-    : target === undefined
-      ? ''
-      : displayTitle(target);
+    : vocabulary
+      ? 'Vocabulary'
+      : target === undefined
+        ? ''
+        : displayTitle(target);
   const gone = !journal && target !== undefined && target.state !== 'live';
   return (
     <TabFrame {...rest} tabId={tab.id} title={title} gone={gone} pageId={tab.current.main}>
       <span className={styles.icon} aria-hidden="true">
         {journal ? (
           <Icon name={tab.current.journal?.kind === 'topic' ? 'hash' : 'journal'} size={14} />
+        ) : vocabulary ? (
+          <Icon name="collect" size={14} />
         ) : (
           (target?.icon ?? '📄')
         )}

@@ -59,11 +59,19 @@ function loadExpanded(): Set<string> {
 export interface SidebarProps {
   rootId: string;
   activePageId: string | undefined;
+  /** The active tab shows the vocabulary view (§14.6). */
+  vocabularyActive: boolean;
   onOpenTrash(): void;
   state: SidebarState;
 }
 
-export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarProps) {
+export function Sidebar({
+  rootId,
+  activePageId,
+  vocabularyActive,
+  onOpenTrash,
+  state,
+}: SidebarProps) {
   const revision = useRevision();
   const [expanded, setExpanded] = useState(loadExpanded);
   const [loaded, setLoaded] = useState<Map<string, SidebarPage[]>>(new Map());
@@ -449,6 +457,28 @@ export function Sidebar({ rootId, activePageId, onOpenTrash, state }: SidebarPro
             >
               {renderList(study.id, 1)}
             </div>
+          )}
+          {study && studyOpen && (
+            // design/english.html: Vocabulary under English's pages, with how many terms it has.
+            <button
+              type="button"
+              className={`${styles.item} ${styles.vocabItem}`}
+              data-testid="open-vocabulary"
+              aria-current={vocabularyActive ? 'page' : undefined}
+              onClick={(event) => {
+                const how = howFromEvent(event);
+                nav.openVocabulary({ kind: 'vocabulary' }, how === 'peek' ? 'replace' : how);
+              }}
+              onAuxClick={(event) => {
+                if (event.button === 1) nav.openVocabulary({ kind: 'vocabulary' }, 'newTab');
+              }}
+            >
+              <Icon name="collect" />
+              Vocabulary
+              <span className={styles.count} data-testid="vocabulary-count">
+                {study.terms}
+              </span>
+            </button>
           )}
           <button
             type="button"

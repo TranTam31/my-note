@@ -304,8 +304,9 @@ function Workbench({
       const current = active?.current ?? { main: '' };
       switch (how) {
         case 'replace':
-          // One page in at most one editor (§8.5): focus the editor that already shows it.
-          if (current.main === pageId || current.peek === pageId) {
+          // One page in at most one editor (§8.5): focus the editor that already shows it. The
+          // study's vocabulary view names the study block but shows no editor of it.
+          if ((current.main === pageId && !current.study) || current.peek === pageId) {
             editorFor(pageId)?.focus();
             return;
           }
@@ -355,6 +356,22 @@ function Workbench({
         else if (how === 'newTabFront' || how === 'newTab' || !active) {
           void go({ type: 'newTab', pageId: journalId, front: true, view });
         } else void go({ type: 'openView', view, replace: target.replace === true });
+      },
+      openVocabulary: (mode, how, replace) => {
+        const studyId = getWorkspace()?.studyId;
+        if (!studyId) return;
+        const view: View = { main: studyId, study: mode };
+        const active = activePageTab(latest.current.session);
+        // A search or a filter changed in place keeps the term open beside the list.
+        const here = active?.current;
+        if (replace && here?.main === studyId && here.study && here.peek !== undefined) {
+          view.peek = here.peek;
+        }
+        if (how === 'newTab' && active) {
+          dispatch({ type: 'newTab', pageId: studyId, front: false, view });
+        } else if (how === 'newTabFront' || how === 'newTab' || !active) {
+          void go({ type: 'newTab', pageId: studyId, front: true, view });
+        } else void go({ type: 'openView', view, replace: replace === true });
       },
       openWeb: (url, front) => {
         const tab = newWebTab(url);
@@ -516,7 +533,14 @@ function Workbench({
         openSettings();
       } else if (ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'j') {
         openToday();
-      } else if (ctrl && event.shiftKey && !event.altKey && event.code === 'KeyX') {
+      } else if (
+        ctrl &&
+        event.shiftKey &&
+        !event.altKey &&
+        event.code === 'KeyX' &&
+        // A box that translates for itself (the vocabulary's meaning cell) takes the key.
+        !(event.target instanceof Element && event.target.closest('[data-translates-itself]'))
+      ) {
         // Translate the selection (§14.6); while translation is off, its setting opens. In a web
         // tab's page the main process takes the key itself.
         void translateSelection().then((shown) => {
@@ -604,7 +628,8 @@ function Workbench({
     <div className={styles.shell} data-sidebar={sidebar.open ? 'open' : 'closed'}>
       <Sidebar
         rootId={rootId}
-        activePageId={view?.main}
+        activePageId={view?.study ? undefined : view?.main}
+        vocabularyActive={view?.study?.kind === 'vocabulary'}
         onOpenTrash={() => setTrashOpen(true)}
         state={sidebar}
       />

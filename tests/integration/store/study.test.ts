@@ -15,6 +15,7 @@ import {
   findStudy,
   findTermByKey,
   findVocabulary,
+  listTerms,
   loadTerm,
   locateBlock,
   loadTree,
@@ -555,6 +556,48 @@ describe('terms on a page and in their view', () => {
     ]);
     expect(term.places[1]!.sentence).toBe('Time to wind down.');
     expect(() => loadTerm(t.ws.db, t.firstId)).toThrow(/term/);
+  });
+
+  it('lists every live term for the vocabulary view, newest first, with its topic', () => {
+    const t = twoPages();
+    updateTerm(t.ws.db, { id: t.windDown, meaning: 'thư giãn', status: 'learning' });
+    // A term met on a page outside the Topics records has no topic.
+    const loose = createPage(t.ws.db, { parentId: findStudy(t.ws.db)!, title: 'Notes' });
+    const d = randomUUID();
+    t.apply([paragraph(d, loose.page.id, 'Keep track of it.')], { rootId: loose.page.id });
+    const keep = collectTerm(
+      t.ws.db,
+      {
+        phrase: 'Keep track of',
+        sentence: 'Keep track of it.',
+        start: 0,
+        end: 13,
+        blockId: d,
+        pageId: loose.page.id,
+      },
+      { now: 40 },
+    );
+    const terms = listTerms(t.ws.db);
+    expect(terms.map((term) => term.phrase)).toEqual(['Keep track of', 'wind down', 'sleep in']);
+    expect(terms[1]).toEqual({
+      id: t.windDown,
+      phrase: 'wind down',
+      meaning: 'thư giãn',
+      status: 'learning',
+      topic: { id: t.topicId, title: 'Sports' },
+      places: 2,
+      createdAt: 20,
+    });
+    expect(terms[0]!.topic).toBeUndefined();
+    expect(studyOverview(t.ws.db)!.terms).toBe(3);
+    deleteTerm(t.ws.db, { id: keep.id });
+    expect(listTerms(t.ws.db).map((term) => term.id)).toEqual([t.windDown, t.sleepIn]);
+    expect(studyOverview(t.ws.db)!.terms).toBe(2);
+  });
+
+  it('lists no terms while English study is not set up', () => {
+    const { ws } = openTestWorkspace();
+    expect(listTerms(ws.db)).toEqual([]);
   });
 
   it('renames a term with its key, refusing a key another term has', () => {

@@ -415,3 +415,36 @@ describe('Journal views in a tab (P14.7)', () => {
     expect(current(state).journal).toEqual(month);
   });
 });
+
+describe('the vocabulary view in a tab (P15.7)', () => {
+  const study = 'study';
+  const vocabulary = { kind: 'vocabulary' as const };
+  it('is a view of the study block; filters change it in place and the peek stays', () => {
+    let state = initialTabs(study);
+    state = run(state, { type: 'openView', view: { main: study, study: vocabulary } });
+    expect(current(state).study).toEqual(vocabulary);
+    expect(activeTab(state.session).back).toHaveLength(1);
+    state = run(state, { type: 'openPeek', pageId: 'term' });
+    state = run(state, {
+      type: 'openView',
+      view: { main: study, peek: 'term', study: { kind: 'vocabulary', noMeaning: true } },
+      replace: true,
+    });
+    expect(current(state)).toMatchObject({ peek: 'term', study: { noMeaning: true } });
+    expect(activeTab(state.session).back).toHaveLength(1);
+    state = run(state, { type: 'closePeek' });
+    expect(current(state).study).toEqual({ kind: 'vocabulary', noMeaning: true });
+    expect(savedSession(state.session)?.tabs[0]?.current.study).toEqual({
+      kind: 'vocabulary',
+      noMeaning: true,
+    });
+  });
+
+  it('the study page is another view of the same block', () => {
+    let state = initialTabs(study);
+    state = run(state, { type: 'openView', view: { main: study, study: vocabulary } });
+    state = run(state, { type: 'navigate', pageId: study });
+    expect(current(state).study).toBeUndefined();
+    expect(activeTab(state.session).back).toHaveLength(2);
+  });
+});

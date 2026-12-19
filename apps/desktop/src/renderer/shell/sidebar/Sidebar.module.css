@@ -254,6 +254,17 @@
   margin-left: 0;
 }
 
+/* The vocabulary under English's pages (§14.6), indented like them. */
+.vocabItem {
+  padding-left: 16px;
+  font-weight: 400;
+}
+
+.vocabItem[aria-current='page'] {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
 /* English's pages and topics (§14.6): in the fixed entries, sized to their rows. */
 .studyTree {
   margin: 0 -6px;

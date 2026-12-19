@@ -10,6 +10,7 @@ import { JournalMonth } from '../../page/journal/read/JournalMonth';
 import { JournalYear } from '../../page/journal/read/JournalYear';
 import { TopicView } from '../../page/journal/read/TopicView';
 import { PageView } from '../../page/PageView';
+import { VocabularyView } from '../../page/study/VocabularyView';
 import { isJournal } from '../../services/workspace';
 import { useFind } from '../../services/find';
 import { SidePeek } from '../peek/SidePeek';
@@ -62,6 +63,7 @@ export const TabViews = memo(function TabViews({
           pageId={view.main}
           journal={view.journal}
           journalWeek={view.journalWeek}
+          study={view.study}
           canGoBack={canGoBack}
           canGoForward={tab.forward.length > 0}
           onBack={actions.back}
@@ -73,7 +75,9 @@ export const TabViews = memo(function TabViews({
             <PageFind key={view.main} view={mainView} />
           </div>
         )}
-        {isJournal(view.main) && view.journal?.kind === 'month' ? (
+        {view.study?.kind === 'vocabulary' ? (
+          <VocabularyView mode={view.study} peekId={view.peek} />
+        ) : isJournal(view.main) && view.journal?.kind === 'month' ? (
           <JournalMonth month={view.journal.month} />
         ) : isJournal(view.main) && view.journal?.kind === 'year' ? (
           <JournalYear year={view.journal.year} />

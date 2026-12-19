@@ -330,4 +330,38 @@ describe('bridge request validation', () => {
       ok: false,
     });
   });
+
+  it("checks the vocabulary list and a tab's vocabulary view", () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    expect(validateRequest('terms.list', {})).toMatchObject({ ok: true });
+    expect(validateRequest('terms.list', { all: true })).toMatchObject({ ok: false });
+    const session = (study: unknown) => ({
+      workspaceId: id,
+      session: {
+        tabs: [{ id, back: [], current: { main: id, peek: id, study }, forward: [] }],
+        activeTabId: id,
+        peekWidth: 520,
+      },
+    });
+    const ok = (study: unknown) =>
+      expect(validateRequest('uiState.save', session(study))).toMatchObject({ ok: true });
+    const refused = (study: unknown) =>
+      expect(validateRequest('uiState.save', session(study))).toMatchObject({ ok: false });
+    ok({ kind: 'vocabulary' });
+    ok({
+      kind: 'vocabulary',
+      search: 'wind',
+      topic: id,
+      status: 'learning',
+      noMeaning: true,
+      sort: 'phrase',
+    });
+    ok({ kind: 'vocabulary', topic: 'none' });
+    refused({ kind: 'flashcards' });
+    refused({ kind: 'vocabulary', topic: 'sports' });
+    refused({ kind: 'vocabulary', status: 'forgotten' });
+    refused({ kind: 'vocabulary', noMeaning: false });
+    refused({ kind: 'vocabulary', sort: 'random' });
+    refused({ kind: 'vocabulary', search: 'x'.repeat(501) });
+  });
 });

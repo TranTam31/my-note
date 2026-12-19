@@ -13,13 +13,13 @@ import {
 } from '@mynote/model';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { JournalMode } from '../../../shared/bridge';
-import { nav } from '../../services/navigation';
+import type { JournalMode, StudyMode } from '../../../shared/bridge';
+import { howFromEvent, nav } from '../../services/navigation';
 import { currentTopics, reloadTopics, useTopics } from '../../services/topics';
 import { call } from '../../services/bridge';
 import { useTarget } from '../../services/targets';
 import { usePageZoom, useZoomFlash, zoomPages } from '../../services/zoom';
-import { isJournal, useRevision } from '../../services/workspace';
+import { isJournal, isStudy, useRevision } from '../../services/workspace';
 import { IconButton } from '../../ui/button/IconButton';
 import { Icon } from '../../ui/icon/Icon';
 import { Menu } from '../../ui/menu/Menu';
@@ -40,6 +40,8 @@ export interface ViewBarProps {
   journal?: JournalMode | undefined;
   /** A Journal tab: the Monday of the week at the top of its weeks. */
   journalWeek?: string | undefined;
+  /** A study tab's vocabulary view (§14.6). */
+  study?: StudyMode | undefined;
   canGoBack: boolean;
   canGoForward: boolean;
   onBack(): void;
@@ -50,6 +52,7 @@ export function ViewBar({
   pageId,
   journal: mode,
   journalWeek,
+  study,
   canGoBack,
   canGoForward,
   onBack,
@@ -57,8 +60,9 @@ export function ViewBar({
 }: ViewBarProps) {
   const target = useTarget(pageId);
   const journal = isJournal(pageId);
-  // The Journal has no backlinks or page menu of its own (§14.3).
-  const live = target?.state === 'live' && !journal;
+  const vocabulary = study?.kind === 'vocabulary';
+  // The Journal and the vocabulary have no backlinks or page menu of their own (§14.3, §14.6).
+  const live = target?.state === 'live' && !journal && !vocabulary;
   const zoom = usePageZoom();
   const zoomFlash = useZoomFlash('page');
   const menuRef = useRef<HTMLSpanElement>(null);
@@ -123,6 +127,23 @@ export function ViewBar({
               </span>
             </>
           )}
+        </span>
+      ) : vocabulary ? (
+        <span className={[styles.crumbs, styles.journalCrumb].join(' ')} data-testid="breadcrumb">
+          <button
+            type="button"
+            className={styles.crumbButton}
+            data-testid="vocab-crumb-study"
+            onClick={(event) => nav.openPage(pageId, howFromEvent(event))}
+          >
+            {target?.icon ? <span>{target.icon}</span> : <Icon name="book" size={14} />}
+            {target?.title || 'English'}
+          </button>
+          <span className={styles.crumbSep}>/</span>
+          <span className={styles.current}>
+            <Icon name="collect" size={14} />
+            Vocabulary
+          </span>
         </span>
       ) : (
         <Breadcrumbs key={pageId} pageId={pageId} />
@@ -209,6 +230,22 @@ export function ViewBar({
           >
             <Icon name="dots" />
           </Menu>
+        )}
+        {live && isStudy(pageId) && (
+          // design/english.html: Vocabulary in the English page's bar.
+          <button
+            type="button"
+            className={styles.textButton}
+            title="Every collected term"
+            data-testid="study-vocabulary"
+            onClick={(event) => {
+              const how = howFromEvent(event);
+              nav.openVocabulary({ kind: 'vocabulary' }, how === 'peek' ? 'replace' : how);
+            }}
+          >
+            <Icon name="collect" size={15} />
+            Vocabulary
+          </button>
         )}
         {live && <BacklinkCount pageId={pageId} />}
         {/* A term is changed from its own view (§14.6): no page menu. */}

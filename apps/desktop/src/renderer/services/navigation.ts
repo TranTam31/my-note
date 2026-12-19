@@ -1,7 +1,7 @@
 // Opening pages and blocks from anywhere (sidebar, page blocks, mentions, backlinks, deep links).
 // A module-level router, so BlockNote's node views can use it without React context.
 import type { MouseEvent as ReactMouseEvent } from 'react';
-import type { JournalMode } from '../../shared/bridge';
+import type { JournalMode, StudyMode } from '../../shared/bridge';
 
 /** How to open: in the current view, in the side peek, or in a new tab (behind or in front). */
 export type OpenHow = 'replace' | 'peek' | 'newTab' | 'newTabFront';
@@ -28,6 +28,11 @@ export interface Navigator {
   openWeb(url: string | null, front: boolean): void;
   /** Opens the Journal in a mode; the side peek counts as the current view. */
   openJournal(target: JournalTarget, how: OpenHow): void;
+  /**
+   * Opens the vocabulary view (§14.6) with its search, filters and sort; the side peek counts as
+   * the current view. `replace` changes the current view without a step in the tab's history.
+   */
+  openVocabulary(mode: StudyMode, how: OpenHow, replace?: boolean): void;
 }
 
 let current: Navigator | null = null;
@@ -41,6 +46,7 @@ export const nav: Navigator = {
   openBlock: (blockId, how) => current?.openBlock(blockId, how),
   openWeb: (url, front) => current?.openWeb(url, front),
   openJournal: (target, how) => current?.openJournal(target, how),
+  openVocabulary: (mode, how, replace) => current?.openVocabulary(mode, how, replace),
 };
 
 /** Click → current view; Shift → side peek; Ctrl or middle button → new tab (Ctrl+Shift: in front). */

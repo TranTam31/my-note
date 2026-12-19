@@ -24,6 +24,7 @@ import {
   MAX_SPELLCHECK_LANGUAGES,
   THEME_CHOICES,
   TOPIC_RANGES,
+  VOCABULARY_SORTS,
   WEB_TAB_COMMANDS,
   type BridgeResult,
   type OperationName,
@@ -125,6 +126,16 @@ const journalMode = z.discriminatedUnion('kind', [
     })
     .strict(),
 ]);
+const studyMode = z
+  .object({
+    kind: z.literal('vocabulary'),
+    search: z.string().max(500).optional(),
+    topic: z.union([id, z.literal('none')]).optional(),
+    status: z.enum(['new', 'learning', 'known']).optional(),
+    noMeaning: z.literal(true).optional(),
+    sort: z.enum(VOCABULARY_SORTS).optional(),
+  })
+  .strict();
 const MAX_TABS = 100;
 const scrollAnchor = z.object({ blockId: id, offset: z.number().min(-1e6).max(1e6) }).strict();
 const view = z
@@ -133,6 +144,7 @@ const view = z
     peek: id.optional(),
     journalWeek: z.string().refine(isWeekStart).optional(),
     journal: journalMode.optional(),
+    study: studyMode.optional(),
     scroll: z
       .object({
         main: z.number().nonnegative().max(1e9),
@@ -418,6 +430,7 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
     .strict(),
   'terms.forPage': z.object({ pageId: id }).strict(),
   'terms.get': z.object({ id }).strict(),
+  'terms.list': z.object({}).strict(),
   'terms.removeFromPage': z.object({ id, pageId: id }).strict(),
   'terms.delete': z.object({ id }).strict(),
   'terms.restore': z.object({ id }).strict(),
