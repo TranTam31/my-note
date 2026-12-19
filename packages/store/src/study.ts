@@ -7,7 +7,13 @@ import {
   createDatabaseProps,
   keyBetween,
   keysBetween,
+  TERM_CONTEXTS_MAX,
+  TERM_MEANING_MAX,
+  TERM_PHRASE_MAX,
+  TERM_SENTENCE_MAX,
+  termKey,
   type BlockRow,
+  type TermContext,
   type TermProps,
 } from '@mynote/model';
 import { eq, sql } from 'drizzle-orm';
@@ -19,10 +25,12 @@ import { blocks, meta, termSources } from './schema';
 import {
   ancestors,
   CHUNK,
+  getRow,
   immediate,
   invalid,
   liveChildren,
   parseProps,
+  requireLive,
   toBlockRow,
   type Db,
   type OperationOptions,
@@ -206,4 +214,165 @@ export function studyOverview(db: Db): StudyOverview | null {
     if (page) children.push(page);
   }
   return { id, title: props.title, ...(props.icon ? { icon: props.icon } : {}), children };
+}
+
+export interface CollectInput {
+  /** The selected text, as it reads in the sentence. */
+  phrase: string;
+  /** The sentence around it (`sentenceAround`) and the phrase's offsets in it. */
+  sentence: string;
+  start: number;
+  end: number;
+  /** The block whose text holds the sentence, and the page it is on. */
+  blockId: string;
+  pageId: string;
+}
+
+/** A term as collecting and the meaning card see it. */
+export interface CollectedTerm {
+  id: string;
+  phrase: string;
+  meaning?: string;
+  /** How many places (contexts) the term has now. */
+  places: number;
+  /** True when this call made the term. */
+  created: boolean;
+  /** True when this call added a place (false: the block was among its places already). */
+  added: boolean;
+}
+
+function collectedTerm(id: string, props: TermProps, created: boolean, added: boolean) {
+  return {
+    id,
+    phrase: props.phrase,
+    ...(props.meaning ? { meaning: props.meaning } : {}),
+    places: props.contexts.length,
+    created,
+    added,
+  } satisfies CollectedTerm;
+}
+
+/**
+ * Collects a phrase (§14.6) in one transaction: finds the live term with its key or makes one in
+ * the vocabulary, and adds the place it was met (once per block). The page must be in the study
+ * area and the block on that page. The page's own blocks are not changed.
+ */
+export function collectTerm(
+  db: WorkspaceDb,
+  input: CollectInput,
+  options: OperationOptions = {},
+): CollectedTerm {
+  const now = options.now ?? Date.now();
+  const registry = options.registry ?? blockTypes;
+  const phrase = input.phrase.normalize('NFC');
+  const key = termKey(phrase);
+  if (!key) throw invalid('Select words to collect, not only punctuation.');
+  if (phrase.trim() !== phrase) throw invalid('A phrase has no spaces around it.');
+  if (phrase.length > TERM_PHRASE_MAX) {
+    throw invalid(`Select at most ${TERM_PHRASE_MAX} characters to collect.`);
+  }
+  if (/[\r\n]/.test(phrase)) throw invalid('Select a phrase within one line.');
+  const sentence = input.sentence.normalize('NFC');
+  if (sentence.length > TERM_SENTENCE_MAX) throw invalid('The sentence is too long.');
+  // NFC can change lengths: the offsets name the phrase in the sentence as sent.
+  if (input.sentence.slice(input.start, input.end).normalize('NFC') !== phrase) {
+    throw invalid('The phrase is not where the sentence says.');
+  }
+  const prefix = input.sentence.slice(0, input.start).normalize('NFC').length;
+  const context: TermContext = {
+    sentence,
+    start: prefix,
+    end: prefix + phrase.length,
+    blockId: input.blockId,
+    pageId: input.pageId,
+    at: now,
+  };
+  return immediate(db, (tx) => {
+    const page = requireLive(tx, input.pageId, 'page');
+    if (!registry.get(page.type)?.isPage) throw invalid('Phrases are collected on pages.');
+    if (!ancestors(tx, page.id).some((a) => a.type === 'study')) {
+      throw invalid('Phrases are collected on pages in English study.');
+    }
+    const block = requireLive(tx, input.blockId);
+    const nearestPage = ancestors(tx, block.id).find((a) => {
+      const definition = registry.get(a.type);
+      return definition?.isPage || definition?.placementOnly;
+    });
+    if (nearestPage?.id !== page.id || registry.get(block.type)?.isPage) {
+      throw invalid('The block is not on this page.');
+    }
+    const vocabularyId = findVocabulary(tx);
+    if (!vocabularyId) throw invalid('English study is not set up.');
+    const history = recorderFor(tx, options, now);
+
+    const existingId = findTermByKey(tx, key);
+    if (existingId) {
+      const row = getRow(tx, existingId)!;
+      const props = row.props as TermProps;
+      if (props.contexts.some((c) => c.blockId === context.blockId)) {
+        return collectedTerm(row.id, props, false, false);
+      }
+      if (props.contexts.length >= TERM_CONTEXTS_MAX) {
+        throw invalid(`A term keeps at most ${TERM_CONTEXTS_MAX} places.`);
+      }
+      const next = parseProps(registry.get('term')!, {
+        ...props,
+        contexts: [...props.contexts, context],
+      }) as TermProps;
+      // A place is not content: the term's "edited" stays (contentProps), and no history row.
+      tx.update(blocks).set({ props: next }).where(eq(blocks.id, row.id)).run();
+      return collectedTerm(row.id, next, false, true);
+    }
+
+    const definition = registry.get('term')!;
+    const props = parseProps(definition, { phrase, key, contexts: [context] }) as TermProps;
+    const last = liveChildren(tx, vocabularyId).at(-1);
+    const created = {
+      id: randomUUID(),
+      type: 'term',
+      parentId: vocabularyId,
+      sortKey: keyBetween(last?.sortKey ?? null, null),
+      content: null,
+      props,
+      ...derivedText(definition, props, null),
+      createdAt: now,
+      updatedAt: now,
+    };
+    checkStudyRow(tx, created);
+    tx.insert(blocks).values(created).run();
+    history.create(created.id, 'term', vocabularyId);
+    return collectedTerm(created.id, props, true, true);
+  });
+}
+
+/**
+ * Sets or clears a term's meaning (§14.6): one line, spaces collapsed; empty clears it. Moves the
+ * term's "edited" when the meaning changes.
+ */
+export function updateTermMeaning(
+  db: WorkspaceDb,
+  input: { id: string; meaning: string },
+  options: OperationOptions = {},
+): CollectedTerm {
+  const now = options.now ?? Date.now();
+  const registry = options.registry ?? blockTypes;
+  const meaning = input.meaning.normalize('NFC').replace(/\s+/gu, ' ').trim();
+  if (meaning.length > TERM_MEANING_MAX) {
+    throw invalid(`A meaning is at most ${TERM_MEANING_MAX} characters.`);
+  }
+  return immediate(db, (tx) => {
+    const row = requireLive(tx, input.id, 'term');
+    if (row.type !== 'term') throw new StoreError('not-found', 'This term does not exist.');
+    const current = row.props as TermProps;
+    if ((current.meaning ?? '') === meaning) return collectedTerm(row.id, current, false, false);
+    const { meaning: _old, ...rest } = current;
+    const definition = registry.get('term')!;
+    const props = parseProps(definition, meaning ? { ...rest, meaning } : rest) as TermProps;
+    recorderFor(tx, options, now).change(row);
+    tx.update(blocks)
+      .set({ props, ...derivedText(definition, props, null), updatedAt: now })
+      .where(eq(blocks.id, row.id))
+      .run();
+    return collectedTerm(row.id, props, false, false);
+  });
 }

@@ -1,8 +1,10 @@
 // The translation card (ARCHITECTURE.md §14.6, design/english.html state 9): under the selection,
-// the languages, the translation, Copy; a failure says why with Try again. It closes on Escape or
+// the languages, the translation, Copy, and Collect on a page in the study area (§14.6); a
+// failure says why with Try again. It closes on Escape or
 // a click outside, and when the page scrolls under it.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { call } from '../../services/bridge';
+import { collectorForSelection } from '../../services/collect';
 import {
   closeTranslation,
   retryTranslation,
@@ -22,6 +24,13 @@ export function TranslationCard() {
   const card = useTranslationCard();
   /** The card whose translation was copied ("Copied" until another card opens). */
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  // On a page in the study area, Collect takes the selection the card was opened for (§14.6):
+  // read now, since pressing the card's button moves the focus out of the editor.
+  const cardId = card?.id;
+  const collector = useMemo(
+    () => (cardId === undefined ? null : collectorForSelection()),
+    [cardId],
+  );
   useEffect(() => {
     if (!card) return;
     // The selection moves with the page; the card does not.
@@ -87,6 +96,19 @@ export function TranslationCard() {
           {card.status === 'done' && (
             <Button size="small" icon="copy" onClick={copy} data-testid="translation-copy">
               {copied ? 'Copied' : 'Copy'}
+            </Button>
+          )}
+          {card.status === 'done' && result && collector && (
+            <Button
+              size="small"
+              icon="collect"
+              data-testid="translation-collect"
+              onClick={() => {
+                closeTranslation();
+                void collector(result.text);
+              }}
+            >
+              Collect
             </Button>
           )}
           {card.status === 'error' && (

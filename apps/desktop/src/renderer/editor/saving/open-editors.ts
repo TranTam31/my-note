@@ -5,6 +5,21 @@ import type { TreeChange } from '../../../shared/bridge';
 
 export type EditorRole = 'main' | 'peek';
 
+/** A selection to collect (§14.6), read by `editor/collect-selection.ts`. */
+export interface CollectTarget {
+  phrase: string;
+  /** The sentence around the phrase (`sentenceAround`) and the phrase's offsets in it. */
+  sentence: string;
+  start: number;
+  end: number;
+  blockId: string;
+  /** The ProseMirror selection, to put back when the card closes. */
+  from: number;
+  to: number;
+}
+
+export type CollectSelection = { ok: true; target: CollectTarget } | { ok: false; reason: string };
+
 export interface EditorHandle {
   role: EditorRole;
   pageId: string;
@@ -21,6 +36,14 @@ export interface EditorHandle {
   caretIn(blockId: string): void;
   /** Turn links into mentions on this page (PLAN.md P11.11), as one undo step. */
   mentionLinks(): Promise<void>;
+  /** Whether the focus is in this editor (its text or its block selection). */
+  hasFocus(): boolean;
+  /** What collecting would take from the selection (§14.6), or why it cannot. */
+  readCollect(): CollectSelection;
+  /** Saves the block a phrase is collected from, so the worker knows it; false when it could not. */
+  prepareCollect(blockId: string): Promise<boolean>;
+  /** Puts a text selection back and focuses the editor (after the collect card closes). */
+  restoreSelection(from: number, to: number): void;
 }
 
 const editors = new Set<EditorHandle>();

@@ -7,6 +7,7 @@ import { blockTypes } from '@mynote/model';
 import {
   addRecord,
   checkWorkspace,
+  collectTerm,
   createDatabase,
   createPage,
   duplicatePage,
@@ -24,6 +25,7 @@ import {
   trashBlock,
   turnIntoPage,
   updatePage,
+  updateTermMeaning,
   type Workspace,
 } from '@mynote/store';
 import { describe, expect, it } from 'vitest';
@@ -347,5 +349,124 @@ describe('search', () => {
     expect(searchBlocks(ws.sqlite, 'ngu nuong')).toEqual([]);
     expect(refreshSearchText(ws.db, ws.sqlite)).toBe(1);
     expect(searchBlocks(ws.sqlite, 'ngu nuong').map((h) => h.id)).toEqual([termId]);
+  });
+});
+
+describe('collecting', () => {
+  /** A study with a cluster page holding one paragraph, and a page outside the study. */
+  function studyPage() {
+    const t = openTestWorkspace();
+    const { topicsId } = setUpStudy(t.ws.db);
+    const topic = addRecord(t.ws.db, { databaseId: topicsId, title: 'Sports' });
+    const cluster = createPage(t.ws.db, { parentId: topic.record.id, title: 'My habits' });
+    const blockId = randomUUID();
+    const other = randomUUID();
+    t.apply([paragraph(blockId, cluster.page.id, 'I work out three times a week.')], {
+      rootId: cluster.page.id,
+    });
+    t.apply([paragraph(other, cluster.page.id, 'Do you work out?')], { rootId: cluster.page.id });
+    return { ...t, clusterId: cluster.page.id, blockId, other };
+  }
+
+  const input = (pageId: string, blockId: string, phrase = 'work out') => ({
+    phrase,
+    sentence: 'I work out three times a week.',
+    start: 2,
+    end: 2 + phrase.length,
+    blockId,
+    pageId,
+  });
+
+  it('makes a term with the place it was met, in one row of the vocabulary', () => {
+    const { ws, clusterId, blockId } = studyPage();
+    const term = collectTerm(ws.db, input(clusterId, blockId), { now: 1_000 });
+    expect(term).toMatchObject({ phrase: 'work out', places: 1, created: true, added: true });
+    expect(term.meaning).toBeUndefined();
+    const row = getRow(ws, term.id)!;
+    expect(row.parent_id).toBe(findVocabulary(ws.db));
+    expect(JSON.parse(row.props)).toEqual({
+      phrase: 'work out',
+      key: 'work out',
+      contexts: [
+        {
+          sentence: 'I work out three times a week.',
+          start: 2,
+          end: 10,
+          blockId,
+          pageId: clusterId,
+          at: 1_000,
+        },
+      ],
+    });
+    expect(sources(ws)).toEqual([{ term_id: term.id, page_id: clusterId, block_id: blockId }]);
+  });
+
+  it('adds a place to the term with the same key, once per block', () => {
+    const { ws, clusterId, blockId, other } = studyPage();
+    const first = collectTerm(ws.db, input(clusterId, blockId));
+    const again = collectTerm(ws.db, input(clusterId, blockId, 'work out'));
+    expect(again).toMatchObject({ id: first.id, places: 1, created: false, added: false });
+    const elsewhere = collectTerm(ws.db, {
+      phrase: 'Work out',
+      sentence: 'Work out daily.',
+      start: 0,
+      end: 8,
+      blockId: other,
+      pageId: clusterId,
+    });
+    expect(elsewhere).toMatchObject({ id: first.id, phrase: 'work out', places: 2, added: true });
+    expect(findTermByKey(ws.db, 'work out')).toBe(first.id);
+    expect(sources(ws)).toHaveLength(2);
+  });
+
+  it('refuses pages outside the study, blocks on other pages and bad selections', () => {
+    const { ws, pageId, clusterId, blockId } = studyPage();
+    const outside = randomUUID();
+    expect(() => collectTerm(ws.db, input(pageId, blockId))).toThrow(/English study|not on/);
+    expect(() => collectTerm(ws.db, { ...input(clusterId, blockId), blockId: outside })).toThrow(
+      /does not exist/,
+    );
+    expect(() => collectTerm(ws.db, { ...input(clusterId, blockId), start: 3, end: 11 })).toThrow(
+      /not where/,
+    );
+    expect(() =>
+      collectTerm(ws.db, { ...input(clusterId, blockId), phrase: '...', start: 0, end: 3 }),
+    ).toThrow(/punctuation/);
+    expect(() =>
+      collectTerm(ws.db, {
+        ...input(clusterId, blockId),
+        phrase: 'a\nb',
+        sentence: 'a\nb',
+        start: 0,
+        end: 3,
+      }),
+    ).toThrow(/one line/);
+    expect(findTermByKey(ws.db, 'work out')).toBeUndefined();
+  });
+
+  it("refuses a block on a sub-page as the page's own", () => {
+    const t = studyPage();
+    const sub = createPage(t.ws.db, { parentId: t.clusterId, title: 'Sub' });
+    const deep = randomUUID();
+    t.apply([paragraph(deep, sub.page.id, 'I work out three times a week.')], {
+      rootId: sub.page.id,
+    });
+    expect(() => collectTerm(t.ws.db, input(t.clusterId, deep))).toThrow(/not on this page/);
+    expect(collectTerm(t.ws.db, input(sub.page.id, deep)).created).toBe(true);
+  });
+
+  it('sets, changes and clears the meaning, which search then finds', () => {
+    const { ws, clusterId, blockId } = studyPage();
+    const term = collectTerm(ws.db, input(clusterId, blockId), { now: 1 });
+    const set = updateTermMeaning(ws.db, { id: term.id, meaning: '  tập  thể dục ' }, { now: 5 });
+    expect(set.meaning).toBe('tập thể dục');
+    expect(getRow(ws, term.id)!.updated_at).toBe(5);
+    expect(searchBlocks(ws.sqlite, 'tap the duc').map((h) => h.id)).toContain(term.id);
+    const again = collectTerm(ws.db, { ...input(clusterId, blockId) });
+    expect(again.meaning).toBe('tập thể dục');
+    const cleared = updateTermMeaning(ws.db, { id: term.id, meaning: '' });
+    expect(cleared.meaning).toBeUndefined();
+    expect(JSON.parse(getRow(ws, term.id)!.props)).not.toHaveProperty('meaning');
+    expect(() => updateTermMeaning(ws.db, { id: clusterId, meaning: 'x' })).toThrow(/term/);
   });
 });

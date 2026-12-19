@@ -876,6 +876,19 @@ export const ICONS = {
       />
     </>
   ),
+  // design/english.html `i-collect`: a bookmark with a plus.
+  collect: (
+    <>
+      <path
+        d="M4 2h8v12l-4-3-4 3z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path d="M8 4.8v4M6 6.8h4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;

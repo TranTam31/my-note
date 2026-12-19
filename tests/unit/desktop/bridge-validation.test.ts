@@ -274,4 +274,33 @@ describe('bridge request validation', () => {
     refused('journal.convert', { rootId: id, today: '2026-12-16' });
     refused('journal.convert', { rootId: id, today: '2026-12-16', sourceHash: 'abc' });
   });
+
+  it('takes collecting and a term’s meaning within their limits (P15.5)', () => {
+    const blockId = '11111111-1111-4111-8111-111111111111';
+    const pageId = '22222222-2222-4222-8222-222222222222';
+    const collect = {
+      phrase: 'work out',
+      sentence: 'I work out daily.',
+      start: 2,
+      end: 10,
+      blockId,
+      pageId,
+    };
+    expect(validateRequest('terms.collect', collect)).toMatchObject({ ok: true });
+    for (const bad of [
+      { ...collect, start: 10, end: 2 },
+      { ...collect, end: 99 },
+      { ...collect, phrase: 'x'.repeat(201) },
+      { ...collect, sentence: 'x'.repeat(2_001), end: 10 },
+      { ...collect, extra: true },
+    ]) {
+      expect(validateRequest('terms.collect', bad)).toMatchObject({ ok: false });
+    }
+    expect(validateRequest('terms.update', { id: blockId, meaning: '' })).toMatchObject({
+      ok: true,
+    });
+    expect(
+      validateRequest('terms.update', { id: blockId, meaning: 'x'.repeat(501) }),
+    ).toMatchObject({ ok: false });
+  });
 });

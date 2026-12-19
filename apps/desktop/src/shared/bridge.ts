@@ -47,6 +47,7 @@ import type {
   SavedSite,
   SearchHit,
   SidebarPage,
+  CollectedTerm,
   StudyOverview,
   TrashEntry,
   TreeChange,
@@ -86,6 +87,7 @@ export type {
   Position,
   ResolvedTarget,
   SidebarPage,
+  CollectedTerm,
   StudyOverview,
   TrashEntry,
   TreeChange,
@@ -657,6 +659,23 @@ export interface Operations {
    * and the vocabulary. Refused when it exists.
    */
   'study.setUp': { payload: Record<string, never>; result: { studyId: string } };
+  /**
+   * Collects a phrase (§14.6): finds the term by its key or makes it, and adds the place it was
+   * met, in one transaction. Only on a page in the study area, for a block on that page.
+   */
+  'terms.collect': {
+    payload: {
+      phrase: string;
+      sentence: string;
+      start: number;
+      end: number;
+      blockId: string;
+      pageId: string;
+    };
+    result: CollectedTerm;
+  };
+  /** Sets a term's meaning (§14.6); empty clears it. */
+  'terms.update': { payload: { id: string; meaning: string }; result: CollectedTerm };
   /** A week's own title (§14.3); blank removes it. Answers the week as stored. */
   'journal.setWeekTitle': { payload: { id: string; title: string }; result: BlockRow };
   /** The pages edited on each day of a range, with their counts (§14.3 Edited pages). */
@@ -857,6 +876,8 @@ export const OPERATION_NAMES = [
   'journal.setUpWeek',
   'study.get',
   'study.setUp',
+  'terms.collect',
+  'terms.update',
   'journal.setWeekTitle',
   'journal.editedPages',
   'history.dayChanges',

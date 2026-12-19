@@ -12,6 +12,9 @@ import {
   TOPIC_COLORS,
   TOPIC_SOURCES,
   TOPIC_VIEW_MAX_WEEKS,
+  TERM_MEANING_MAX,
+  TERM_PHRASE_MAX,
+  TERM_SENTENCE_MAX,
 } from '@mynote/model';
 import { z } from 'zod';
 import {
@@ -394,6 +397,18 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
   'journal.setUpWeek': z.object({ weekStart: z.string().refine(isWeekStart) }).strict(),
   'study.get': z.object({}).strict(),
   'study.setUp': z.object({}).strict(),
+  'terms.collect': z
+    .object({
+      phrase: z.string().min(1).max(TERM_PHRASE_MAX),
+      sentence: z.string().min(1).max(TERM_SENTENCE_MAX),
+      start: z.number().int().min(0),
+      end: z.number().int().min(1),
+      blockId: id,
+      pageId: id,
+    })
+    .strict()
+    .refine((p) => p.start < p.end && p.end <= p.sentence.length),
+  'terms.update': z.object({ id, meaning: z.string().max(TERM_MEANING_MAX) }).strict(),
   'journal.setWeekTitle': z.object({ id, title: z.string().max(2_000) }).strict(),
   'journal.editedPages': z
     .object({ from: z.string().refine(isIsoDate), to: z.string().refine(isIsoDate) })

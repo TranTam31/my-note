@@ -10,6 +10,7 @@ import {
   runTextMenuEntry,
   useTextMenu,
 } from '../../services/text-menu';
+import { canOfferCollect, collectSelection } from '../../services/collect';
 import { translateSelection } from '../../services/translation';
 import { MenuPopup, type MenuItem } from '../../ui/menu/Menu';
 import {
@@ -50,6 +51,17 @@ function menuItem(entry: TextMenuEntry, first: boolean): MenuItem | null {
           });
         },
       };
+    case 'collect':
+      return {
+        label: 'Collect',
+        icon: 'collect',
+        hint: 'Ctrl+Shift+C',
+        testId: 'text-menu-collect',
+        run: () => {
+          closeTextMenu();
+          void collectSelection();
+        },
+      };
     case 'link':
       return null;
   }
@@ -59,7 +71,7 @@ export function TextMenu() {
   useEffect(() => listenToTextMenus(), []);
   const menu = useTextMenu();
   if (!menu) return null;
-  const entries = textMenuEntries(menu.context);
+  const entries = textMenuEntries(menu.context, { collect: canOfferCollect() });
   const items = entries.flatMap((entry, index) => {
     const item = menuItem(entry, index === 0);
     return item ? [item] : [];

@@ -1,5 +1,5 @@
 // What the right-click menu on text offers (PLAN.md P13.6): spelling suggestions first, then Add
-// to dictionary, then the editing commands, then Translate when text is selected (§14.6). A link keeps its own menu (P12.1) with the spelling
+// to dictionary, then the editing commands, then Translate when text is selected and Collect on a page in the study area (§14.6). A link keeps its own menu (P12.1) with the spelling
 // items above it; selected text that cannot be edited offers Copy alone.
 import type { EditCommand, TextMenuEvent } from '../../../shared/bridge';
 
@@ -10,6 +10,8 @@ export type TextMenuEntry =
   | { kind: 'edit'; command: EditCommand; enabled: boolean }
   /** Translate the selection (§14.6). */
   | { kind: 'translate' }
+  /** Collect the selected phrase into a term (§14.6), on a page in the study area. */
+  | { kind: 'collect' }
   /** The link menu's own items go here. */
   | { kind: 'link'; url: string };
 
@@ -28,7 +30,10 @@ export const EDIT_LABELS: Record<EditCommand, { label: string; hint: string }> =
   selectAll: { label: 'Select all', hint: 'Ctrl+A' },
 };
 
-export function textMenuEntries(context: TextMenuContext): TextMenuEntry[] {
+export function textMenuEntries(
+  context: TextMenuContext,
+  options: { collect?: boolean } = {},
+): TextMenuEntry[] {
   const spelling: TextMenuEntry[] = [];
   const word = context.editable ? context.misspelledWord.trim() : '';
   if (word) {
@@ -39,7 +44,9 @@ export function textMenuEntries(context: TextMenuContext): TextMenuEntry[] {
     spelling.push({ kind: 'add-word', word });
   }
   if (context.link) return [...spelling, { kind: 'link', url: context.link }];
-  const translate: TextMenuEntry[] = context.selection ? [{ kind: 'translate' }] : [];
+  const translate: TextMenuEntry[] = context.selection
+    ? [{ kind: 'translate' }, ...(options.collect ? [{ kind: 'collect' } as const] : [])]
+    : [];
   if (context.editable) {
     return [
       ...spelling,

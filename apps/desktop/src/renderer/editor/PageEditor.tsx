@@ -34,6 +34,7 @@ import {
   type BlockRow,
   type EditorBlock,
 } from '@mynote/model';
+import { TextSelection } from 'prosemirror-state';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { RecoveryEntry, TreeChange } from '../../shared/bridge';
 import { call, errorMessage, request } from '../services/bridge';
@@ -89,6 +90,8 @@ import {
 } from './equation-input';
 import { arrangeDays, journalDaysExtension } from './journal-days';
 import { pageContainmentExtension } from './page-containment';
+import { collectSelection } from './collect-selection';
+import { primeStudyPage } from '../services/collect';
 import {
   captureNextPaste,
   handlePaste,
@@ -858,7 +861,37 @@ export function PageEditor({
         editor.setTextCursorPosition(block.id, 'end');
       },
       mentionLinks: () => mentionLinksOnPage(editor),
+      hasFocus: () => container.contains(document.activeElement),
+      readCollect: () => {
+        if (selection.active) {
+          return {
+            ok: false,
+            reason: 'Select text inside a block to collect it, not whole blocks.',
+          };
+        }
+        return collectSelection(editor.prosemirrorState);
+      },
+      prepareCollect: (blockId) => {
+        if (!tracker.savedKeys.has(blockId)) tracker.markDirty(blockId);
+        return queue.flush();
+      },
+      restoreSelection: (from, to) => {
+        const view = editor.prosemirrorView;
+        if (!view) return;
+        const size = view.state.doc.content.size;
+        if (to <= size) {
+          try {
+            view.dispatch(
+              view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)),
+            );
+          } catch {
+            // The document changed under the card: the caret stays where it is.
+          }
+        }
+        view.focus();
+      },
     };
+    primeStudyPage(pageId);
 
     commandsRef.current = {
       async createSubpage() {

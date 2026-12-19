@@ -28,8 +28,10 @@ import { LinkMentionsDialog } from '../dialogs/link-mentions/LinkMentions';
 import { BackupPassword } from '../dialogs/import-report/BackupPassword';
 import { openSettings } from '../dialogs/settings/settings';
 import { SettingsDialog } from '../dialogs/settings/SettingsDialog';
+import { collectSelection } from '../services/collect';
 import { translateSelection } from '../services/translation';
 import { TranslationCard } from './translate/TranslationCard';
+import { CollectCard } from './collect/CollectCard';
 import { lockNow } from '../services/lock';
 import { LockScreen } from './lock/LockScreen';
 import { setPendingReveal } from '../page/reveal';
@@ -520,6 +522,10 @@ function Workbench({
         void translateSelection().then((shown) => {
           if (shown === 'off') openSettings('translation');
         });
+      } else if (ctrl && event.shiftKey && !event.altKey && event.code === 'KeyC') {
+        // Collect the selected phrase (§14.6) on a page in the English study area; elsewhere
+        // nothing happens.
+        void collectSelection();
       } else if (event.altKey && !ctrl && event.key === 'ArrowLeft') {
         historyStep('back');
       } else if (event.altKey && !ctrl && event.key === 'ArrowRight') {
@@ -682,6 +688,7 @@ function Workbench({
       <BackupPassword />
       <SettingsDialog />
       <TranslationCard />
+      <CollectCard />
       <Notices />
     </div>
   );

@@ -191,4 +191,19 @@ describe('the text menu items', () => {
     ]);
     expect(textMenuEntries({ ...base, selection: false })).toEqual([]);
   });
+
+  it('offers Collect after Translate only when asked to (a page in the study area)', () => {
+    const base = { misspelledWord: '', suggestions: [], can: CAN_ALL, link: null };
+    const kinds = (entries: ReturnType<typeof textMenuEntries>) =>
+      entries.map((entry) => (entry.kind === 'edit' ? entry.command : entry.kind));
+    expect(
+      kinds(textMenuEntries({ ...base, editable: true, selection: true }, { collect: true })),
+    ).toEqual(['cut', 'copy', 'paste', 'pasteAndMatchStyle', 'selectAll', 'translate', 'collect']);
+    expect(kinds(textMenuEntries({ ...base, editable: true, selection: true }))).not.toContain(
+      'collect',
+    );
+    expect(
+      kinds(textMenuEntries({ ...base, editable: true, selection: false }, { collect: true })),
+    ).not.toContain('collect');
+  });
 });
