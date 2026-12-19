@@ -5,7 +5,7 @@ The order of work, what "done" means for each phase, and progress. The design it
 ## How to use this file
 
 - **Quality bar.** MyNote is meant to be published as open source, so every task is held to release quality (§1 goal 8): tests that pass, migrations that keep data, security boundaries kept, license-compatible dependencies. No throwaway code on the main branch.
-- Phases run in order: P1 → P11. P11 (Notion parity) comes before everything after it: MyNote must hold the user's Notion workspace as well as Notion does before new features start. P12–P16 come after the first release; P15 and P16 start with research, and their tasks are written once the research is done.
+- Phases run in order: P1 → P11. P11 (Notion parity) comes before everything after it: MyNote must hold the user's Notion workspace as well as Notion does before new features start. P12–P17 come after the first release; P15 starts with a spike for the web tab's translation card; P16 and P17 start with research, and their tasks are written once the research is done.
 - A phase starts when the previous one is done, unless a task says otherwise.
 - Each task is a checkbox. Tick it only when its code is merged and its tests pass.
 - A phase is **done** when every task is ticked, every check under **Done when** passes, and its **Evidence** is filled in.
@@ -31,8 +31,9 @@ The order of work, what "done" means for each phase, and progress. The design it
 | P12 | Links and web tabs | A menu on every link (copy, open in a Chrome profile), and private web tabs with a start page of saved sites | In progress: P12.1–P12.3 done locally; CI not yet run |
 | P13 | Desktop app basics | Tabs in the title bar, instant tab switching, zoom and pinch zoom of the page area, find in page, spellcheck | In progress: P13.1–P13.7 done locally (Mica not built); CI not yet run |
 | P14 | Journal | Weeks set up automatically, the pages edited each day, a topic tree for blocks and pages, week, month, year and topic views, Notion journal conversion | In progress: P14.1–P14.8 done locally |
-| P15 | AI access (research first) | Read tools, read-only MCP server, then in-app chat | Not started |
-| P16 | User-defined blocks (research first) | Declarative block definitions and sandboxed widgets | Not started |
+| P15 | English study and translation | A study area of topic pages, phrases collected with their sentence into terms with a meaning and a note, chips with a hover card, a vocabulary list, and translation of selected text anywhere | Not started |
+| P16 | AI access (research first) | Read tools, read-only MCP server, then in-app chat | Not started |
+| P17 | User-defined blocks (research first) | Declarative block definitions and sandboxed widgets | Not started |
 
 The UI redesign (matching `design/ui-prototype.html`) has its own staged plan in [docs/UI-REDESIGN.md](docs/UI-REDESIGN.md). Status: all ten stages (0–9) done locally; CI not yet run.
 
@@ -46,8 +47,9 @@ The UI redesign (matching `design/ui-prototype.html`) has its own staged plan in
 | Per-block `created_time` from Notion: settled in P8, not available from the export or the connector's page reads; pages and records keep theirs (§6.8, §15.5) | Done |
 | Web version: whether and how (§15.6) | After the first release |
 | License for MyNote itself (§15.10) | Before the repository is made public |
-| AI model for in-app chat; whether semantic search is needed (§15.7, §15.8) | P15 |
-| Trust model for user-defined blocks (§15.9) | P16 |
+| Translation provider for the long run (§15.12); P15 starts with Google Translate's public web endpoint | After P15 |
+| AI model for in-app chat; whether semantic search is needed (§15.7, §15.8) | P16 |
+| Trust model for user-defined blocks (§15.9) | P17 |
 
 ---
 
@@ -911,24 +913,24 @@ Goal: weekly writing with real dates, set up without building structure by hand,
 
 ---
 
-## P15 — AI access (research first)
+## P15 — English study and translation
 
-Goal: an AI agent answers questions about the notes in few steps, through tools shared by an MCP server and an in-app chat (§14.4). Tasks below are an outline; they are rewritten after R15.
+Goal: study English by topic in MyNote: phrases met while reading are collected with their sentence, noted freely, found again from the page they came from and gathered in one list; selected text is translated on request anywhere, web tabs included (§14.6).
 
-### Research
+### Tasks
 
-- [ ] **R15** On a copy of real data: tool shapes and token budgets, Vietnamese keyword recall with FTS, whether semantic search is needed, MCP specification and client support, cloud versus local model for the in-app chat. Record the findings and decisions in ARCHITECTURE.md §14.4 and §15.
-
-### Tasks (outline)
-
-- [ ] **P15.1 Read API.** `search`, `timeline`, `day`/`week`, `read` (Markdown with block anchors), `outline` in `packages/store`; `aiExcluded` respected everywhere.
-- [ ] **P15.2 `mynote-mcp`.** Read-only MCP server over stdio using the read API.
-- [ ] **P15.3 In-app chat.** Chat panel with page context, citations that open blocks, consent before sending content to a cloud model.
-- [ ] **P15.4 Semantic search** (only if R15 shows it is needed). Rebuildable `block_embeddings`, local model, hybrid ranking.
+- [ ] **P15.1 Spike: the web tab's translation card and the keys.** A card of MyNote's own over a web page at the selection's rectangle (a `WebContentsView` above the page's view, or a frameless child window), the selection and its rectangle read in an isolated world, Ctrl+Shift+C and Ctrl+Shift+X taken before the page and checked against MyNote's and BlockNote's bindings. Record the choice in ARCHITECTURE.md §14.6.
+- [ ] **P15.2 Translation provider and settings.** `src/main/translate.ts`: the provider interface, Google Translate's public web endpoint (pieces of at most 1,200 characters at line, sentence or word boundaries, joined with their spacing, detected language), https to the fixed host only, no cookies or referrer, 10 s deadline, 5,000 characters at most, the last 100 answers in memory; whether `dt=bd` helps single words. Settings › Translation per device (`translation` in `settings.json`: on/off, target, source), off by default, the password-lock note. The operation, its payload schema and `MYNOTE_E2E_FAKE_WEB` in test builds. Integration tests with a local server: pieces, spacing, errors, timeouts and the cache.
+- [ ] **P15.3 Translate anywhere.** Ctrl+Shift+X and Translate in the right-click menu on text: the card under the selection in note pages, the side peek, the Journal and its read-only views; in web tabs the card from P15.1. Copy; errors shown in the card; Ctrl+Shift+X while off opening the setting.
+- [ ] **P15.4 Structure.** Registry entries for `study`, `vocabulary` and `term` (model and editor halves); store checks (one study, one vocabulary in it, terms only there, unique live keys, nothing but ordinary blocks under a term); `term_sources` with triggers, `rebuildTermSources` and `checkWorkspace`; a term's meaning in `search_text`; archives, backups and restores. Set up English study from the sidebar (the study block, the Topics database, the vocabulary, one transaction); the fixed sidebar entry with its sub-pages; the study block shown and edited like a page but never moved, duplicated, trashed or turned into anything; `inStudy` from `blocks.resolve`.
+- [ ] **P15.5 Collect.** `sentenceAround` and `termKey` in `packages/model` (unit-tested on the cluster files' sentences: decimals, abbreviations, quotes, `!`, `?`, `…`, line breaks, table cells). Ctrl+Shift+C and Collect in the right-click menu, in study pages only; `terms.collect` (find by key or create, add the context, one transaction); the meaning card (Enter, Escape, a click elsewhere, the caret going back, the translation filled in and selected when translation is on, "+1 context" for a known term); refused selections with their notice.
+- [ ] **P15.6 Chips and the term view.** The chip row under the title (this page's terms only, in the order collected, faded without a meaning, folding past two lines), the hover card, click and Ctrl+click and the middle button, the chip menu (Open, Remove from this page, Delete term with Undo, Status). The term view in the side peek or a tab: phrase (renaming checks the key), meaning, status, contexts with ↗ revealing the block and a gone block's sentence kept, and the note editor rooted at the term, writing nothing until typed.
+- [ ] **P15.7 Vocabulary view.** The tab view from the English entry and the study page: phrase, meaning edited in place, status, topic, places and date; search with §6.9's rules; filters by topic, status and no meaning; sorts; a row opening the side peek; kept per tab like the Journal's modes.
+- [ ] **P15.8 Tables into terms** (optional). A table with Expression / Vietnamese / Example columns turned into terms from its menu: the review of phrases that exist already, nothing written before it is accepted, one transaction. Checked on real study notes imported from Markdown (kept out of the repository).
 
 ### Done when
 
-- To be defined after R15.
+- On a copy of the real study files imported from Markdown: a topic and its clusters set up in the study area, ten phrases collected across two clusters (one phrase twice), meanings filled from translation and by hand, the chips and hover cards on each cluster, notes written in the side peek, and the vocabulary view filtered by topic and "no meaning" work end to end and survive a restart; Ctrl+Shift+X translates in a page, the Journal and a web tab; with translation off nothing is sent anywhere; the E2E tests never reach the web.
 
 ### Evidence
 
@@ -936,24 +938,49 @@ _(not started)_
 
 ---
 
-## P16 — User-defined blocks (research first)
+## P16 — AI access (research first)
 
-Goal: users, or an AI from their description, add block types while the app runs, without changing the source (§14.5). Tasks below are an outline; they are rewritten after R16.
+Goal: an AI agent answers questions about the notes in few steps, through tools shared by an MCP server and an in-app chat (§14.4). Tasks below are an outline; they are rewritten after R16.
 
 ### Research
 
-- [ ] **R16** Iframe sandboxing in Electron (sandbox attribute, CSP, dedicated protocol), the message API, the permission prompt, definition versioning, and how generated code is shown before it runs. Decide which levels of §14.5 to offer. Record the findings in ARCHITECTURE.md §14.5 and §15.
+- [ ] **R16** On a copy of real data: tool shapes and token budgets, Vietnamese keyword recall with FTS, whether semantic search is needed, MCP specification and client support, cloud versus local model for the in-app chat. Record the findings and decisions in ARCHITECTURE.md §14.4 and §15.
 
 ### Tasks (outline)
 
-- [ ] **P16.1 Generic `custom` block and `blockDefinition`.** Storage and registry entries (§14.5).
-- [ ] **P16.2 Declarative definitions.** Built on the reusable pieces from P14 (§14.3).
-- [ ] **P16.3 Sandboxed widgets.** Iframe without network, narrow message API, user-approved permissions.
-- [ ] **P16.4 Create from a description.** AI drafts a definition, the app previews it, the user approves it.
+- [ ] **P16.1 Read API.** `search`, `timeline`, `day`/`week`, `read` (Markdown with block anchors), `outline` in `packages/store`; `aiExcluded` respected everywhere.
+- [ ] **P16.2 `mynote-mcp`.** Read-only MCP server over stdio using the read API.
+- [ ] **P16.3 In-app chat.** Chat panel with page context, citations that open blocks, consent before sending content to a cloud model.
+- [ ] **P16.4 Semantic search** (only if R16 shows it is needed). Rebuildable `block_embeddings`, local model, hybrid ranking.
 
 ### Done when
 
 - To be defined after R16.
+
+### Evidence
+
+_(not started)_
+
+---
+
+## P17 — User-defined blocks (research first)
+
+Goal: users, or an AI from their description, add block types while the app runs, without changing the source (§14.5). Tasks below are an outline; they are rewritten after R17.
+
+### Research
+
+- [ ] **R17** Iframe sandboxing in Electron (sandbox attribute, CSP, dedicated protocol), the message API, the permission prompt, definition versioning, and how generated code is shown before it runs. Decide which levels of §14.5 to offer. Record the findings in ARCHITECTURE.md §14.5 and §15.
+
+### Tasks (outline)
+
+- [ ] **P17.1 Generic `custom` block and `blockDefinition`.** Storage and registry entries (§14.5).
+- [ ] **P17.2 Declarative definitions.** Built on the reusable pieces from P14 (§14.3).
+- [ ] **P17.3 Sandboxed widgets.** Iframe without network, narrow message API, user-approved permissions.
+- [ ] **P17.4 Create from a description.** AI drafts a definition, the app previews it, the user approves it.
+
+### Done when
+
+- To be defined after R17.
 
 ### Evidence
 

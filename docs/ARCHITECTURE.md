@@ -258,7 +258,7 @@ Real Windows clipboard between apps; Telex/VNI composition; dragging several blo
 - SQLite calls are synchronous, so they run in a **worker thread**, never on the main process event loop and never in the renderer.
 - The renderer has `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. It sees only a narrow preload API: `call(op, payload)` for a fixed list of named operations (e.g. `blocks.applyChanges`, `blocks.loadTree`, `search.query`), refused in the preload when the name is not on the list, with every payload validated in the main process before it reaches the worker. The main process answers a few operations itself: recovery files, `ui-state.json`, the clipboard for **Copy link to block**, deep-link readiness, file dialogs (`/image`, `/file`, **Save a copy…**), **Show in folder**, **Copy image**, link previews, the video player and opening web links. A few worker operations are only for the main process (the asset protocol's lookup, importing a chosen file, storing a preview image): they are not on the preload's list and have no payload schema, so the renderer cannot reach them.
 - The app has no application menu, so menu accelerators (Ctrl+W closes the window, Ctrl+R reloads) cannot take keys the tab strip uses (§9.2).
-- External navigation, new windows, permissions and remote requests are blocked for the app's own page. The development server origin is allowed only in unpackaged builds. The app itself makes no remote requests except link previews (§10), and spellcheck never downloads a dictionary (§9.4); **web tabs** (§10, PLAN P12.2) are a separate, isolated session that loads only the addresses the person opens, and `url-policy.ts` keeps guarding the app's own session.
+- External navigation, new windows, permissions and remote requests are blocked for the app's own page. The development server origin is allowed only in unpackaged builds. The app itself makes no remote requests except link previews (§10) and translation the person asks for (§14.6), and spellcheck never downloads a dictionary (§9.4); **web tabs** (§10, PLAN P12.2) are a separate, isolated session that loads only the addresses the person opens, and `url-policy.ts` keeps guarding the app's own session.
 - One process **writes** a workspace at a time: the app holds the single-instance lock and a lock file in the workspace folder. Other processes (scripts, the future read-only MCP server in section 14.4) may open the database **read-only**; WAL gives them a consistent snapshot while the app writes. They never write, migrate or checkpoint.
 
 ### 4.2 Repository layout
@@ -1060,7 +1060,7 @@ As measured (P10.2): the store rows by `pnpm bench`, the in-app rows by `pnpm be
 
 ## 13. Order of work
 
-The work is split into phases P1–P16 (bootstrap, block store core, pages and links, editing parity, databases, media, search, import/export/backup, password lock, release validation, Notion parity, then links and web tabs, desktop app basics, the Journal, AI access and user-defined blocks). The phases, their tasks, completion criteria and progress are tracked in [PLAN.md](../PLAN.md), not here.
+The work is split into phases P1–P17 (bootstrap, block store core, pages and links, editing parity, databases, media, search, import/export/backup, password lock, release validation, Notion parity, then links and web tabs, desktop app basics, the Journal, English study and translation, AI access and user-defined blocks). The phases, their tasks, completion criteria and progress are tracked in [PLAN.md](../PLAN.md), not here.
 
 ---
 
@@ -1208,6 +1208,68 @@ Goal: a user, or an AI working from the user's description, creates a new block 
 
 To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated protocol), the message API, the permission prompt, what happens to existing blocks when a definition changes, and how AI-generated code is shown to the user before it runs.
 
+### 14.6 English study and translation (Next tier)
+
+A place to study English by topic, where phrases met while reading are collected with the sentence they came from, noted freely, and gathered in one list to review. It replaces a folder of Markdown files (topic folders, one file per cluster, tables of *Expression | Vietnamese | Example*), where the phrases are scattered over every file and none of them can be found, noted or reviewed in one place. Translation of selected text, on request, serves it and works everywhere else in the app too.
+
+**Structure.** One study area per workspace, beside the Journal. Unlike the Journal, everything inside it is ordinary pages and databases; what sets it apart is collecting.
+
+```
+study (one per workspace, fixed sidebar entry "English")
+ ├─ database "Topics"                 rows are topic pages (an ordinary database)
+ │    └─ record "Sports and exercise"
+ │         └─ page "Cluster 1 – My exercise habits"   ordinary sub-pages, laid out by hand
+ └─ vocabulary (one, under study; not in the page tree)
+      └─ term "out of sight, out of mind"
+           props: { meaning?, status, key, contexts: [{ sentence, start, end, blockId, pageId, at }] }
+           children: the term's free note (any blocks)
+```
+
+- **`study` block**: created on request (the sidebar's English entry offers "Set up English study" while there is none), never more than one, under the workspace root. It is shown and edited like a page (title "English", renameable; an editor rooted at it, so notes can sit around the database), but it is not a page: it cannot be moved, duplicated, trashed or turned into anything, and the sidebar shows it as a fixed entry beside the Journal with its sub-pages expandable below it. It is set up in one worker transaction with a `Topics` database (title property, plus a Status select the person may change or delete) and the `vocabulary` block.
+- **A page is in the study area** when the `study` block is among its ancestors. `blocks.resolve` answers `inStudy` for the page, so the editor and the page header know without another query. Collecting and the term chips exist only there; translation exists everywhere.
+- **`vocabulary` block**: the container of terms, one, directly under `study`, never shown in the page tree, never moved or deleted. Only `term` blocks go in it.
+- **`term` block**: one phrase. It is page-like (it has a body and opens in the side peek) but not a page: it is not in the sidebar, the page picker or Edited pages, and it cannot be placed anywhere but the vocabulary. `text` is the phrase as first collected (the title), `search_text` adds the meaning so search finds a term by either. Props:
+  - `key`: the phrase in NFC, lower case, inner spaces collapsed, outer punctuation and spaces trimmed. Unique among the vocabulary's live terms (checked by the store); collecting a phrase whose key exists adds a context to that term instead of making a second one.
+  - `meaning?`: one short line (the Vietnamese meaning). Content: moves `updated_at`.
+  - `status`: `new` (default, not stored), `learning`, `known`.
+  - `contexts`: where the phrase was met, oldest first: the sentence as it was then (a snapshot, so later edits to the page never change it), the phrase's offsets in it, the block and page it came from, and when. Collecting the same phrase in the same block again adds nothing.
+  - Children: the term's note, any ordinary blocks, written only when typed. A term with no note is one row.
+- **`term_sources (term_id, page_id, block_id)`**: derived from `contexts`, kept by triggers on `blocks` as `block_topics` is (insert, update of `props`, delete), rebuildable (`rebuildTermSources`) and covered by `checkWorkspace`. Indexed by `page_id`, so a page's chips are one indexed read.
+- Containment is checked by the store: one `study`, one `vocabulary` in it, terms only in the vocabulary, no page, database or Journal block inside a term. A term's body is edited by an editor rooted at the term, as a week is.
+
+**Collecting.** Ctrl+Shift+C, or **Collect** in the right-click menu on text, with text selected in a page in the study area:
+
+1. The selection must lie inside one block's text (a paragraph, a list item, a table cell…) and be at most 200 characters; otherwise a notice says why and nothing happens. Block selection, code and equations are not collected.
+2. The renderer cuts the sentence around it from the block's text (`sentenceAround` in `packages/model`, pure and unit-tested: sentences end at `.`, `!`, `?`, `…` and line breaks; decimal numbers, abbreviations such as "e.g." and closing quotes stay inside), and sends phrase, sentence, offsets, block and page to the worker (`terms.collect`), which finds the term by key or creates it, adds the context and answers the term in one transaction. The page's text is not changed: nothing is marked in the editor.
+3. A small card opens under the selection with the phrase and a **Meaning** box holding the caret: Enter saves the meaning (`terms.update`), Escape or a click elsewhere leaves it empty; either way the term exists and the caret goes back where it was. With translation on (below), the box is filled with the translation, selected and faded until it is accepted with Enter or typed over; the request runs while the card opens and never delays it. A term that already has a meaning shows it instead of a box, with "+1 context".
+4. The term's chip appears at once in the page's chip row (the row reads `terms.forPage` again on every workspace revision).
+
+Collecting is not part of the editor's undo history (it changes no block of the page). The chip's menu undoes it: **Remove from this page** takes this page's contexts off the term (the term is deleted with them when it has no other context, no meaning and no note), **Delete term** deletes it with an **Undo** notice.
+
+**The chip row.** Under the page's title, beside the topic chips and drawn the same way (outside BlockNote, so it is never editable or selectable as text): one chip per term with a context on this page, in the order collected. A topic or cluster page shows only its own terms, never its sub-pages'. A chip without a meaning is faded. The row wraps; with more than about two lines it folds behind "+N more".
+
+- **Hover** (after 300 ms, as the mention card) shows a card: the phrase, the meaning, the sentence with the phrase in bold, "and N more places" when there are other contexts, and the status. Moving into the card keeps it open; nothing in it is loaded from elsewhere.
+- **Click** opens the term in the side peek (Ctrl+click: a new tab; the middle button: a tab behind), like a database record.
+- Right-click: Open, Remove from this page, Delete term, Status ▸.
+
+**The term view** (side peek or tab; `View.peek` names the term as it names a page): a header with the phrase (renaming it changes its key; a key that another term has is refused with a notice), the meaning box, the status, and the contexts, each its sentence with the phrase in bold and **↗**, which opens the page there and reveals the block (§9.1); a context whose block is gone says so and keeps its sentence. Below, an editor rooted at the term for the free note (meanings, paraphrases, collocations, examples of one's own). The peek writes nothing until something is typed.
+
+**The vocabulary view.** A view of its own in a tab (`View.study = { kind: 'vocabulary', … }`), reached from the English entry in the sidebar and from the study page's header. A table of every term: phrase, meaning (edited in place), status, topic (the Topics record above the first context's page, computed when read), places (number of contexts) and collected date; a search box (phrase and meaning, with the search rules of §6.9), filters by topic, status and "no meaning", sorting by phrase, date or topic. A row opens the term in the side peek. Built on the database view's table component where it fits, but it is not a database: terms carry contexts and a key, which no property type holds. Review (flashcards with spaced repetition, from the meaning and contexts) is a later step and needs only new props on the term.
+
+**Translation.** Translating selected text on request, anywhere: note pages and the side peek, the Journal and its read-only views, the term view, and web tabs.
+
+- **Asking.** Ctrl+Shift+X, or **Translate** in the right-click menu on text (note pages, the Journal, web tabs), with text selected, at most 5,000 characters. Off by default: until it is turned on in Settings › Translation, Ctrl+Shift+X opens that section with a line on what is sent and where.
+- **Where it shows.** On MyNote's own pages, a card under the selection: the text detected and its translation, Copy, and **Collect** when the page is in the study area (collecting with the translation as the meaning). In a web tab the page is a native view drawn over MyNote's renderer (§10), so a card in the renderer cannot cover it: the card is a small `WebContentsView` of MyNote's own (no bridge beyond receiving its text and sending Copy and Close), placed over the web page at the selection's rectangle. The selection and its rectangle are read from the web page in an isolated world (`executeJavaScriptInIsolatedWorld`), never the page's own world. Whether that card can be a view inside the window or needs a frameless child window is settled by a spike.
+- **Provider.** The main process translates (`src/main/translate.ts`); the renderer never reaches the network (§4.1). A provider is `{ id, translate(text, { from, to }) }`, so another can replace the first without touching the UI. The first is Google Translate's public web endpoint, the one browser extensions commonly use: `https://translate.googleapis.com/translate_a/single?client=gtx&sl=<from>&tl=<to>&dt=t&q=<text>`, text cut at line, sentence or word boundaries into pieces of at most 1,200 characters, pieces translated in order and joined with their own spacing, the detected language taken from the answer. Whether `dt=bd` (dictionary entries by part of speech) helps for single words is checked when built. **This endpoint is undocumented and unsupported**: Google may limit, change or close it at any time. A failure shows "Translation is unavailable: <reason>" in the card and never blocks collecting; replacing it with Google Cloud Translation (an API key) or an AI model (§14.4, which can use the context sentence) is a provider change. Chrome's on-device Translator API is not an option: Electron 45 (Chromium 156) does not expose it (`typeof Translator` is `undefined`, checked 2026-12-19), since the API and its models are part of Google Chrome, not Chromium.
+- **Rules.** Only the selected text is sent (with collecting: the phrase; never the sentence or the page), only on the person's request, never while typing or on hover. No cookies, no referrer, a 10 s deadline, https only, to the provider's fixed host. The last 100 answers are kept in memory while the app runs. Settings › Translation (per device, `translation` in `settings.json`): on or off, the target language (Vietnamese by default) and the source (detect by default). Turning it on in a workspace with the password lock (§4.3) says that the selected text leaves the computer.
+- **Tests.** In test builds the provider's requests go to `MYNOTE_E2E_FAKE_WEB` like link previews, and hidden test windows never reach the web.
+
+**Keys.** Ctrl+Shift+C (collect) and Ctrl+Shift+X (translate): side by side under the left hand, and free today. Taken nearby: Ctrl+Shift+D (topics), Ctrl+Shift+E (inline equation), Ctrl+Shift+S (strikethrough, BlockNote), Ctrl+Shift+T (reopen tab), Ctrl+Shift+V (paste as plain text), Ctrl+Shift+Z (redo), Ctrl+Shift+6–9 (lists, BlockNote) and Ctrl+Shift+I (developer tools in development). Alt was set aside as awkward to press. In web tabs the main process takes them before the page, as it does the tab keys (§9.2), so a site's own Ctrl+Shift+C or Ctrl+Shift+X does not reach it; they are checked against MyNote's and BlockNote's bindings again when built.
+
+**Turning tables into terms** (optional, last). A table whose header names columns like Expression / Vietnamese / Example (the imported Markdown files' *Core Language* tables) can be turned into terms from its menu: each row a term with the meaning from the second column and the example as a context whose block is the table. A review lists phrases that already exist; nothing is written before it is accepted; one transaction.
+
+**Schema impact.** New block types `study`, `vocabulary` and `term`; a derived table `term_sources` (migration with triggers); `search_text` of a term includes its meaning (a `search_text_version` step); archives, backups and restores carry them like any block; `checkWorkspace` checks containment, unique keys and `term_sources`.
+
 ---
 
 ## 15. Open questions
@@ -1223,6 +1285,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 9. Trust model for user-defined blocks: which levels of 14.5 to offer, and how permissions are granted and revoked.
 10. License for MyNote itself (for example MIT, Apache-2.0 or MPL-2.0), decided before the repository is made public, together with how outside contributions are accepted.
 11. Long pages: render only the blocks near the view (virtualized or progressive rendering) so a 2,000-block page paints within 300 ms (§12.2), or relax that budget. BlockNote renders every block before the first frame; any approach must keep block IDs, block selection, undo and revealing a block from search or a link working (§3.7).
+12. Translation provider for the long run (§14.6): the first one is Google Translate's undocumented web endpoint; whether to move to Google Cloud Translation (an API key), an AI model that reads the context sentence (§14.4), or an offline model once one covers English to Vietnamese well.
 
 ---
 
@@ -1325,6 +1388,7 @@ To research: iframe sandboxing in Electron (sandbox attribute, CSP, a dedicated 
 - 2026-12-17: Ctrl+C on one image block puts the picture on the clipboard beside the block, which MyNote's paste reads back through the main process (§3.5).
 - 2026-12-17: Images can be copied from a hover button (§6.9, §7.4).
 - 2026-12-17: The Journal's views take a touchpad pinch as pages do (§9.2), and its read-only views draw web mentions as a page does (§14.3).
+- 2026-12-19: English study and translation planned as P15 (AI access becomes P16, user-defined blocks P17), §14.6: one study area per workspace beside the Journal, holding ordinary pages and a Topics database; phrases collected with Ctrl+Shift+C into `term` blocks in a `vocabulary` (unique by key, with the sentences they came from, a meaning and a free note), shown as chips under the page's title with a card on hover and the term in the side peek, and listed in a vocabulary view; translation of selected text on request (Ctrl+Shift+X) everywhere, web tabs included, through a provider in the main process, first Google Translate's public web endpoint. The rule on remote requests (§4.1) names translation as the second exception; Chrome's Translator API is not available in Electron 45. Open question 12.
 
 ## References
 
