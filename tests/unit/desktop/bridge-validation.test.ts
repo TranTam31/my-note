@@ -302,5 +302,32 @@ describe('bridge request validation', () => {
     expect(
       validateRequest('terms.update', { id: blockId, meaning: 'x'.repeat(501) }),
     ).toMatchObject({ ok: false });
+    expect(
+      validateRequest('terms.update', { id: blockId, phrase: 'wind down', status: 'known' }),
+    ).toMatchObject({ ok: true });
+    for (const bad of [
+      { id: blockId, phrase: '' },
+      { id: blockId, phrase: 'x'.repeat(201) },
+      { id: blockId, status: 'forgotten' },
+      { id: blockId, meaning: 'x', extra: 1 },
+    ]) {
+      expect(validateRequest('terms.update', bad)).toMatchObject({ ok: false });
+    }
+  });
+
+  it('checks the chip row, term view and chip menu payloads', () => {
+    const blockId = '11111111-1111-4111-8111-111111111111';
+    const pageId = '22222222-2222-4222-8222-222222222222';
+    expect(validateRequest('terms.forPage', { pageId })).toMatchObject({ ok: true });
+    expect(validateRequest('terms.forPage', { pageId: 'x' })).toMatchObject({ ok: false });
+    expect(validateRequest('terms.get', { id: blockId })).toMatchObject({ ok: true });
+    expect(validateRequest('terms.removeFromPage', { id: blockId, pageId })).toMatchObject({
+      ok: true,
+    });
+    expect(validateRequest('terms.removeFromPage', { id: blockId })).toMatchObject({ ok: false });
+    expect(validateRequest('terms.delete', { id: blockId })).toMatchObject({ ok: true });
+    expect(validateRequest('terms.restore', { id: blockId, all: true })).toMatchObject({
+      ok: false,
+    });
   });
 });

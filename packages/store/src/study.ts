@@ -15,6 +15,7 @@ import {
   type BlockRow,
   type TermContext,
   type TermProps,
+  type TermStatus,
 } from '@mynote/model';
 import { eq, sql } from 'drizzle-orm';
 import { derivedText } from './blocks';
@@ -28,11 +29,13 @@ import {
   getRow,
   immediate,
   invalid,
+  isReachable,
   liveChildren,
   parseProps,
   requireLive,
   toBlockRow,
   type Db,
+  type Row,
   type OperationOptions,
 } from './tree';
 import type { WorkspaceDb } from './workspace';
@@ -345,34 +348,329 @@ export function collectTerm(
   });
 }
 
+function requireTerm(db: Db, id: string): Row {
+  const row = getRow(db, id);
+  if (!row || row.type !== 'term' || !isReachable(db, row)) {
+    throw new StoreError('not-found', 'This term does not exist or was deleted.');
+  }
+  return row;
+}
+
+export interface TermUpdate {
+  id: string;
+  /** Empty clears it; spaces are collapsed. */
+  meaning?: string;
+  /** A new phrase: its key changes with it, and must not be another live term's. */
+  phrase?: string;
+  status?: TermStatus;
+}
+
 /**
- * Sets or clears a term's meaning (§14.6): one line, spaces collapsed; empty clears it. Moves the
- * term's "edited" when the meaning changes.
+ * Changes a term's meaning, phrase or status (§14.6). A meaning is one line, spaces collapsed;
+ * empty clears it. Renaming changes the key, refused when another live term has it. The meaning
+ * and the phrase are content (they move "edited" and record a change); the status is not.
  */
-export function updateTermMeaning(
+export function updateTerm(
   db: WorkspaceDb,
-  input: { id: string; meaning: string },
+  input: TermUpdate,
   options: OperationOptions = {},
 ): CollectedTerm {
   const now = options.now ?? Date.now();
   const registry = options.registry ?? blockTypes;
-  const meaning = input.meaning.normalize('NFC').replace(/\s+/gu, ' ').trim();
-  if (meaning.length > TERM_MEANING_MAX) {
+  const meaning =
+    input.meaning === undefined
+      ? undefined
+      : input.meaning.normalize('NFC').replace(/\s+/gu, ' ').trim();
+  if (meaning !== undefined && meaning.length > TERM_MEANING_MAX) {
     throw invalid(`A meaning is at most ${TERM_MEANING_MAX} characters.`);
   }
+  const phrase =
+    input.phrase === undefined
+      ? undefined
+      : input.phrase.normalize('NFC').replace(/\s+/gu, ' ').trim();
+  if (phrase !== undefined) {
+    if (!termKey(phrase)) throw invalid('A phrase needs words, not only punctuation.');
+    if (phrase.length > TERM_PHRASE_MAX) {
+      throw invalid(`A phrase is at most ${TERM_PHRASE_MAX} characters.`);
+    }
+  }
   return immediate(db, (tx) => {
-    const row = requireLive(tx, input.id, 'term');
-    if (row.type !== 'term') throw new StoreError('not-found', 'This term does not exist.');
+    const row = requireTerm(tx, input.id);
     const current = row.props as TermProps;
-    if ((current.meaning ?? '') === meaning) return collectedTerm(row.id, current, false, false);
-    const { meaning: _old, ...rest } = current;
+    const next: TermProps = { ...current };
+    if (meaning !== undefined) {
+      if (meaning) next.meaning = meaning;
+      else delete next.meaning;
+    }
+    if (phrase !== undefined) {
+      next.phrase = phrase;
+      next.key = termKey(phrase);
+    }
+    if (input.status !== undefined) {
+      if (input.status === 'new') delete next.status;
+      else next.status = input.status;
+    }
+    const content =
+      (current.meaning ?? '') !== (next.meaning ?? '') || current.phrase !== next.phrase;
+    if (!content && (current.status ?? 'new') === (next.status ?? 'new')) {
+      return collectedTerm(row.id, current, false, false);
+    }
+    if (next.key !== current.key) {
+      const other = findTermByKey(tx, next.key);
+      if (other && other !== row.id) throw invalid(`Another term is "${next.key}" already.`);
+    }
     const definition = registry.get('term')!;
-    const props = parseProps(definition, meaning ? { ...rest, meaning } : rest) as TermProps;
-    recorderFor(tx, options, now).change(row);
+    const props = parseProps(definition, next) as TermProps;
+    if (content) recorderFor(tx, options, now).change(row);
     tx.update(blocks)
-      .set({ props, ...derivedText(definition, props, null), updatedAt: now })
+      .set({
+        props,
+        ...derivedText(definition, props, null),
+        ...(content ? { updatedAt: now } : {}),
+      })
       .where(eq(blocks.id, row.id))
       .run();
     return collectedTerm(row.id, props, false, false);
   });
+}
+
+/** Whether a term has a note: a live child block. */
+function hasNote(db: Db, id: string): boolean {
+  return (
+    db.all<{ id: string }>(sql`
+    SELECT id FROM blocks WHERE parent_id = ${id} AND deleted_at IS NULL LIMIT 1`).length > 0
+  );
+}
+
+/**
+ * Takes a page's places off a term (§14.6, the chip's Remove from this page). A term left with no
+ * place, no meaning and no note is deleted with them. Places are not content: no history row
+ * unless the term is deleted.
+ */
+export function removeTermFromPage(
+  db: WorkspaceDb,
+  input: { id: string; pageId: string },
+  options: OperationOptions = {},
+): { deleted: boolean } {
+  const now = options.now ?? Date.now();
+  const registry = options.registry ?? blockTypes;
+  return immediate(db, (tx) => {
+    const row = requireTerm(tx, input.id);
+    const current = row.props as TermProps;
+    const contexts = current.contexts.filter((c) => c.pageId !== input.pageId);
+    if (contexts.length === current.contexts.length) return { deleted: false };
+    if (contexts.length === 0 && !current.meaning && !hasNote(tx, row.id)) {
+      recorderFor(tx, options, now).delete(row);
+      tx.update(blocks).set({ deletedAt: now }).where(eq(blocks.id, row.id)).run();
+      return { deleted: true };
+    }
+    const props = parseProps(registry.get('term')!, { ...current, contexts }) as TermProps;
+    tx.update(blocks).set({ props }).where(eq(blocks.id, row.id)).run();
+    return { deleted: false };
+  });
+}
+
+/** Deletes a term with its note (§14.6, Delete term). `restoreTerm` undoes it. */
+export function deleteTerm(
+  db: WorkspaceDb,
+  input: { id: string },
+  options: OperationOptions = {},
+): void {
+  const now = options.now ?? Date.now();
+  immediate(db, (tx) => {
+    const row = requireTerm(tx, input.id);
+    recorderFor(tx, options, now).delete(row);
+    tx.update(blocks).set({ deletedAt: now }).where(eq(blocks.id, row.id)).run();
+  });
+}
+
+/**
+ * Brings a deleted term back with its note (the Undo of Delete term). Refused when another live
+ * term has its key now.
+ */
+export function restoreTerm(
+  db: WorkspaceDb,
+  input: { id: string },
+  options: OperationOptions = {},
+): void {
+  const now = options.now ?? Date.now();
+  immediate(db, (tx) => {
+    const row = getRow(tx, input.id);
+    if (!row || row.type !== 'term') {
+      throw new StoreError('not-found', 'This term was deleted for good.');
+    }
+    if (row.deletedAt === null) return;
+    if (ancestors(tx, row.id).some((a) => a.deletedAt !== null)) {
+      throw invalid('English study is not set up.');
+    }
+    checkStudyRow(tx, { id: row.id, type: row.type, parentId: row.parentId!, props: row.props });
+    recorderFor(tx, options, now).change(row);
+    tx.update(blocks).set({ deletedAt: null }).where(eq(blocks.id, row.id)).run();
+  });
+}
+
+/** A term as a page's chip row and its hover card show it (§14.6). */
+export interface PageTerm {
+  id: string;
+  phrase: string;
+  meaning?: string;
+  status: TermStatus;
+  /** The first place on this page: its sentence and the phrase's offsets in it. */
+  sentence: string;
+  start: number;
+  end: number;
+  /** Places on this page, and in all. */
+  placesHere: number;
+  places: number;
+  /** Titles of the other live pages it was met on, in the order met. */
+  otherPages: string[];
+}
+
+interface TitleRow {
+  id: string;
+  text: string;
+  props: string;
+  deleted: number;
+}
+
+function liveTitles(db: Db, ids: readonly string[]): Map<string, { title: string; icon?: string }> {
+  const out = new Map<string, { title: string; icon?: string }>();
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const chunk = ids.slice(i, i + CHUNK);
+    const rows = db.all<TitleRow>(sql`
+      SELECT id, text, props, deleted_at IS NOT NULL AS deleted FROM blocks
+      WHERE id IN (${sql.join(
+        chunk.map((id) => sql`${id}`),
+        sql`, `,
+      )})`);
+    for (const row of rows) {
+      if (row.deleted) continue;
+      const icon = (JSON.parse(row.props) as { icon?: unknown }).icon;
+      out.set(row.id, { title: row.text, ...(typeof icon === 'string' ? { icon } : {}) });
+    }
+  }
+  return out;
+}
+
+/**
+ * The live terms met on this page, in the order they were collected here (§14.6, the chip row).
+ * One indexed read of `term_sources`; a sub-page's terms are its own.
+ */
+export function termsForPage(db: Db, pageId: string): PageTerm[] {
+  const rows = db.all<{ id: string; props: string }>(sql`
+    SELECT b.id, b.props FROM blocks b
+    WHERE b.type = 'term' AND b.deleted_at IS NULL
+      AND b.id IN (SELECT term_id FROM term_sources WHERE page_id = ${pageId})`);
+  const terms = rows.map((row) => ({ id: row.id, props: JSON.parse(row.props) as TermProps }));
+  const others = new Set<string>();
+  for (const { props } of terms) {
+    for (const c of props.contexts) if (c.pageId !== pageId) others.add(c.pageId);
+  }
+  const titles = liveTitles(db, [...others]);
+  const out: (PageTerm & { at: number })[] = [];
+  for (const { id, props } of terms) {
+    const here = props.contexts.filter((c) => c.pageId === pageId);
+    const first = here[0];
+    if (!first) continue;
+    const otherPages: string[] = [];
+    for (const c of props.contexts) {
+      const page = titles.get(c.pageId);
+      if (c.pageId === pageId || !page) continue;
+      const title = page.title || 'Untitled';
+      if (!otherPages.includes(title)) otherPages.push(title);
+    }
+    out.push({
+      id,
+      phrase: props.phrase,
+      ...(props.meaning ? { meaning: props.meaning } : {}),
+      status: props.status ?? 'new',
+      sentence: first.sentence,
+      start: first.start,
+      end: first.end,
+      placesHere: here.length,
+      places: props.contexts.length,
+      otherPages,
+      at: first.at,
+    });
+  }
+  return out
+    .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))
+    .map(({ at: _at, ...term }) => term);
+}
+
+/** One place of a term as the term view shows it. */
+export interface TermPlace extends TermContext {
+  /** The page it was met on, while that page is live. */
+  page?: { title: string; icon?: string };
+  /** False when the block was deleted (its sentence is kept). */
+  blockLive: boolean;
+}
+
+/** A term as its view shows it (§14.6). */
+export interface TermDetails {
+  id: string;
+  phrase: string;
+  meaning?: string;
+  status: TermStatus;
+  createdAt: number;
+  /** The Topics record above the first place's page. */
+  topic?: { id: string; title: string; icon?: string };
+  places: TermPlace[];
+}
+
+/** The Topics record (a record of a database on the study page) at or above a page. */
+function topicOf(db: Db, pageId: string): TermDetails['topic'] {
+  const page = getRow(db, pageId);
+  if (!page) return undefined;
+  const chain = [page, ...ancestors(db, pageId)];
+  for (let i = 0; i + 2 < chain.length; i += 1) {
+    if (chain[i + 1]!.type === 'database' && chain[i + 2]!.type === 'study') {
+      const record = chain[i]!;
+      const props = record.props as { title?: string; icon?: string };
+      return {
+        id: record.id,
+        title: props.title ?? '',
+        ...(props.icon ? { icon: props.icon } : {}),
+      };
+    }
+  }
+  return undefined;
+}
+
+/** A live term with its places, each with its page and whether its block is still there. */
+export function loadTerm(db: Db, id: string): TermDetails {
+  const row = requireTerm(db, id);
+  const props = row.props as TermProps;
+  const created = db.all<{ createdAt: number }>(sql`
+    SELECT created_at AS createdAt FROM blocks WHERE id = ${id}`)[0]!.createdAt;
+  const pageIds = [...new Set(props.contexts.map((c) => c.pageId))];
+  const livePages = new Map<string, { title: string; icon?: string }>();
+  const titles = liveTitles(db, pageIds);
+  for (const pageId of pageIds) {
+    const page = titles.get(pageId);
+    if (page && ancestors(db, pageId).every((a) => a.deletedAt === null)) {
+      livePages.set(pageId, page);
+    }
+  }
+  const places = props.contexts.map((context): TermPlace => {
+    const page = livePages.get(context.pageId);
+    const block = getRow(db, context.blockId);
+    const blockLive =
+      page !== undefined &&
+      block !== undefined &&
+      block.deletedAt === null &&
+      ancestors(db, block.id).every((a) => a.deletedAt === null);
+    return { ...context, ...(page ? { page } : {}), blockLive };
+  });
+  const first = props.contexts[0];
+  const topic = first ? topicOf(db, first.pageId) : undefined;
+  return {
+    id,
+    phrase: props.phrase,
+    ...(props.meaning ? { meaning: props.meaning } : {}),
+    status: props.status ?? 'new',
+    createdAt: created,
+    ...(topic ? { topic } : {}),
+    places,
+  };
 }

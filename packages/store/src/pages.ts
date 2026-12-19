@@ -823,9 +823,10 @@ export function locateBlock(db: Db, id: string, registry: Registry = blockTypes)
   if (!row) return { state: 'missing', path: [] };
   const chain = ancestors(db, id);
   const live = row.deletedAt === null && chain.every((a) => a.deletedAt === null);
-  if (registry.get(row.type)?.isPage)
-    return { state: live ? 'live' : 'trash', pageId: id, path: [] };
-  const pageIndex = chain.findIndex((a) => registry.get(a.type)?.isPage);
+  // A term opens in its own view, its note inside it (§14.6), as a page does.
+  const opensItself = (type: string) => registry.get(type)?.isPage === true || type === 'term';
+  if (opensItself(row.type)) return { state: live ? 'live' : 'trash', pageId: id, path: [] };
+  const pageIndex = chain.findIndex((a) => opensItself(a.type));
   if (pageIndex < 0) return { state: live ? 'live' : 'trash', path: [] };
   return {
     state: live ? 'live' : 'trash',

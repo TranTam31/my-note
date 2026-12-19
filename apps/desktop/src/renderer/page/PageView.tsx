@@ -25,6 +25,9 @@ import { howFromEvent, nav } from '../services/navigation';
 import { restorePage, updatePage } from '../services/page-actions';
 import styles from './PageView.module.css';
 import { takeReveal } from './reveal';
+import { TermChips } from './terms/TermChips';
+import { TermView } from './terms/TermView';
+import { restoreTerm } from '../services/terms';
 import { DayChanges } from './DayChanges';
 import { useDayChanges } from '../services/edited-pages';
 import { usePinch } from './use-pinch';
@@ -45,6 +48,8 @@ type Load =
   | { state: 'loading' }
   | {
       state: 'ready';
+      /** The root's type: a term shows its own view (§14.6). */
+      type: string;
       rows: BlockRow[];
       title: string;
       icon: string | undefined;
@@ -116,6 +121,7 @@ export function PageView(props: PageViewProps) {
         const props = tree.root.props as { title: string; icon?: string };
         next = {
           state: 'ready',
+          type: tree.root.type,
           rows: tree.rows,
           title: props.title,
           icon: props.icon,
@@ -217,7 +223,11 @@ export function PageView(props: PageViewProps) {
     [],
   );
 
-  const restore = () => void restorePage(pageId).then((ok) => ok && setReloads((n) => n + 1));
+  const isTerm = target?.type === 'term' || (load.state === 'ready' && load.type === 'term');
+  const restore = () =>
+    void (isTerm ? restoreTerm(pageId) : restorePage(pageId)).then(
+      (ok) => ok && setReloads((n) => n + 1),
+    );
   // Width and alignment (PLAN.md P13.8): the panel's while it changes them, else the store's
   // once known (it follows every view), else the value loaded with the page.
   const stored: PageLayout =
@@ -281,7 +291,18 @@ export function PageView(props: PageViewProps) {
               onCloseTab={props.onCloseTab}
             />
           )}
-          {!goneNow && load.state === 'ready' && (
+          {!goneNow && load.state === 'ready' && load.type === 'term' && (
+            <TermView
+              termId={pageId}
+              role={role}
+              rows={load.rows}
+              generation={load.generation}
+              recovery={props.recoveries.find((r) => r.pageId === pageId) ?? null}
+              onRecoveryHandled={() => props.onRecoveryHandled(pageId)}
+              onReady={onReady}
+            />
+          )}
+          {!goneNow && load.state === 'ready' && load.type !== 'term' && (
             <>
               <PageHeader
                 pageId={pageId}
@@ -429,6 +450,7 @@ function PageHeader({
         }}
       />
       <PageTopics pageId={pageId} role={role} />
+      <TermChips pageId={pageId} role={role} />
       <PageMeta statusKey={`${role}:${pageId}`} createdAt={createdAt} editedAt={editedAt} />
     </header>
   );

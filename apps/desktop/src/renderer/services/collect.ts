@@ -31,7 +31,11 @@ function resolveStudyPage(pageId: string): Promise<StudyPage> {
   const known = studyPages.get(pageId);
   if (known) return Promise.resolve(known);
   const pending = call('blocks.resolve', { ids: [pageId] })
-    .then(([target]) => ({ inStudy: target?.inStudy === true, title: target?.title ?? '' }))
+    .then(([target]) => ({
+      // A term's note is in the study too, but nothing is collected there.
+      inStudy: target?.inStudy === true && target.type !== 'term',
+      title: target?.title ?? '',
+    }))
     .catch(() => ({ inStudy: false, title: '' }));
   studyPages.set(pageId, pending);
   void pending.then((page) => {

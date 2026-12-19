@@ -10,22 +10,28 @@ import {
   collectTerm,
   createDatabase,
   createPage,
+  deleteTerm,
   duplicatePage,
   findStudy,
   findTermByKey,
   findVocabulary,
+  loadTerm,
+  locateBlock,
   loadTree,
   moveBlock,
   rebuildTermSources,
   refreshSearchText,
+  removeTermFromPage,
   resolveTargets,
+  restoreTerm,
   searchBlocks,
   setUpStudy,
   studyOverview,
+  termsForPage,
   trashBlock,
   turnIntoPage,
   updatePage,
-  updateTermMeaning,
+  updateTerm,
   type Workspace,
 } from '@mynote/store';
 import { describe, expect, it } from 'vitest';
@@ -458,15 +464,171 @@ describe('collecting', () => {
   it('sets, changes and clears the meaning, which search then finds', () => {
     const { ws, clusterId, blockId } = studyPage();
     const term = collectTerm(ws.db, input(clusterId, blockId), { now: 1 });
-    const set = updateTermMeaning(ws.db, { id: term.id, meaning: '  tập  thể dục ' }, { now: 5 });
+    const set = updateTerm(ws.db, { id: term.id, meaning: '  tập  thể dục ' }, { now: 5 });
     expect(set.meaning).toBe('tập thể dục');
     expect(getRow(ws, term.id)!.updated_at).toBe(5);
     expect(searchBlocks(ws.sqlite, 'tap the duc').map((h) => h.id)).toContain(term.id);
     const again = collectTerm(ws.db, { ...input(clusterId, blockId) });
     expect(again.meaning).toBe('tập thể dục');
-    const cleared = updateTermMeaning(ws.db, { id: term.id, meaning: '' });
+    const cleared = updateTerm(ws.db, { id: term.id, meaning: '' });
     expect(cleared.meaning).toBeUndefined();
     expect(JSON.parse(getRow(ws, term.id)!.props)).not.toHaveProperty('meaning');
-    expect(() => updateTermMeaning(ws.db, { id: clusterId, meaning: 'x' })).toThrow(/term/);
+    expect(() => updateTerm(ws.db, { id: clusterId, meaning: 'x' })).toThrow(/term/);
+  });
+});
+
+describe('terms on a page and in their view', () => {
+  /** A Topics record with two cluster pages, each with a paragraph, and a term met on both. */
+  function twoPages() {
+    const t = openTestWorkspace();
+    const { topicsId } = setUpStudy(t.ws.db);
+    const topic = addRecord(t.ws.db, { databaseId: topicsId, title: 'Sports' });
+    const first = createPage(t.ws.db, { parentId: topic.record.id, title: 'Habits' });
+    const second = createPage(t.ws.db, { parentId: topic.record.id, title: 'Routines' });
+    const a = randomUUID();
+    const b = randomUUID();
+    const c = randomUUID();
+    t.apply([paragraph(a, first.page.id, 'I wind down with a book.')], { rootId: first.page.id });
+    t.apply([paragraph(c, first.page.id, 'Night owls sleep in.')], { rootId: first.page.id });
+    t.apply([paragraph(b, second.page.id, 'Time to wind down.')], { rootId: second.page.id });
+    const collect = (
+      phrase: string,
+      sentence: string,
+      blockId: string,
+      pageId: string,
+      now: number,
+    ) =>
+      collectTerm(
+        t.ws.db,
+        {
+          phrase,
+          sentence,
+          start: sentence.indexOf(phrase),
+          end: sentence.indexOf(phrase) + phrase.length,
+          blockId,
+          pageId,
+        },
+        { now },
+      );
+    const sleepIn = collect('sleep in', 'Night owls sleep in.', c, first.page.id, 10);
+    const windDown = collect('wind down', 'I wind down with a book.', a, first.page.id, 20);
+    collect('wind down', 'Time to wind down.', b, second.page.id, 30);
+    return {
+      ...t,
+      topicId: topic.record.id,
+      firstId: first.page.id,
+      secondId: second.page.id,
+      blocks: { a, b, c },
+      sleepIn: sleepIn.id,
+      windDown: windDown.id,
+    };
+  }
+
+  it("lists a page's live terms in the order collected there, with the other pages", () => {
+    const { ws, firstId, secondId, sleepIn, windDown } = twoPages();
+    const terms = termsForPage(ws.db, firstId);
+    expect(terms.map((t) => t.id)).toEqual([sleepIn, windDown]);
+    expect(terms[1]).toMatchObject({
+      phrase: 'wind down',
+      status: 'new',
+      sentence: 'I wind down with a book.',
+      start: 2,
+      end: 11,
+      placesHere: 1,
+      places: 2,
+      otherPages: ['Routines'],
+    });
+    expect(termsForPage(ws.db, secondId).map((t) => t.id)).toEqual([windDown]);
+    deleteTerm(ws.db, { id: windDown });
+    expect(termsForPage(ws.db, firstId).map((t) => t.id)).toEqual([sleepIn]);
+  });
+
+  it('loads a term with its topic, its places and the ones whose block is gone', () => {
+    const t = twoPages();
+    t.apply([{ op: 'delete', id: t.blocks.b }], { rootId: t.secondId });
+    const term = loadTerm(t.ws.db, t.windDown);
+    expect(term).toMatchObject({ phrase: 'wind down', status: 'new', createdAt: 20 });
+    expect(term.topic).toMatchObject({ id: t.topicId, title: 'Sports' });
+    expect(term.places.map((p) => [p.page?.title, p.blockLive])).toEqual([
+      ['Habits', true],
+      ['Routines', false],
+    ]);
+    expect(term.places[1]!.sentence).toBe('Time to wind down.');
+    expect(() => loadTerm(t.ws.db, t.firstId)).toThrow(/term/);
+  });
+
+  it('renames a term with its key, refusing a key another term has', () => {
+    const { ws, sleepIn, windDown } = twoPages();
+    const renamed = updateTerm(ws.db, { id: windDown, phrase: ' Wind  down, ' }, { now: 99 });
+    expect(renamed.phrase).toBe('Wind down,');
+    expect(JSON.parse(getRow(ws, windDown)!.props)).toMatchObject({ key: 'wind down' });
+    expect(getRow(ws, windDown)!.updated_at).toBe(99);
+    updateTerm(ws.db, { id: windDown, phrase: 'unwind' });
+    expect(findTermByKey(ws.db, 'unwind')).toBe(windDown);
+    expect(() => updateTerm(ws.db, { id: sleepIn, phrase: 'Unwind!' })).toThrow(/Another term/);
+    expect(() => updateTerm(ws.db, { id: sleepIn, phrase: '…' })).toThrow(/punctuation/);
+  });
+
+  it('sets the status without making the term edited', () => {
+    const { ws, sleepIn } = twoPages();
+    const before = getRow(ws, sleepIn)!.updated_at;
+    updateTerm(ws.db, { id: sleepIn, status: 'learning' }, { now: 1_000_000 });
+    expect(JSON.parse(getRow(ws, sleepIn)!.props).status).toBe('learning');
+    expect(getRow(ws, sleepIn)!.updated_at).toBe(before);
+    updateTerm(ws.db, { id: sleepIn, status: 'new' });
+    expect(JSON.parse(getRow(ws, sleepIn)!.props)).not.toHaveProperty('status');
+  });
+
+  it("removes a page's places, deleting a term left with nothing", () => {
+    const { ws, firstId, secondId, sleepIn, windDown } = twoPages();
+    expect(removeTermFromPage(ws.db, { id: windDown, pageId: firstId })).toEqual({
+      deleted: false,
+    });
+    expect(loadTerm(ws.db, windDown).places.map((p) => p.pageId)).toEqual([secondId]);
+    expect(
+      (sources(ws) as { term_id: string }[]).filter((s) => s.term_id === windDown),
+    ).toHaveLength(1);
+    updateTerm(ws.db, { id: windDown, meaning: 'thư giãn' });
+    expect(removeTermFromPage(ws.db, { id: windDown, pageId: secondId })).toEqual({
+      deleted: false,
+    });
+    expect(loadTerm(ws.db, windDown).places).toEqual([]);
+    expect(removeTermFromPage(ws.db, { id: sleepIn, pageId: firstId })).toEqual({ deleted: true });
+    expect(getRow(ws, sleepIn)!.deleted_at).not.toBeNull();
+    expect(findTermByKey(ws.db, 'sleep in')).toBeUndefined();
+  });
+
+  it('locates a term and its note as the term itself (search opens the term view)', () => {
+    const t = twoPages();
+    const note = randomUUID();
+    t.apply([paragraph(note, t.sleepIn, 'My own example.')], { rootId: t.sleepIn });
+    expect(locateBlock(t.ws.db, t.sleepIn)).toMatchObject({ pageId: t.sleepIn, path: [] });
+    expect(locateBlock(t.ws.db, note)).toMatchObject({ pageId: t.sleepIn, path: [] });
+  });
+
+  it('keeps a term with a note when its last place is removed', () => {
+    const t = twoPages();
+    t.apply([paragraph(randomUUID(), t.sleepIn, 'My own example.')], { rootId: t.sleepIn });
+    expect(removeTermFromPage(t.ws.db, { id: t.sleepIn, pageId: t.firstId })).toEqual({
+      deleted: false,
+    });
+  });
+
+  it('deletes a term and brings it back, unless its key was taken meanwhile', () => {
+    const t = twoPages();
+    deleteTerm(t.ws.db, { id: t.sleepIn });
+    expect(() => loadTerm(t.ws.db, t.sleepIn)).toThrow(/deleted/);
+    restoreTerm(t.ws.db, { id: t.sleepIn });
+    expect(findTermByKey(t.ws.db, 'sleep in')).toBe(t.sleepIn);
+    deleteTerm(t.ws.db, { id: t.sleepIn });
+    collectTerm(t.ws.db, {
+      phrase: 'sleep in',
+      sentence: 'Night owls sleep in.',
+      start: 11,
+      end: 19,
+      blockId: t.blocks.c,
+      pageId: t.firstId,
+    });
+    expect(() => restoreTerm(t.ws.db, { id: t.sleepIn })).toThrow(/exists already/);
   });
 });

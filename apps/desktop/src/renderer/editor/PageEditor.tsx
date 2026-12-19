@@ -258,6 +258,11 @@ export interface PageEditorProps {
    * dropped into it become mentions.
    */
   inJournal?: boolean;
+  /**
+   * The editor holds a term's note (§14.6): no Page or Database in its menus, and pages pasted or
+   * dropped into it become mentions, as in the Journal.
+   */
+  noPages?: boolean;
 }
 
 /** One page loaded from the store, saved block by block as it is edited (ARCHITECTURE.md §8). */
@@ -270,7 +275,10 @@ export function PageEditor({
   onRecoveryHandled,
   onReady,
   inJournal = false,
+  noPages = false,
 }: PageEditorProps) {
+  // The store refuses pages and databases in a Journal week and under a term.
+  const pageFree = inJournal || noPages;
   const [initialReveal] = useState(reveal);
   const initialContent = useMemo(
     () =>
@@ -539,7 +547,7 @@ export function PageEditor({
         for (const id of ids) if (!tracker.savedKeys.has(id)) tracker.markDirty(id);
       },
       applyChange,
-      pagesAsMentions: inJournal,
+      pagesAsMentions: pageFree,
     };
 
     /** The in-app clipboard: blocks in stored form, plus HTML and Markdown for other apps (§3.5). */
@@ -802,13 +810,13 @@ export function PageEditor({
     // A page dragged from the sidebar onto a Journal week becomes a mention of it (§14.3), after
     // the block under the pointer (at the end of the day under it), or instead of an empty line.
     const onPageDragOver = (event: DragEvent) => {
-      if (!inJournal || inIsland(event.target)) return;
+      if (!pageFree || inIsland(event.target)) return;
       if (!event.dataTransfer?.types.includes(PAGE_DRAG_TYPE)) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = 'link';
     };
     const onPageDrop = (event: DragEvent) => {
-      if (!inJournal || inIsland(event.target)) return;
+      if (!pageFree || inIsland(event.target)) return;
       const targetId = event.dataTransfer?.getData(PAGE_DRAG_TYPE);
       if (!targetId) return;
       event.preventDefault();
@@ -1116,7 +1124,7 @@ export function PageEditor({
         removeStatus(statusKey);
       });
     };
-  }, [editor, pageId, rows, role, initialReveal, inJournal]);
+  }, [editor, pageId, rows, role, initialReveal, inJournal, pageFree]);
 
   /** Gives a topic to every block the picker is open on, or takes it away: one undo step. */
   const setBlockTopic = (ids: readonly string[], topicId: string, on: boolean) => {
@@ -1238,7 +1246,7 @@ export function PageEditor({
         : []),
     ];
     // The Journal holds no pages or databases (§14.3).
-    const allowed = inJournal ? own.filter((item) => !CREATES_PAGES.has(item.title)) : own;
+    const allowed = pageFree ? own.filter((item) => !CREATES_PAGES.has(item.title)) : own;
     return filterSuggestionItems(
       [
         ...withMyNoteItems(editor, getDefaultReactSlashMenuItems(editor)).map((item) =>
@@ -1257,7 +1265,7 @@ export function PageEditor({
       <DragHandleMenu>
         <TurnIntoMenu
           turnInto={(id, target) => commandsRef.current?.turnInto(id, target)}
-          turnIntoPage={inJournal ? undefined : (id) => void commandsRef.current?.turnIntoPage(id)}
+          turnIntoPage={pageFree ? undefined : (id) => void commandsRef.current?.turnIntoPage(id)}
         />
         <BlockActionItem
           label="Unwrap columns"
@@ -1301,7 +1309,7 @@ export function PageEditor({
       return <SideMenu dragHandleMenu={DragMenu} />;
     };
     // Neither changes for this component, so the menu is still made once.
-  }, [editor, inJournal]);
+  }, [editor, pageFree]);
   const tableHandle = useMemo(
     () =>
       function MyNoteTableHandle(props: TableHandleProps) {

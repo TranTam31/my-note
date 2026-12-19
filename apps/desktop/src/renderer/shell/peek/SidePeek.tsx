@@ -107,7 +107,8 @@ export function SidePeek({ pageId, width, onResize, onClose, onExpand, children 
         />
         <span className={styles.spacer} />
         <SaveStatus statusKey={`peek:${pageId}`} testId="peek-save-status" />
-        {target?.state === 'live' && (
+        {/* A term is changed from its own view (§14.6): no page menu. */}
+        {target?.state === 'live' && target.type !== 'term' && (
           // `display: contents`: the span only lets the Page layout panel find the button.
           <span ref={menuRef} style={{ display: 'contents' }}>
             <Menu

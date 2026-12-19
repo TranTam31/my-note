@@ -408,7 +408,19 @@ const payloadSchemas: { [K in OperationName]: z.ZodType } = {
     })
     .strict()
     .refine((p) => p.start < p.end && p.end <= p.sentence.length),
-  'terms.update': z.object({ id, meaning: z.string().max(TERM_MEANING_MAX) }).strict(),
+  'terms.update': z
+    .object({
+      id,
+      meaning: z.string().max(TERM_MEANING_MAX).optional(),
+      phrase: z.string().min(1).max(TERM_PHRASE_MAX).optional(),
+      status: z.enum(['new', 'learning', 'known']).optional(),
+    })
+    .strict(),
+  'terms.forPage': z.object({ pageId: id }).strict(),
+  'terms.get': z.object({ id }).strict(),
+  'terms.removeFromPage': z.object({ id, pageId: id }).strict(),
+  'terms.delete': z.object({ id }).strict(),
+  'terms.restore': z.object({ id }).strict(),
   'journal.setWeekTitle': z.object({ id, title: z.string().max(2_000) }).strict(),
   'journal.editedPages': z
     .object({ from: z.string().refine(isIsoDate), to: z.string().refine(isIsoDate) })

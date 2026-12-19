@@ -10,6 +10,7 @@ import {
   useCollectCard,
   type CollectCardState,
 } from '../../services/collect';
+import { openTerm } from '../../services/terms';
 import { Kbd } from '../../ui/button/Kbd';
 import { Icon } from '../../ui/icon/Icon';
 import { Popover } from '../../ui/popover/Popover';
@@ -66,7 +67,11 @@ function CardBody({ card }: { card: CollectCardState }) {
       <div className={styles.phrase} data-testid="collect-phrase">
         {term.phrase}
       </div>
-      {asks ? <MeaningBox card={card} /> : <KnownMeaning meaning={term.meaning!} />}
+      {asks ? (
+        <MeaningBox card={card} />
+      ) : (
+        <KnownMeaning termId={term.id} meaning={term.meaning!} />
+      )}
       {term.created || asks ? (
         <div className={styles.context} data-testid="collect-sentence">
           “{card.sentence.slice(0, card.start)}
@@ -94,9 +99,14 @@ function CardBody({ card }: { card: CollectCardState }) {
             )}
           </>
         ) : (
-          <span>
-            <Kbd>Esc</Kbd> Close
-          </span>
+          <>
+            <span>
+              <Kbd>Enter</Kbd> Open term
+            </span>
+            <span>
+              <Kbd>Esc</Kbd> Close
+            </span>
+          </>
         )}
       </div>
     </div>
@@ -142,9 +152,10 @@ function MeaningBox({ card }: { card: CollectCardState }) {
   );
 }
 
-function KnownMeaning({ meaning }: { meaning: string }) {
+function KnownMeaning({ termId, meaning }: { termId: string; meaning: string }) {
   const close = useRef<HTMLButtonElement>(null);
-  // The focus comes into the card, so Enter closes it rather than splitting the line beneath.
+  // The focus comes into the card, so Enter opens the term (design state 4b) rather than
+  // splitting the line beneath.
   useEffect(() => {
     close.current?.focus();
   }, []);
@@ -156,8 +167,12 @@ function KnownMeaning({ meaning }: { meaning: string }) {
         ref={close}
         type="button"
         className={styles.hiddenClose}
-        aria-label="Close"
-        onClick={() => closeCollectCard(true)}
+        aria-label="Open term"
+        data-testid="collect-open-term"
+        onClick={() => {
+          closeCollectCard(false);
+          openTerm(termId);
+        }}
       />
     </div>
   );

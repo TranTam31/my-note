@@ -211,7 +211,8 @@ export function ViewBar({
           </Menu>
         )}
         {live && <BacklinkCount pageId={pageId} />}
-        {live && (
+        {/* A term is changed from its own view (§14.6): no page menu. */}
+        {live && target.type !== 'term' && (
           // `display: contents`: the span only lets the Page layout panel find the button.
           <span ref={menuRef} style={{ display: 'contents' }}>
             <Menu

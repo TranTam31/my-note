@@ -11,6 +11,7 @@ import type {
   RecordValues,
   Topic,
   TopicColor,
+  TermStatus,
   TopicSource,
   ViewLayout,
 } from '@mynote/model';
@@ -48,6 +49,8 @@ import type {
   SearchHit,
   SidebarPage,
   CollectedTerm,
+  PageTerm,
+  TermDetails,
   StudyOverview,
   TrashEntry,
   TreeChange,
@@ -88,6 +91,9 @@ export type {
   ResolvedTarget,
   SidebarPage,
   CollectedTerm,
+  PageTerm,
+  TermDetails,
+  TermStatus,
   StudyOverview,
   TrashEntry,
   TreeChange,
@@ -674,8 +680,23 @@ export interface Operations {
     };
     result: CollectedTerm;
   };
-  /** Sets a term's meaning (§14.6); empty clears it. */
-  'terms.update': { payload: { id: string; meaning: string }; result: CollectedTerm };
+  /**
+   * Changes a term's meaning (empty clears it), phrase (its key must stay unique) or status
+   * (§14.6).
+   */
+  'terms.update': {
+    payload: { id: string; meaning?: string; phrase?: string; status?: TermStatus };
+    result: CollectedTerm;
+  };
+  /** The live terms met on a page, in the order collected there (§14.6, the chip row). */
+  'terms.forPage': { payload: { pageId: string }; result: PageTerm[] };
+  /** A live term with its places, for the term view (§14.6). */
+  'terms.get': { payload: { id: string }; result: TermDetails };
+  /** Takes a page's places off a term; deletes it when nothing else is left (§14.6). */
+  'terms.removeFromPage': { payload: { id: string; pageId: string }; result: { deleted: boolean } };
+  /** Deletes a term with its note; `terms.restore` undoes it. */
+  'terms.delete': { payload: { id: string }; result: void };
+  'terms.restore': { payload: { id: string }; result: void };
   /** A week's own title (§14.3); blank removes it. Answers the week as stored. */
   'journal.setWeekTitle': { payload: { id: string; title: string }; result: BlockRow };
   /** The pages edited on each day of a range, with their counts (§14.3 Edited pages). */
@@ -878,6 +899,11 @@ export const OPERATION_NAMES = [
   'study.setUp',
   'terms.collect',
   'terms.update',
+  'terms.forPage',
+  'terms.get',
+  'terms.removeFromPage',
+  'terms.delete',
+  'terms.restore',
   'journal.setWeekTitle',
   'journal.editedPages',
   'history.dayChanges',

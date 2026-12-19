@@ -208,7 +208,12 @@ test('collecting the phrase again adds a place and shows its meaning; Escape lea
   await selectText(page, 'out of sight, out of mind', 0);
   await page.keyboard.press('Control+Shift+C');
   await expect(card).toContainText('already from this line');
-  await page.keyboard.press('Escape');
+  // With a meaning, Enter opens the term in the side peek (design state 4b).
+  await page.keyboard.press('Enter');
+  await expect(card).toBeHidden();
+  await expect(page.getByTestId('side-peek').getByTestId('term-phrase')).toHaveValue(
+    'Out of sight, out of mind',
+  );
 
   const term = await storedTerm(profile, 'out of sight, out of mind');
   expect(term!.contexts.map((c) => c.sentence)).toEqual([
